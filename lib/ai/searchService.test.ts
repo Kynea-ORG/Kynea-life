@@ -420,4 +420,31 @@ describe('searchClassesWithAi', () => {
       expect(result.aiSummary).toContain('opciones cercanas');
     });
   });
+
+  describe('búsqueda de nombres propios de profesores/academias', () => {
+    it('no marca "ari paitan" como fuera de dominio cuando el LLM lo interpreta como búsqueda de perfil', async () => {
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: false,
+        filters: {},
+        semanticQuery: 'clases de baile ari paitan',
+        aiSummary: 'Buscando clases y perfiles relacionados con Ari Paitan.',
+        matchBadges: [],
+        isDirectProfileSearch: true,
+        profileTarget: { name: 'Ari Paitan', role: 'profesor' },
+      });
+
+      vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+
+      const rpcSpy = vi.fn().mockResolvedValue({ data: [], error: null });
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({
+        rpc: rpcSpy,
+      } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+
+      const result = await searchClassesWithAi('ari paitan');
+
+      expect(result.interpretation?.isOutOfDomain).toBe(false);
+      expect(result.interpretation?.isDirectProfileSearch).toBe(true);
+      expect(result.aiSummary).not.toContain('plataforma dedicada a la danza');
+    });
+  });
 });

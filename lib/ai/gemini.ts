@@ -233,7 +233,7 @@ Tu objetivo es interpretar consultas de usuarios en lenguaje natural y extraer u
 ${dateContextHint}
 1. "isOutOfDomain": Booleano de pertenencia al dominio de Kynea:
    - true: Únicamente si la consulta NO guarda ninguna relación con el baile, danza, movimiento corporal, música bailable, academias o profesores de baile (ej. preguntas de programación informática como "¿qué es json?", recetas de cocina, tareas de matemáticas, medicina, mecánica, finanzas, política).
-   - false: Si la consulta busca clases de baile, estilos, profesores, academias, horarios, niveles, música bailable o metas de bienestar físico/emocional a través del baile, sin importar la ciudad, país o región que mencione.
+   - false: Si la consulta busca clases de baile, estilos, profesores, academias, horarios, niveles, música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
 2. "filters": Filtros relacionales (debe ser {} si isOutOfDomain es true):
    - style: Nombre del estilo de baile reconocido.
    - district: Distrito o zona específica.
@@ -249,7 +249,7 @@ ${dateContextHint}
    - Si la consulta es de baile en otra ciudad o país donde aún no hay clases activas (ej. Chile, Colombia, Argentina, etc.): resume amablemente lo que busca (ej. "Buscas clases de Flamenco en Chile."). NUNCA digas que Kynea es "exclusiva para Perú" ni "solo para Perú".
    - Si isOutOfDomain es true: debe indicar cortésmente que Kynea es una plataforma dedicada a la danza y el baile y que no se encontraron clases para esa consulta.
 5. "matchBadges": Hasta 3 etiquetas cortas y verificables extraídas de la taxonomía estándar (array vacío [] si isOutOfDomain es true. JAMÁS inventes tags fuera de baile como "Educativo", "Tecnología", etc.).
-6. "isDirectProfileSearch": true únicamente si la búsqueda es el nombre exacto de un profesor o academia reconocida.
+6. "isDirectProfileSearch": true si la búsqueda es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales de otro rubro, ej. "ari paitan", "zeus villanueva", "mi herencia"). En estos casos, "isOutOfDomain" DEBE ser false.
 
 ${catalogHint}
 
