@@ -6,6 +6,7 @@ import { checkClassEditGuard, deleteBlockedReason, GUARD_MESSAGES, loadBookingSt
 import { createClient } from '@/lib/supabase/server';
 import { assertRole } from '@/lib/auth/assertRole';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
+import { hasFeatureFlag } from '@/lib/flags/server';
 import { lookupLevelId, lookupStyleId } from '@/lib/catalog/lookups';
 import {
   findOrCreateVenue, venueNeedsUpdate, insertClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
@@ -39,8 +40,15 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     };
   }
 
+  const [isSuperuser, bookingsEnabled] = await Promise.all([
+    isSuperuserModeActive(),
+    hasFeatureFlag('bookings'),
+  ]);
+
   if (formData.get('status') === 'published') {
-    const result = validateForPublish(formDataToValidationInput(formData));
+    const validationInput = formDataToValidationInput(formData);
+    if (!bookingsEnabled) validationInput.bookingMode = 'none';
+    const result = validateForPublish(validationInput);
     if (!result.ok) {
       return {
         ok: false,
@@ -53,7 +61,6 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     }
   }
 
-  const isSuperuser = await isSuperuserModeActive();
   let targetTeacherId: string | null = user.id;
   let externalOrganizerName: string | null = null;
   let externalInfoUrl: string | null = null;
@@ -130,8 +137,8 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   }
 
   const cols = buildClassColumns(formData, { levelId, venueId });
-  // Una clase de organizador externo nunca acepta reservas en Kynea.
-  if (isSuperuser && externalOrganizerName) {
+  // Sin flag 'bookings' o para organizadores externos nunca se habilitan reservas en Kynea.
+  if (!bookingsEnabled || (isSuperuser && externalOrganizerName)) {
     cols.booking_mode = 'none';
   }
 
@@ -235,6 +242,15 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   const isSuperuser = await isSuperuserModeActive();
 
   const payload: ClassUpdatePayload = { ...updates };
+  if (payload.booking_mode && payload.booking_mode !== 'none' && !(await hasFeatureFlag('bookings'))) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: 'Las reservas en Kynea no están habilitadas para tu cuenta.',
+      },
+    };
+  }
   let publishedBookingMode: string | null = null;
 
   // Despublicar o archivar una clase con reservas activas requiere cancelarlas primero.
@@ -375,6 +391,10 @@ export async function duplicateClass(classId: string) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
 
+  if (rest.booking_mode && rest.booking_mode !== 'none' && !(await hasFeatureFlag('bookings'))) {
+    rest.booking_mode = 'none';
+  }
+
   const { data: newClass, error: insertError } = await supabase
     .from('classes')
     .insert({ ...rest, title: `${originalResult.data.title} (copia)`, status: 'draft' })
@@ -423,7 +443,10 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('No autenticado');
   await assertRole(supabase, user.id, ['profesor', 'academia']);
-  const isSuperuser = await isSuperuserModeActive();
+  const [isSuperuser, bookingsEnabled] = await Promise.all([
+    isSuperuserModeActive(),
+    hasFeatureFlag('bookings'),
+  ]);
 
   if (formData.get('status') === 'published') {
     const result = validateForPublish(formDataToValidationInput(formData), { isEdit: true });
@@ -538,6 +561,13 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   }
 
   const cols = buildClassColumns(formData, { levelId, venueId });
+  // Sin flag 'bookings' no se puede activar ni modificar la configuración de reservas;
+  // se preserva el modo existente para no bloquear ediciones de clases con reservas previas.
+  if (!bookingsEnabled) {
+    cols.booking_mode = (existing.booking_mode as 'none' | 'class' | 'session' | null) ?? 'none';
+    delete cols.cancellation_policy;
+    delete cols.reminder_hours_before;
+  }
   // Una clase de organizador externo nunca acepta reservas en Kynea.
   if (isSuperuser && externalOrganizerName) {
     cols.booking_mode = 'none';

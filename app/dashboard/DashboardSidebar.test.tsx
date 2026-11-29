@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { FeatureFlagsProvider } from '@/components/FeatureFlagsProvider';
 import DashboardSidebar from './DashboardSidebar';
 
 afterEach(cleanup);
@@ -55,5 +56,46 @@ describe('DashboardSidebar · modo enfoque en crear-clase', () => {
     expect(aside?.className).toContain('h-dvh');
     expect(nav?.className).toContain('min-h-0');
     expect(nav?.className).toContain('overflow-y-auto');
+  });
+});
+
+describe('DashboardSidebar · feature flag bookings', () => {
+  it('oculta "Reservas recibidas" y "Mis reservas" para profesor sin flag bookings', () => {
+    pathname = '/dashboard';
+    render(
+      <FeatureFlagsProvider activeFlags={[]}>
+        <DashboardSidebar profile={profile} />
+      </FeatureFlagsProvider>,
+    );
+    expect(screen.queryByText('Reservas recibidas')).toBeNull();
+    expect(screen.queryByText('Mis reservas')).toBeNull();
+  });
+
+  it('muestra "Reservas recibidas" y "Mis reservas" cuando bookings está activo', () => {
+    pathname = '/dashboard';
+    render(
+      <FeatureFlagsProvider activeFlags={['bookings']}>
+        <DashboardSidebar profile={profile} />
+      </FeatureFlagsProvider>,
+    );
+    expect(screen.getByText('Reservas recibidas')).toBeTruthy();
+    expect(screen.getByText('Mis reservas')).toBeTruthy();
+  });
+
+  it('oculta "Mis reservas" para alumno sin flag bookings y lo muestra cuando está activo', () => {
+    pathname = '/dashboard/alumno';
+    const { rerender } = render(
+      <FeatureFlagsProvider activeFlags={[]}>
+        <DashboardSidebar profile={{ ...profile, role: 'alumno' }} />
+      </FeatureFlagsProvider>,
+    );
+    expect(screen.queryByText('Mis reservas')).toBeNull();
+
+    rerender(
+      <FeatureFlagsProvider activeFlags={['bookings']}>
+        <DashboardSidebar profile={{ ...profile, role: 'alumno' }} />
+      </FeatureFlagsProvider>,
+    );
+    expect(screen.getByText('Mis reservas')).toBeTruthy();
   });
 });

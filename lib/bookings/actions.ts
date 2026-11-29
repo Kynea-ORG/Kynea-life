@@ -12,6 +12,7 @@ import { enqueueCancellationEmails } from '@/lib/email/cancellations';
 import { enqueueBookingApprovedEmail } from '@/lib/email/confirmations';
 import { BOOKING_EMAIL_SELECT } from '@/lib/email/reminders';
 import { extractSocialHandle } from '@/lib/utils';
+import { assertFeatureFlag } from '@/lib/flags/server';
 import { parseBookingError, BOOKING_ERROR_MESSAGES } from './errors';
 import { fetchClassSessions } from './queries';
 import { createBookingActionToken } from './tokens';
@@ -160,6 +161,7 @@ export async function reserveBooking(input: {
 }): Promise<BookingActionResult<{ bookingId: string; bookingIds?: string[]; status?: BookingStatus }>> {
   const supabase = await createClient();
   const user = await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   const { success } = await checkRateLimit(bookingRateLimiter, user.id);
   if (!success) return fail('RATE_LIMITED');
@@ -207,6 +209,7 @@ export async function reserveBooking(input: {
 export async function confirmBooking(bookingId: string): Promise<BookingActionResult> {
   const supabase = await createClient();
   await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   const { data, error } = await supabase.rpc('confirm_booking', { p_booking_id: bookingId });
   if (error) return { ok: false, error: parseBookingError(error) };
@@ -247,6 +250,7 @@ export async function setBookingAttendance(
 ): Promise<BookingActionResult> {
   const supabase = await createClient();
   await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   const { error } = await supabase.rpc('set_booking_attendance', { p_booking_id: bookingId, p_status: status });
   if (error) return { ok: false, error: parseBookingError(error) };
@@ -261,6 +265,7 @@ export async function bulkSetBookingAttendance(
 ): Promise<BookingActionResult<{ updated: number }>> {
   const supabase = await createClient();
   await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   const uniqueIds = [...new Set(bookingIds.map(id => id.trim()).filter(Boolean))];
   if (uniqueIds.length === 0) {
@@ -283,6 +288,7 @@ export async function closeClassAttendance(
 ): Promise<BookingActionResult<{ closed: number }>> {
   const supabase = await createClient();
   await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   const { data, error } = await supabase.rpc('close_class_attendance', {
     p_class_id: classId,
@@ -300,6 +306,7 @@ export async function cancelClassSession(
 ): Promise<BookingActionResult<{ cancelled: number }>> {
   const supabase = await createClient();
   const user = await requireUser(supabase);
+  await assertFeatureFlag('bookings');
 
   // La RPC cancela atómicamente y devuelve los booking_id efectivamente cancelados (migración 74).
   const { data, error } = await supabase.rpc('cancel_class_session', { p_session_id: sessionId, p_reason: reason ?? null });

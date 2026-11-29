@@ -10,16 +10,17 @@ export default function AdminNav({ pendingCount }: { pendingCount: number }) {
   const isUsuarios = pathname.startsWith('/dashboard/admin/usuarios') || pathname.startsWith('/dashboard/admin/crear-usuario');
   const isProfesoras = pathname.startsWith('/dashboard/admin/profesoras');
   const isBlog = pathname.startsWith('/dashboard/admin/blog');
+  const isBeta = pathname.startsWith('/dashboard/admin/beta');
 
   const tabClass = (active: boolean) =>
-    `text-sm font-semibold px-3 py-2.5 border-b-2 transition-colors active:opacity-60 ${
+    `text-sm font-semibold px-3 py-2.5 border-b-2 transition-colors active:opacity-60 whitespace-nowrap ${
       active
         ? 'border-neutral-900 text-neutral-900 font-bold'
         : 'border-transparent text-neutral-600 hover:text-neutral-900 hover:border-neutral-300'
     }`;
 
   return (
-    <div className="flex items-center gap-1 px-6 lg:px-8 pt-6 border-b border-neutral-100">
+    <div className="flex items-center gap-1 px-6 lg:px-8 pt-6 border-b border-neutral-100 overflow-x-auto">
       <Link href="/dashboard/admin/resumen" className={tabClass(isResumen)}>
         Resumen
       </Link>
@@ -39,6 +40,9 @@ export default function AdminNav({ pendingCount }: { pendingCount: number }) {
       </Link>
       <Link href="/dashboard/admin/blog" className={tabClass(isBlog)}>
         Blog
+      </Link>
+      <Link href="/dashboard/admin/beta" className={tabClass(isBeta)}>
+        Beta
       </Link>
     </div>
   );

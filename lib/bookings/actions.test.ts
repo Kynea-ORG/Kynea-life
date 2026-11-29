@@ -11,6 +11,7 @@ const {
   mockAdmin,
   mockBookingRow,
   mockGetUserById,
+  mockAssertFeatureFlag,
 } = vi.hoisted(() => ({
   mockCancelEmails: vi.fn(),
   mockApprovedEmail: vi.fn(),
@@ -22,6 +23,11 @@ const {
   mockAdmin: vi.fn(),
   mockBookingRow: vi.fn(),
   mockGetUserById: vi.fn(),
+  mockAssertFeatureFlag: vi.fn(),
+}));
+
+vi.mock('@/lib/flags/server', () => ({
+  assertFeatureFlag: mockAssertFeatureFlag,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -65,6 +71,7 @@ beforeEach(() => {
   mockEnqueue.mockReset().mockResolvedValue(true);
   mockApprovedEmail.mockReset().mockResolvedValue(true);
   mockCreateToken.mockReset().mockResolvedValue('tok-123');
+  mockAssertFeatureFlag.mockReset().mockResolvedValue(undefined);
   mockGetUser.mockResolvedValue({ data: { user: USER } });
   mockCheckRateLimit.mockResolvedValue({ success: true });
   mockRpc.mockResolvedValue({ data: 'b1', error: null });
@@ -304,5 +311,34 @@ describe('confirmBooking / cancelBooking / setBookingAttendance / cancelClassSes
     expect(mockRpc).toHaveBeenCalledWith('cancel_class_session', { p_session_id: 's1', p_reason: 'lluvia' });
     expect(mockCancelEmails).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2', 'b3'], 'u1');
     expect(r).toEqual({ ok: true, data: { cancelled: 3 } });
+  });
+
+  it('las acciones de gestión del profesor exigen el feature flag bookings y no llaman a la base sin él', async () => {
+    mockAssertFeatureFlag.mockRejectedValue(new Error('Esta función no está habilitada para tu cuenta.'));
+    await expect(confirmBooking('b1')).rejects.toThrow('no está habilitada');
+    await expect(setBookingAttendance('b1', 'attended')).rejects.toThrow('no está habilitada');
+    await expect(bulkSetBookingAttendance(['b1'], 'no_show')).rejects.toThrow('no está habilitada');
+    await expect(closeClassAttendance('c1', 's1')).rejects.toThrow('no está habilitada');
+    await expect(cancelClassSession('s1')).rejects.toThrow('no está habilitada');
+    expect(mockAssertFeatureFlag).toHaveBeenCalledTimes(5);
+    expect(mockAssertFeatureFlag).toHaveBeenCalledWith('bookings');
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('reserveBooking exige el feature flag bookings (simple y multi-sesión) y no llama a la base sin él', async () => {
+    mockAssertFeatureFlag.mockRejectedValue(new Error('Esta función no está habilitada para tu cuenta.'));
+    await expect(reserveBooking({ classId: 'c1' })).rejects.toThrow('no está habilitada');
+    await expect(reserveBooking({ classId: 'c1', sessionIds: ['s1', 's2'] })).rejects.toThrow('no está habilitada');
+    expect(mockAssertFeatureFlag).toHaveBeenCalledTimes(2);
+    expect(mockAssertFeatureFlag).toHaveBeenCalledWith('bookings');
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('cancelBooking permanece abierto aunque bookings no esté activo (para reservas previas)', async () => {
+    mockAssertFeatureFlag.mockRejectedValue(new Error('Esta función no está habilitada para tu cuenta.'));
+    mockRpc.mockResolvedValueOnce({ data: null, error: null });
+    const cancelled = await cancelBooking('b1');
+    expect(cancelled.ok).toBe(true);
+    expect(mockAssertFeatureFlag).not.toHaveBeenCalled();
   });
 });

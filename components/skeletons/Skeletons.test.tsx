@@ -20,6 +20,7 @@ import {
   AdminResumenSkeleton,
   AdminTableSkeleton,
   AdminProfesorasSkeleton,
+  AdminBetaSkeleton,
   AdminCrearUsuarioSkeleton,
   AdminBlogListSkeleton,
   AdminBlogEditorSkeleton,
@@ -191,6 +192,14 @@ describe('Contextual Skeletons', () => {
     const root = container.querySelector('[aria-busy="true"]');
     expect(root).not.toBeNull();
     expect(root?.className).toContain('max-w-4xl');
+  });
+
+  it('renders AdminBetaSkeleton with max-w-5xl container and aria-busy', () => {
+    const { container } = render(<AdminBetaSkeleton />);
+    const root = container.querySelector('[aria-busy="true"]');
+    expect(root).not.toBeNull();
+    expect(root?.getAttribute('aria-label')).toBe('Cargando funciones beta...');
+    expect(root?.className).toContain('max-w-5xl');
   });
 
   it('renders AdminCrearUsuarioSkeleton with max-w-2xl container', () => {

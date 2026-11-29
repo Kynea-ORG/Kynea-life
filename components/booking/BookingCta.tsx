@@ -1,9 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CalendarCheck } from 'lucide-react';
 import { DanceClass } from '@/lib/types';
 import { getBookability } from '@/lib/bookings/rules';
+import { createClient } from '@/lib/supabase/client';
 import BookingDialog from './BookingDialog';
 import { classUrl } from '@/lib/classes/helpers';
 
@@ -14,22 +15,73 @@ interface Props {
   isOwnClass?: boolean;
   /** 'sidebar' = botón grande de la tarjeta de acciones; 'bar' = barra fija inferior en móvil. */
   variant: 'sidebar' | 'bar';
+  /** true cuando el flag 'bookings' tiene roleModes.alumno === 'all' (evita consultas extra). */
+  bookingsOpenForStudents?: boolean;
+  /** true cuando el flag 'bookings' está completamente apagado (status === 'off'). */
+  bookingsDisabled?: boolean;
+  /** Acceso ya resuelto por el padre para evitar RPCs duplicadas entre sidebar y bar. */
+  resolvedBookingsAccess?: boolean;
 }
 
 /**
  * Botón "Reservar" de la ficha de clase y su ventana de reserva. Se muestra solo si la clase
- * acepta reservas (booking_mode ≠ none) y no es de un organizador externo. Los botones de
- * contacto por WhatsApp/Instagram se mantienen al lado.
+ * acepta reservas (booking_mode ≠ none), no es de un organizador externo y el usuario tiene
+ * acceso según el flag 'bookings'. Los botones de WhatsApp/Instagram se mantienen al lado.
  */
-export default function BookingCta({ cls, isLoggedIn, isOwnClass = false, variant }: Props) {
+export default function BookingCta({
+  cls,
+  isLoggedIn,
+  isOwnClass = false,
+  variant,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+  resolvedBookingsAccess,
+}: Props) {
   const bookability = getBookability(cls);
   const [open, setOpen] = useState(false);
+  const [selfCheckedAccess, setSelfCheckedAccess] = useState(false);
+
+  const canRenderByClass = bookability.bookable || bookability.reason === 'sold_out';
+  const needsClientCheck =
+    !bookingsDisabled &&
+    !bookingsOpenForStudents &&
+    isLoggedIn &&
+    canRenderByClass &&
+    resolvedBookingsAccess === undefined;
+
+  useEffect(() => {
+    if (!needsClientCheck) return;
+    let cancelled = false;
+    createClient()
+      .rpc('has_feature_flag', { p_flag_key: 'bookings' })
+      .then(
+        ({ data, error }) => {
+          if (!cancelled) setSelfCheckedAccess(!error && data === true);
+        },
+        () => {
+          if (!cancelled) setSelfCheckedAccess(false);
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [needsClientCheck]);
+
+  const hasBookingFlagAccess = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : !isLoggedIn
+        ? false
+        : resolvedBookingsAccess !== undefined
+          ? resolvedBookingsAccess
+          : selfCheckedAccess;
 
   const base = variant === 'sidebar'
     ? 'w-full flex items-center justify-center gap-2 font-bold py-3.5 rounded-btn transition-[background-color,border-color] active:scale-[0.97] text-[15px] border-2'
     : 'flex-[1.4] flex items-center justify-center gap-2 font-bold py-3 px-3 rounded-btn text-[14px] transition-colors active:scale-[0.97] border-2';
 
-  if (!bookability.bookable && bookability.reason !== 'sold_out') return null;
+  if (!canRenderByClass || !hasBookingFlagAccess) return null;
 
   if (isOwnClass) {
     return (

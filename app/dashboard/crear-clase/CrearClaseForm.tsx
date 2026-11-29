@@ -26,6 +26,7 @@ import YearMonthPicker from './YearMonthPicker';
 import AssignableProfileSelect from './AssignableProfileSelect';
 import { limaToday, monthLabel, parseSeriesMonths } from '@/lib/classes/series';
 import { slugifyTitle, sanitizeSlugInput } from '@/lib/classes/slug';
+import { useFeatureFlag } from '@/components/FeatureFlagsProvider';
 
 // Maps a validator field name to the wizard step where it's editable, so a
 // blocked publish attempt can jump the user straight to the offending step.
@@ -223,6 +224,7 @@ interface Props {
   academiaPending?: boolean;
   isSuperuser?: boolean;
   assignableProfiles?: AssignableProfile[];
+  bookingsEnabled?: boolean;
 }
 
 export default function CrearClaseForm({
@@ -233,8 +235,11 @@ export default function CrearClaseForm({
   academiaPending = false,
   isSuperuser = false,
   assignableProfiles = [],
+  bookingsEnabled,
 }: Props) {
   useRouter();
+  const contextBookingsEnabled = useFeatureFlag('bookings');
+  const canConfigureBookings = bookingsEnabled ?? contextBookingsEnabled;
   const isEdit = Boolean(classId);
   const [step, setStep] = useState(0);
   const [isPending, startTransition] = useTransition();
@@ -361,12 +366,15 @@ export default function CrearClaseForm({
         fd.set('offerPrice', form.offerPrice);
         fd.set('currency', form.currency);
         fd.set('maxSpots', form.maxSpots);
+        // Sin flag 'bookings' solo se crea en 'none' (al editar, el servidor preserva el modo existente).
         // Organizador externo nunca acepta reservas; clase de fecha única se reserva completa.
-        const effectiveBookingMode = isSuperuser && form.superuserMode === 'external'
-          ? 'none'
-          : form.bookingMode === 'session' && form.recurrence === 'unica'
-            ? 'class'
-            : form.bookingMode;
+        const effectiveBookingMode = !canConfigureBookings
+          ? (isEdit ? form.bookingMode : 'none')
+          : isSuperuser && form.superuserMode === 'external'
+            ? 'none'
+            : form.bookingMode === 'session' && form.recurrence === 'unica'
+              ? 'class'
+              : form.bookingMode;
         fd.set('bookingMode', effectiveBookingMode);
         fd.set('cancellationPolicy', form.cancellationPolicy);
         fd.set('reminderHoursBefore', form.reminderHoursBefore);
@@ -1258,7 +1266,7 @@ export default function CrearClaseForm({
             )}
           </div>
 
-          {!(isSuperuser && form.superuserMode === 'external') && (
+          {canConfigureBookings && !(isSuperuser && form.superuserMode === 'external') && (
             <div className="border border-neutral-200 rounded-xl p-3.5 sm:p-4 space-y-3">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">Reservas en Kynea</p>

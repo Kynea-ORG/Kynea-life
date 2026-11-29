@@ -26,7 +26,17 @@ import ClaseDetailMobileLegacy from './ClaseDetailMobileLegacy';
 import { detailChips, detailVenueTile, detailWhenTile } from '@/lib/classes/detailInfo';
 
 /** Desktop (≥ lg): rediseño actual. En mobile se muestra ClaseDetailMobileLegacy. */
-export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
+export function ClaseDetailDesktop({
+  cls,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+  resolvedBookingsAccess,
+}: {
+  cls: DanceClass;
+  bookingsOpenForStudents?: boolean;
+  bookingsDisabled?: boolean;
+  resolvedBookingsAccess?: boolean;
+}) {
   const router = useRouter();
   const isExpired = isClassExpired(cls);
   const [showContact, setShowContact] = useState(false);
@@ -152,9 +162,14 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const images = [cls.coverImage, ...(cls.gallery || [])].filter(Boolean);
   const spotsLeft = cls.availableSpots;
   const isFullyBooked = spotsLeft === 0;
+  const canShowBookingCta = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : isLoggedIn && Boolean(resolvedBookingsAccess);
   // Si BookingCta ya muestra "Sin cupos" (bookingMode = 'class'), evitamos duplicar el
   // botón deshabilitado en WhatsApp/Instagram para que el alumno aún pueda consultar próximas fechas.
-  const disableContactForFull = !isExpired && isFullyBooked && cls.bookingMode !== 'class';
+  const disableContactForFull = !isExpired && isFullyBooked && !(cls.bookingMode === 'class' && canShowBookingCta);
   const mapsHref = buildGoogleMapsUrl({ placeId: cls.placeId, lat: cls.lat, lng: cls.lng, address: cls.address });
   const hasCoords = cls.lat != null && cls.lng != null;
 
@@ -751,7 +766,15 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                     </>
                   ) : (
                     <>
-                      <BookingCta cls={cls} isLoggedIn={isLoggedIn} isOwnClass={isOwnClass} variant="sidebar" />
+                      <BookingCta
+                        cls={cls}
+                        isLoggedIn={isLoggedIn}
+                        isOwnClass={isOwnClass}
+                        variant="sidebar"
+                        bookingsOpenForStudents={bookingsOpenForStudents}
+                        bookingsDisabled={bookingsDisabled}
+                        resolvedBookingsAccess={resolvedBookingsAccess}
+                      />
                       {showWa && (
                         <button
                           onClick={handleWhatsAppClick}
@@ -881,7 +904,15 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             </>
           ) : (
             <>
-              <BookingCta cls={cls} isLoggedIn={isLoggedIn} isOwnClass={isOwnClass} variant="bar" />
+              <BookingCta
+                cls={cls}
+                isLoggedIn={isLoggedIn}
+                isOwnClass={isOwnClass}
+                variant="bar"
+                bookingsOpenForStudents={bookingsOpenForStudents}
+                bookingsDisabled={bookingsDisabled}
+                resolvedBookingsAccess={resolvedBookingsAccess}
+              />
               {showWa && (
                 <button
                   onClick={handleWhatsAppClick}
@@ -932,11 +963,75 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   );
 }
 
-export default function ClaseDetailClient({ cls }: { cls: DanceClass }) {
+export default function ClaseDetailClient({
+  cls,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+}: {
+  cls: DanceClass;
+  bookingsOpenForStudents?: boolean;
+  bookingsDisabled?: boolean;
+}) {
+  const { isLoggedIn, user } = useAuth();
+  const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
+  const [checkedAccess, setCheckedAccess] = useState(false);
+
+  const needsClientCheck =
+    !bookingsDisabled &&
+    !bookingsOpenForStudents &&
+    isLoggedIn &&
+    Boolean(user?.id) &&
+    Boolean(cls.bookingMode && cls.bookingMode !== 'none');
+
+  useEffect(() => {
+    if (!needsClientCheck || !user?.id) return;
+    let cancelled = false;
+    const uid = user.id;
+    createClient()
+      .rpc('has_feature_flag', { p_flag_key: 'bookings' })
+      .then(
+        ({ data, error }) => {
+          if (!cancelled) {
+            setCheckedUserId(uid);
+            setCheckedAccess(!error && data === true);
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setCheckedUserId(uid);
+            setCheckedAccess(false);
+          }
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [needsClientCheck, user?.id]);
+
+  const resolvedBookingsAccess = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : !isLoggedIn || !user?.id
+        ? false
+        : checkedUserId === user.id
+          ? checkedAccess
+          : false;
+
   return (
     <>
-      <ClaseDetailMobileLegacy cls={cls} />
-      <ClaseDetailDesktop cls={cls} />
+      <ClaseDetailMobileLegacy
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+        resolvedBookingsAccess={resolvedBookingsAccess}
+      />
+      <ClaseDetailDesktop
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+        resolvedBookingsAccess={resolvedBookingsAccess}
+      />
     </>
   );
 }

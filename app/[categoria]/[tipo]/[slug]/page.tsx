@@ -4,6 +4,7 @@ import { fetchClassBySlug, fetchClassById } from '@/lib/classes/queries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, getProfileUrl, safeJsonLd } from '@/lib/utils';
+import { getGlobalFlagStatuses } from '@/lib/flags/server';
 import ClaseDetailClient from './ClaseDetailClient';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,9 +54,15 @@ export default async function ClaseDetailPage({
   params: Promise<{ categoria: string; tipo: string; slug: string }>;
 }) {
   const { categoria, tipo, slug } = await params;
-  const cls = await resolveClass(slug);
+  const [cls, globalFlags] = await Promise.all([
+    resolveClass(slug),
+    getGlobalFlagStatuses(),
+  ]);
 
   if (!cls || cls.status !== 'published') notFound();
+
+  const bookingsOpenForStudents = globalFlags.bookings.roleModes.alumno === 'all';
+  const bookingsDisabled = globalFlags.bookings.status === 'off';
 
   // La categoría/tipo en la URL debe coincidir con el estilo principal y el
   // tipo reales de la clase — si cambiaron (o el link es viejo), redirige a
@@ -90,7 +97,11 @@ export default async function ClaseDetailPage({
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <ClaseDetailClient cls={cls} />
+      <ClaseDetailClient
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+      />
     </>
   );
 }

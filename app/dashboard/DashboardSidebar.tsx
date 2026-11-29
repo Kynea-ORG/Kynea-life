@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { switchSuperuserMode } from '@/lib/auth/superuserActions';
+import { useFeatureFlag } from '@/components/FeatureFlagsProvider';
 
 type Role = 'alumno' | 'profesor' | 'academia';
 
@@ -112,14 +113,22 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
   const focusMode = pathname.startsWith('/dashboard/crear-clase');
   const isEditingClass = pathname === '/dashboard/crear-clase' && Boolean(searchParams.get('edit'));
 
+  const hasBookings = useFeatureFlag('bookings');
+
   const badge = isSuperuser
     ? { label: 'Superusuario', bg: 'bg-primary-bg', text: 'text-primary', border: 'border-primary/30' }
     : BADGE[profile.role];
-  const NAV = isSuperuser
+  const rawNav = isSuperuser
     ? SUPERUSER_NAV
     : profile.is_admin
       ? [...NAV_BY_ROLE[profile.role], { href: '/dashboard/admin/resumen', label: 'Admin', mobileLabel: 'Admin', icon: Shield }]
       : NAV_BY_ROLE[profile.role];
+  // El flag 'bookings' controla tanto "Reservas recibidas" (/dashboard/reservas)
+  // como "Mis reservas" (/dashboard/mis-reservas). Cuando Alumno='Todos', todos
+  // los alumnos reciben el flag activo automáticamente.
+  const NAV = hasBookings
+    ? rawNav
+    : rawNav.filter((item) => item.href !== '/dashboard/reservas' && item.href !== '/dashboard/mis-reservas');
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
