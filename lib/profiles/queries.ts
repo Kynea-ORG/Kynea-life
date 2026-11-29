@@ -242,36 +242,103 @@ export const fetchAcademiasWithLocation = safeCache(
   { revalidate: 600, tags: ['profiles'] }
 );
 
+const PROFILE_SEARCH_CANDIDATE_LIMIT = 24;
+const PROFILE_SEARCH_ROLE_LIMIT = 6;
+
+/**
+ * Elimina caracteres reservados de la sintaxis de filtros .or() de PostgREST
+ * y comodines de ILIKE para evitar filtros malformados o inyección de operadores.
+ */
+export function sanitizePostgrestIlike(value: string): string {
+  return value
+    .replace(/[%*,()"'\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildProfileSearchOrFilter(query: string): {
+  orFilter: string;
+  keywords: string[];
+} {
+  const trimmed = query.trim();
+  const keywords = extractKeywords(trimmed);
+  const conds = new Set<string>();
+
+  const safeTrimmed = sanitizePostgrestIlike(trimmed);
+  if (safeTrimmed) {
+    conds.add(`name.ilike.%${safeTrimmed}%`);
+  }
+
+  const safeKeywords = keywords.map(sanitizePostgrestIlike).filter(Boolean);
+  if (safeKeywords.length > 0) {
+    if (safeKeywords.length > 1) {
+      const allKeywordsCondition = safeKeywords.map(kw => `name.ilike.%${kw}%`).join(',');
+      conds.add(`and(${allKeywordsCondition})`);
+    }
+    const significant = safeKeywords.filter(kw => kw.length >= 3);
+    for (const kw of significant) {
+      conds.add(`name.ilike.%${kw}%`);
+    }
+  }
+
+  return {
+    orFilter: [...conds].join(','),
+    keywords,
+  };
+}
+
+function countWordPrefixMatches(normalizedName: string, keywords: string[]): number {
+  if (keywords.length === 0) return 0;
+  const words = normalizedName.split(/[\s/\-_]+/).filter(Boolean);
+  return keywords.filter(kw => words.some(w => w.startsWith(kw))).length;
+}
+
+export function rankProfileMatches(
+  matches: Teacher[],
+  query: string,
+  keywords: string[] = extractKeywords(query)
+): Teacher[] {
+  const normalizedQuery = normalizeText(query);
+  return [...matches].sort((a, b) => {
+    const aNorm = normalizeText(a.name);
+    const bNorm = normalizeText(b.name);
+
+    // 1. Coincidencia exacta normalizada
+    const aExact = aNorm === normalizedQuery ? 1 : 0;
+    const bExact = bNorm === normalizedQuery ? 1 : 0;
+    if (aExact !== bExact) return bExact - aExact;
+
+    // 2. Frase completa contenida
+    const aPhrase = normalizedQuery && aNorm.includes(normalizedQuery) ? 1 : 0;
+    const bPhrase = normalizedQuery && bNorm.includes(normalizedQuery) ? 1 : 0;
+    if (aPhrase !== bPhrase) return bPhrase - aPhrase;
+
+    // 3. Mayor cantidad de tokens coincidentes
+    const aTokenHits = keywords.filter(kw => aNorm.includes(kw)).length;
+    const bTokenHits = keywords.filter(kw => bNorm.includes(kw)).length;
+    if (aTokenHits !== bTokenHits) return bTokenHits - aTokenHits;
+
+    // 4. Desempate por prefijo de palabra (ej. "ari" al inicio de "Aridancestudio")
+    const aPrefixHits = countWordPrefixMatches(aNorm, keywords);
+    const bPrefixHits = countWordPrefixMatches(bNorm, keywords);
+    if (aPrefixHits !== bPrefixHits) return bPrefixHits - aPrefixHits;
+
+    return aNorm.localeCompare(bNorm);
+  });
+}
+
 // Búsqueda por nombre de profesor/academia — usada tanto por el resolver del
 // buscador (Home, botón "Buscar"/Enter) como por /resultados.
 // Limpia palabras de rol y stopwords, buscando por coincidencia de tokens
-// individuales y frase completa para tolerar nombres parciales (ej. "Mi Herencia").
+// individuales (>= 3 letras) y frase completa para tolerar nombres parciales.
 export async function searchProfilesByName(query: string): Promise<Teacher[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
+
+  const { orFilter, keywords } = buildProfileSearchOrFilter(trimmed);
+  if (!orFilter) return [];
+
   const supabase = getPublicClient();
-
-  // 1. Extraer palabras clave de búsqueda sin stopwords de rol ("academia", "profesor", etc.)
-  const keywords = extractKeywords(trimmed);
-
-  // Construir condiciones ilike para la consulta
-  // Ej: or(name.ilike.%mi herencia academia%,and(name.ilike.%mi%,name.ilike.%herencia%))
-  const buildConditions = () => {
-    const conds: string[] = [`name.ilike.%${trimmed}%`];
-    if (keywords.length > 0) {
-      // Cada keyword debe estar presente
-      const allKeywordsCondition = keywords.map(kw => `name.ilike.%${kw}%`).join(',');
-      conds.push(`and(${allKeywordsCondition})`);
-      // O al menos alguna de las palabras clave principales (>3 letras)
-      const significant = keywords.filter(kw => kw.length > 3);
-      for (const kw of significant) {
-        conds.push(`name.ilike.%${kw}%`);
-      }
-    }
-    return conds.join(',');
-  };
-
-  const orFilter = buildConditions();
 
   const [{ data: profesores }, { data: academias }] = await Promise.all([
     supabase
@@ -279,27 +346,31 @@ export async function searchProfilesByName(query: string): Promise<Teacher[]> {
       .select(PROFILE_SELECT)
       .eq('role', 'profesor')
       .or(orFilter)
-      .limit(6),
+      .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
     supabase
       .from('profiles')
       .select(PROFILE_SELECT)
       .eq('role', 'academia')
       .not('academia_approved_at', 'is', null)
       .or(orFilter)
-      .limit(6),
+      .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
   ]);
 
-  const rawMatches = [...(profesores ?? []), ...(academias ?? [])].map(mapTeacher);
+  const rankedProfesores = rankProfileMatches(
+    (profesores ?? []).map(mapTeacher),
+    trimmed,
+    keywords
+  ).slice(0, PROFILE_SEARCH_ROLE_LIMIT);
 
-  // Ordenar por relevancia: coincidencias exactas primero, luego coincidencias que incluyan más keywords
-  const normalizedQuery = normalizeText(trimmed);
-  return rawMatches.sort((a, b) => {
-    const aNorm = normalizeText(a.name);
-    const bNorm = normalizeText(b.name);
-    if (aNorm === normalizedQuery) return -1;
-    if (bNorm === normalizedQuery) return 1;
-    const aExactKeywords = keywords.filter(kw => aNorm.includes(kw)).length;
-    const bExactKeywords = keywords.filter(kw => bNorm.includes(kw)).length;
-    return bExactKeywords - aExactKeywords;
-  });
+  const rankedAcademias = rankProfileMatches(
+    (academias ?? []).map(mapTeacher),
+    trimmed,
+    keywords
+  ).slice(0, PROFILE_SEARCH_ROLE_LIMIT);
+
+  return rankProfileMatches(
+    [...rankedProfesores, ...rankedAcademias],
+    trimmed,
+    keywords
+  );
 }

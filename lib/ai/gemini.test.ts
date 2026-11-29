@@ -256,5 +256,11 @@ describe('Gemini AI Client (Agnostic / AI_API_KEY)', () => {
       expect(p).not.toContain('Distritos con clases publicadas');
       expect(p).not.toContain('Niveles que existen');
     });
+
+    it('indica que nombres propios de personas o academias no son off-topic y activan isDirectProfileSearch', () => {
+      const p = buildSystemPrompt(['Salsa'], ['Miraflores']);
+      expect(p).toContain('nombre propio de persona, profesor o academia');
+      expect(p).toMatch(/isDirectProfileSearch[\s\S]*isOutOfDomain[\s\S]*false/);
+    });
   });
 });

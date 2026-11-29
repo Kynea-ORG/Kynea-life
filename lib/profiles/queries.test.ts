@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import { aggregateActiveClassCounts, filterAndRankByActiveClasses } from './queries';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  aggregateActiveClassCounts,
+  filterAndRankByActiveClasses,
+  sanitizePostgrestIlike,
+  buildProfileSearchOrFilter,
+  rankProfileMatches,
+  searchProfilesByName,
+} from './queries';
+import * as publicClient from '@/lib/supabase/public';
 import type { Teacher } from '@/lib/types';
 
 // Notion task: "Home: ordenar/filtrar profesores destacados (solo con
@@ -100,5 +108,95 @@ describe('filterAndRankByActiveClasses', () => {
     const teachers = [teacher('t1'), teacher('t2')];
     const activity = aggregateActiveClassCounts([]);
     expect(filterAndRankByActiveClasses(teachers, activity, 10)).toEqual([]);
+  });
+});
+
+describe('sanitizePostgrestIlike', () => {
+  it('elimina caracteres reservados de PostgREST y colapsa espacios', () => {
+    expect(sanitizePostgrestIlike('ari,paitan%(test)"*\'\\')).toBe('ari paitan test');
+  });
+});
+
+describe('buildProfileSearchOrFilter', () => {
+  it('incluye tokens significativos de 3 letras como "ari" en búsquedas de una o varias palabras', () => {
+    const single = buildProfileSearchOrFilter('ari');
+    expect(single.keywords).toEqual(['ari']);
+    expect(single.orFilter).toContain('name.ilike.%ari%');
+
+    const multi = buildProfileSearchOrFilter('ari paitan');
+    expect(multi.keywords).toEqual(['ari', 'paitan']);
+    expect(multi.orFilter).toContain('name.ilike.%ari paitan%');
+    expect(multi.orFilter).toContain('and(name.ilike.%ari%,name.ilike.%paitan%)');
+    expect(multi.orFilter).toContain('name.ilike.%ari%');
+    expect(multi.orFilter).toContain('name.ilike.%paitan%');
+  });
+
+  it('filtra stopwords de rol y conectores antes de armar las condiciones', () => {
+    const res = buildProfileSearchOrFilter('profesor ari de baile');
+    expect(res.keywords).toEqual(['ari']);
+    expect(res.orFilter).toContain('name.ilike.%ari%');
+    expect(res.orFilter).not.toContain('name.ilike.%profesor%');
+    expect(res.orFilter).not.toContain('name.ilike.%de%');
+  });
+});
+
+describe('rankProfileMatches', () => {
+  it('ordena: exacto > frase completa > más tokens > prefijo de palabra', () => {
+    const candidates = [
+      teacher('mid', { name: 'Mariana Flores' }),             // contiene "ari" en medio
+      teacher('prefix', { name: 'Aridancestudio / Bellydance' }), // prefijo "ari"
+      teacher('two-tokens', { name: 'Paitan & Ari Studio' }), // ambos tokens, sin frase continua
+      teacher('phrase', { name: 'Estudio Ari Paitan Lima' }), // frase completa contenida
+      teacher('exact', { name: 'Ari Paitan' }),               // exacto normalizado
+    ];
+
+    const ranked = rankProfileMatches(candidates, 'ari paitan');
+    expect(ranked.map(t => t.id)).toEqual(['exact', 'phrase', 'two-tokens', 'prefix', 'mid']);
+  });
+});
+
+describe('searchProfilesByName', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('consulta con .limit(24), rankea y recorta al top 6 por rol incluyendo "Aridancestudio / Bellydance" para "ari paitan"', async () => {
+    const profRows = [
+      { id: 'p1', slug: 'mariana-1', name: 'Mariana 1', role: 'profesor' },
+      { id: 'p2', slug: 'mariana-2', name: 'Mariana 2', role: 'profesor' },
+      { id: 'p3', slug: 'mariana-3', name: 'Mariana 3', role: 'profesor' },
+      { id: 'p4', slug: 'mariana-4', name: 'Mariana 4', role: 'profesor' },
+      { id: 'p5', slug: 'mariana-5', name: 'Mariana 5', role: 'profesor' },
+      { id: 'p6', slug: 'mariana-6', name: 'Mariana 6', role: 'profesor' },
+      { id: 'p7', slug: 'aridancestudio', name: 'Aridancestudio / Bellydance', role: 'profesor' },
+    ];
+
+    const limitSpy = vi.fn().mockImplementation(() => Promise.resolve({ data: profRows }));
+    const orSpy = vi.fn().mockReturnValue({ limit: limitSpy });
+
+    const makeChain = (rows: typeof profRows) => {
+      const chainLimit = vi.fn().mockResolvedValue({ data: rows });
+      const chainOr = vi.fn().mockReturnValue({ limit: chainLimit });
+      return {
+        eq: vi.fn().mockImplementation((_col: string, val: string) => {
+          if (val === 'profesor') {
+            return { or: orSpy };
+          }
+          return { not: vi.fn().mockReturnValue({ or: chainOr }) };
+        }),
+      };
+    };
+
+    const chain = makeChain([]);
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue(chain) }),
+    } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+
+    const result = await searchProfilesByName('ari paitan');
+
+    expect(orSpy).toHaveBeenCalledWith(expect.stringContaining('name.ilike.%ari%'));
+    expect(limitSpy).toHaveBeenCalledWith(24);
+    expect(result).toHaveLength(6);
+    expect(result[0].name).toBe('Aridancestudio / Bellydance');
   });
 });
