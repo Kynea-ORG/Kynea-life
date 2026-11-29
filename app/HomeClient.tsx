@@ -137,8 +137,8 @@ export function FeaturedCategoryRow({ style, classes }: FeaturedCategory) {
             <p className="hidden md:block text-neutral-600 text-[15px] mt-1">Las clases de {style} más populares</p>
           </div>
           <div className="flex items-center gap-3">
-            <Link href={`/clases?style=${encodeURIComponent(style)}`} prefetch={false} className="text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
-              Ver todas →
+            <Link href={`/clases?style=${encodeURIComponent(style)}`} prefetch={false} className="inline-flex items-center gap-1 text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
+              Ver todas <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <div className="hidden sm:flex items-center gap-2">
               <button
@@ -1032,9 +1032,9 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 <Link
                   href="/academias"
                   prefetch={false}
-                  className="text-[15px] font-semibold text-white hover:text-white/70 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-[15px] font-semibold text-white hover:text-white/70 transition-colors whitespace-nowrap"
                 >
-                  Ver todas →
+                  Ver todas <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <div className="hidden sm:flex items-center gap-2">
                   <button
@@ -1149,8 +1149,8 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 <p className="text-neutral-600 text-[15px] mt-1">Los mejores instructores de Latinoamérica</p>
               </div>
               <div className="flex items-center gap-3">
-                <Link href="/profesores" prefetch={false} className="text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
-                  Ver todos →
+                <Link href="/profesores" prefetch={false} className="inline-flex items-center gap-1 text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
+                  Ver todos <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <div className="hidden sm:flex items-center gap-2">
                   <button

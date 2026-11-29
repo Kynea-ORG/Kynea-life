@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { Search, MapPin, ArrowLeft, Loader2, X } from 'lucide-react';
+import { Search, MapPin, ArrowLeft, ArrowRight, Loader2, X } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import { createClient } from '@/lib/supabase/client';
 import { getTypeLabel } from '@/lib/utils';
@@ -295,9 +295,9 @@ export function MobileStyleSearchOverlay({
             <button
               type="button"
               onClick={() => onSearch(localQuery)}
-              className="text-[13.5px] font-bold text-primary disabled:opacity-60 flex items-center gap-1.5"
+              className="text-[13.5px] font-bold text-primary disabled:opacity-60 inline-flex items-center gap-1"
             >
-              Ver todos los resultados para &ldquo;{localQuery}&rdquo; →
+              Ver todos los resultados para &ldquo;{localQuery}&rdquo; <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         )}

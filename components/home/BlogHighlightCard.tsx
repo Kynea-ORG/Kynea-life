@@ -44,8 +44,8 @@ export default function BlogHighlightCard({ post }: { post: BlogHighlight }) {
         <Link href={href} prefetch={false} className={FEATURE_CARD_CTA}>
           Leer artículo <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
-        <Link href="/blog" prefetch={false} className="relative z-10 text-[14px] font-semibold text-white/90 hover:text-white underline-offset-4 hover:underline">
-          Ver todo el blog →
+        <Link href="/blog" prefetch={false} className="relative z-10 inline-flex items-center gap-1 text-[14px] font-semibold text-white/90 hover:text-white underline-offset-4 hover:underline">
+          Ver todo el blog <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
       </div>
     </FeatureCard>
