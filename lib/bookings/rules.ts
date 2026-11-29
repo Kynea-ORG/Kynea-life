@@ -75,6 +75,20 @@ export function bookingStatusLabel(status: BookingStatus): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+const STUDENT_STATUS_LABELS: Partial<Record<BookingStatus, string>> = {
+  attended: 'Asististe',
+  no_show: 'No asististe',
+};
+
+/** Etiqueta de estado en 1ª persona para la vista del alumno ("Mis reservas"). */
+export function studentBookingStatusLabel(
+  status: BookingStatus,
+  options?: { isPast?: boolean },
+): string {
+  if (options?.isPast && status === 'confirmed') return 'Asistencia por registrar';
+  return STUDENT_STATUS_LABELS[status] ?? bookingStatusLabel(status);
+}
+
 /** Estados que ocupan cupo y se pueden cancelar. */
 export function isActiveBookingStatus(status: BookingStatus): boolean {
   return status === 'hold' || status === 'pending_payment' || status === 'pending_confirmation' || status === 'confirmed';

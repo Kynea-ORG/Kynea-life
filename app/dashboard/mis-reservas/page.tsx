@@ -13,10 +13,12 @@ export default async function MisReservasPage() {
     fetchMyBookings(user.id),
   ]);
   const isTeacherOrAcademy = profile?.role === 'profesor' || profile?.role === 'academia';
+  const now = new Date();
   return (
     <MisReservasClient
       bookings={bookings}
-      today={getTodayLima()}
+      today={getTodayLima(now)}
+      nowIso={now.toISOString()}
       showReceivedLink={isTeacherOrAcademy}
     />
   );

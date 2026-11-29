@@ -98,6 +98,19 @@ describe('mapMyBookingRow', () => {
     const b = mapMyBookingRow({ ...row, class: null })!;
     expect(b.class.title).toBe('Clase no disponible');
   });
+
+  it('mapea confirmed_at, cancel_reason y session.status cuando están presentes', () => {
+    const b = mapMyBookingRow({
+      ...row,
+      status: 'cancelled',
+      confirmed_at: '2026-11-11T12:00:00Z',
+      cancel_reason: ' Fecha cancelada por el profesor ',
+      session: { ...row.session, status: 'cancelled' },
+    });
+    expect(b.confirmedAt).toBe('2026-11-11T12:00:00Z');
+    expect(b.cancelReason).toBe('Fecha cancelada por el profesor');
+    expect(b.session?.status).toBe('cancelled');
+  });
 });
 
 describe('mapTeacherBookingRow', () => {

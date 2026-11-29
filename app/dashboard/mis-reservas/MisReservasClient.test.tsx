@@ -23,7 +23,7 @@ function makeBooking(over: Partial<MyBooking> = {}): MyBooking {
     priceAmount: 35,
     currency: 'PEN',
     paymentMethod: 'pay_at_venue',
-    note: null,
+    note: undefined,
     createdAt: '2026-11-20T12:00:00Z',
     class: {
       id: 'c1',
@@ -33,33 +33,35 @@ function makeBooking(over: Partial<MyBooking> = {}): MyBooking {
       styleSlug: 'contemporaneo',
       modality: 'Presencial',
       startDate: '2026-11-21',
-      endDate: null,
+      endDate: undefined,
       startTime: '10:30',
       endTime: '12:00',
+      days: [5],
       cancellationPolicy: 'flexible',
       contactMode: 'whatsapp',
-      coverImage: null,
+      coverImage: undefined,
       footwear: [],
-      clothing: null,
+      clothing: undefined,
       toBring: [],
       requirements: [],
       teacherName: 'José',
       teacherWhatsapp: '+51933839178',
-      teacherInstagram: null,
+      teacherInstagram: undefined,
       teacherShowWhatsapp: true,
       venueName: 'Estudio',
       address: 'Av. 123',
-      reference: null,
-      mapsUrl: null,
+      reference: undefined,
+      mapsUrl: undefined,
     },
     session: {
       id: 's1',
       date: '2026-11-21',
       startTime: '10:30',
       endTime: '12:00',
+      status: 'open',
     },
     ...over,
-  } as MyBooking;
+  };
 }
 
 beforeEach(() => {
@@ -68,35 +70,49 @@ beforeEach(() => {
 });
 
 describe('MisReservasClient', () => {
-  it('muestra Confirmada junto al badge "Es mañana" sin reemplazarlo y solo el monto sin texto de pago pendiente', () => {
+  it('muestra Confirmada junto a "Es mañana", contacto con el profesor y solo el monto', () => {
     render(<MisReservasClient bookings={[makeBooking({ status: 'confirmed' })]} today="2026-11-20" />);
-    expect(screen.getByText('Es mañana')).toBeInTheDocument();
-    expect(screen.getByText('Confirmada')).toBeInTheDocument();
+    expect(screen.getAllByText('Es mañana').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Confirmada').length).toBeGreaterThan(0);
     expect(screen.getByText(/1 cupo · PEN 35/)).toBeInTheDocument();
     expect(screen.queryByText(/coordinas el pago con el profesor/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Escribir por WhatsApp/i })).toBeInTheDocument();
   });
 
-  it('muestra Pendiente de confirmación junto al badge temporal y la nota de pago en próximas', () => {
+  it('muestra Pendiente de confirmación, filtro Por confirmar y nota de pago con "total" cuando seats > 1', () => {
     render(
       <MisReservasClient
-        bookings={[makeBooking({ status: 'pending_confirmation', session: { id: 's2', date: '2026-11-28', startTime: '10:30', endTime: '12:00' } })]}
+        bookings={[makeBooking({ seats: 2, priceAmount: 90, status: 'pending_confirmation', session: { id: 's2', date: '2026-11-28', startTime: '10:30', endTime: '12:00' } })]}
         today="2026-11-20"
       />,
     );
-    expect(screen.getByText('Faltan 8 días')).toBeInTheDocument();
-    expect(screen.getByText('Pendiente de confirmación')).toBeInTheDocument();
-    expect(screen.getByText(/PEN 35 \(coordinas el pago con el profesor\)/)).toBeInTheDocument();
+    expect(screen.getAllByText('Faltan 8 días').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pendiente de confirmación').length).toBeGreaterThan(0);
+    expect(screen.getByText(/2 cupos · PEN 90 total \(coordinas el pago con el profesor\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Por confirmar \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancelar solicitud' })).toBeInTheDocument();
   });
 
-  it('en reservas canceladas muestra solo el badge de estado y solo el monto', () => {
-    render(<MisReservasClient bookings={[makeBooking({ status: 'cancelled' })]} today="2026-11-20" />);
+  it('abre en Historial cuando solo hay reservas pasadas/canceladas y muestra motivo + Volver a reservar', () => {
+    render(
+      <MisReservasClient
+        bookings={[
+          makeBooking({
+            status: 'cancelled',
+            cancelReason: 'Fecha cancelada por el profesor',
+            session: { id: 's-c', date: '2026-11-21', startTime: '10:30', endTime: '12:00', status: 'cancelled' },
+          }),
+        ]}
+        today="2026-11-20"
+      />,
+    );
     expect(screen.queryByText('Es mañana')).not.toBeInTheDocument();
-    expect(screen.getByText('Cancelada')).toBeInTheDocument();
-    expect(screen.getByText(/1 cupo · PEN 35/)).toBeInTheDocument();
-    expect(screen.queryByText(/coordinas el pago con el profesor/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Cancelada').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Cancelada por el profesor: Fecha cancelada por el profesor/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Volver a reservar/i })).toBeInTheDocument();
   });
 
-  it('usa "Cancelar solicitud" en pending_confirmation y muestra "Finalizada" para confirmadas pasadas en Historial', () => {
+  it('muestra "Asistencia por registrar", "Asististe" y "No asististe" en Historial y permite abrir el 3er tab Calendario', () => {
     const pending = makeBooking({
       id: 'b-p',
       status: 'pending_confirmation',
@@ -105,11 +121,27 @@ describe('MisReservasClient', () => {
     const pastConfirmed = makeBooking({
       id: 'b-old',
       status: 'confirmed',
-      session: { id: 's-old', date: '2026-11-10', startTime: '10:30', endTime: '12:00' },
+      session: { id: 's-old', date: '2026-11-19', startTime: '10:30', endTime: '12:00' },
     });
-    render(<MisReservasClient bookings={[pending, pastConfirmed]} today="2026-11-20" />);
-    fireEvent.click(screen.getByRole('button', { name: /cómo prepararme/i }));
-    expect(screen.getByRole('button', { name: 'Cancelar solicitud' })).toBeInTheDocument();
-    expect(screen.getByText('Finalizada')).toBeInTheDocument();
+    const attended = makeBooking({
+      id: 'b-att',
+      status: 'attended',
+      session: { id: 's-att', date: '2026-11-15', startTime: '10:30', endTime: '12:00' },
+    });
+    const noShow = makeBooking({
+      id: 'b-ns',
+      status: 'no_show',
+      session: { id: 's-ns', date: '2026-11-10', startTime: '10:30', endTime: '12:00' },
+    });
+
+    render(<MisReservasClient bookings={[pending, pastConfirmed, attended, noShow]} today="2026-11-20" />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Historial/i }));
+    expect(screen.getAllByText('Asistencia por registrar').length).toBeGreaterThan(0);
+    expect(screen.getByText('Asististe')).toBeInTheDocument();
+    expect(screen.getByText('No asististe')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Calendario/i }));
+    expect(screen.getByRole('button', { name: 'Hoy' })).toBeInTheDocument();
   });
 });

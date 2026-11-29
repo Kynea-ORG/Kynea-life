@@ -111,12 +111,13 @@ describe('Contextual Skeletons', () => {
     expect(container.querySelector('.w-10.h-10.rounded-full')).toBeNull();
   });
 
-  it('renders DashboardMisReservasSkeleton with max-w-5xl container and aria-busy', () => {
+  it('renders DashboardMisReservasSkeleton with max-w-6xl master-detail layout and aria-busy', () => {
     const { container } = render(<DashboardMisReservasSkeleton />);
     const root = container.querySelector('[aria-busy="true"]');
     expect(root).not.toBeNull();
     expect(root?.getAttribute('aria-label')).toBe('Cargando mis reservas...');
-    expect(root?.className).toContain('max-w-5xl');
+    expect(root?.className).toContain('max-w-6xl');
+    expect(container.querySelector('.lg\\:grid-cols-\\[360px_1fr\\]')).not.toBeNull();
   });
 
   it('renders DashboardWizardSkeleton with wizard shell header, body and footer', () => {

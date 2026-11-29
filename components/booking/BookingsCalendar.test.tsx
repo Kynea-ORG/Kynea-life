@@ -68,7 +68,7 @@ describe('BookingsCalendar', () => {
     expect(screen.queryByRole('region', { name: /tu próxima clase/i })).toBeNull();
   });
 
-  it('muestra reservas pendientes de confirmación con su badge y clases pasadas confirmadas como Finalizada', () => {
+  it('muestra reservas pendientes de confirmación con su badge y clases pasadas confirmadas como Asistencia por registrar', () => {
     const pending: MyBooking = {
       ...base,
       id: 'b-pending',
@@ -83,6 +83,6 @@ describe('BookingsCalendar', () => {
     };
     render(<BookingsCalendar bookings={[pending, pastConfirmed]} today="2026-11-13" />);
     expect(screen.getByText('Pendiente de confirmación')).toBeInTheDocument();
-    expect(screen.getByText('Finalizada')).toBeInTheDocument();
+    expect(screen.getByText('Asistencia por registrar')).toBeInTheDocument();
   });
 });

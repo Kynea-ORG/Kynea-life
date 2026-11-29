@@ -273,7 +273,7 @@ export async function bulkSetBookingAttendance(
   });
   if (error) return { ok: false, error: parseBookingError(error) };
 
-  revalidatePath('/dashboard/reservas');
+  revalidateBookings();
   return { ok: true, data: { updated: Number(data ?? uniqueIds.length) } };
 }
 

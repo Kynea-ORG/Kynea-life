@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { groupTeacherBookings, groupUpcomingByClass, teacherSummary } from './grouping';
+import { groupMyBookings, groupTeacherBookings, groupUpcomingByClass, teacherSummary } from './grouping';
 import { limaToDate } from './dates';
-import type { TeacherBooking } from './types';
+import type { MyBooking, TeacherBooking } from './types';
 
 let n = 0;
 function b(over: Partial<TeacherBooking> = {}): TeacherBooking {
@@ -182,5 +182,59 @@ describe('teacherSummary', () => {
 
   it('sin próximas deja nextDate vacío', () => {
     expect(teacherSummary(groupTeacherBookings([], TODAY))).toEqual({ upcomingPeople: 0, nextDate: undefined, toClose: 0, pendingCount: 0 });
+  });
+});
+
+function myBooking(over: Partial<MyBooking> = {}): MyBooking {
+  n += 1;
+  return {
+    id: `mb${n}`,
+    status: 'confirmed',
+    seats: 1,
+    priceAmount: 35,
+    currency: 'PEN',
+    paymentMethod: 'pay_at_venue',
+    createdAt: '2026-11-01T00:00:00Z',
+    class: {
+      id: 'c1',
+      title: 'Salsa',
+      type: 'clase-suelta',
+      modality: 'Presencial',
+      cancellationPolicy: 'flexible',
+      days: [],
+      footwear: [],
+      toBring: [],
+      requirements: [],
+    },
+    ...over,
+  };
+}
+
+describe('groupMyBookings', () => {
+  it('clasifica próximas vs historial según hasClassEndedLima y cuenta pendientes', () => {
+    const soonPending = myBooking({
+      id: 'mb-pending',
+      status: 'pending_confirmation',
+      session: { id: 's1', date: '2026-11-15', startTime: '19:00', endTime: '20:00', status: 'open' },
+    });
+    const todayEnded = myBooking({
+      id: 'mb-ended-today',
+      status: 'confirmed',
+      session: { id: 's2', date: TODAY, startTime: '09:00', endTime: '10:00', status: 'open' },
+    });
+    const cancelledSession = myBooking({
+      id: 'mb-cancelled-session',
+      status: 'confirmed',
+      session: { id: 's3', date: '2026-11-18', startTime: '19:00', endTime: '20:00', status: 'cancelled' },
+    });
+
+    const beforeEnd = groupMyBookings([soonPending, todayEnded, cancelledSession], TODAY, limaToDate(TODAY, '09:50'));
+    expect(beforeEnd.upcoming.map(x => x.id)).toEqual(['mb-ended-today', 'mb-pending']);
+    expect(beforeEnd.history.map(x => x.id)).toEqual(['mb-cancelled-session']);
+    expect(beforeEnd.pendingCount).toBe(1);
+
+    const afterEnd = groupMyBookings([soonPending, todayEnded, cancelledSession], TODAY, limaToDate(TODAY, '10:05'));
+    expect(afterEnd.upcoming.map(x => x.id)).toEqual(['mb-pending']);
+    expect(afterEnd.history.map(x => x.id)).toEqual(['mb-cancelled-session', 'mb-ended-today']);
   });
 });

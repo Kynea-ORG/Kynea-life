@@ -61,7 +61,8 @@ export default function BookingsCalendar({ bookings, today }: { bookings: MyBook
               {e.startTime ?? 'Horario por definir'}{e.endTime ? ` – ${e.endTime}` : ''}
             </p>
             {e.status === 'pending_confirmation' && (
-              <span className="text-[10.5px] font-bold rounded-full px-2 py-0.5 bg-yellow-bg text-yellow-dark whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
                 Pendiente de confirmación
               </span>
             )}
@@ -69,9 +70,11 @@ export default function BookingsCalendar({ bookings, today }: { bookings: MyBook
           <p className="font-extrabold text-[14px] text-neutral-900 leading-tight">{e.title}</p>
           {e.teacherName && <p className="text-[12px] text-neutral-600">con {e.teacherName}</p>}
           {e.place && <p className="text-[12px] text-neutral-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3 h-3 shrink-0" aria-hidden="true" /><span className="truncate">{e.place}</span></p>}
-          {(e.status === 'attended' || (e.status === 'confirmed' && past)) && (
-            <p className="text-[11px] font-bold text-neutral-500 mt-1">Finalizada</p>
-          )}
+          {e.status === 'attended' ? (
+            <p className="text-[11px] font-bold text-green-text mt-1">Asististe</p>
+          ) : e.status === 'confirmed' && past ? (
+            <p className="text-[11px] font-bold text-neutral-500 mt-1">Asistencia por registrar</p>
+          ) : null}
         </div>
       </li>
     );

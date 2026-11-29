@@ -76,9 +76,10 @@ function capacityPct(taken: number, capacity?: number): number | null {
   return capacity ? Math.min(100, Math.round((taken / capacity) * 100)) : null;
 }
 
-function bookingPriceText(b: Pick<TeacherBooking, 'priceAmount' | 'currency' | 'paymentMethod'>): string {
+function bookingPriceText(b: Pick<TeacherBooking, 'priceAmount' | 'currency' | 'paymentMethod' | 'seats'>): string {
   if (b.paymentMethod === 'free' || b.priceAmount <= 0) return 'Gratis';
-  return formatPriceShort('Pago único', b.priceAmount, b.currency);
+  const formatted = formatPriceShort('Pago único', b.priceAmount, b.currency);
+  return b.seats > 1 ? `${formatted} total` : formatted;
 }
 
 function MessageNoteIcon() {

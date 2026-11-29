@@ -1,5 +1,6 @@
 import { daysUntil, hasClassEndedLima } from './dates';
-import type { TeacherBooking } from './types';
+import { isActiveBookingStatus } from './rules';
+import type { MyBooking, TeacherBooking } from './types';
 
 export interface BookingGroup {
   key: string;
@@ -172,4 +173,68 @@ export function teacherSummary(g: GroupedBookings): {
     toClose: g.toClose.length,
     pendingCount,
   };
+}
+
+export interface GroupedMyBookings {
+  upcoming: MyBooking[];
+  history: MyBooking[];
+  pendingCount: number;
+}
+
+function myBookingTiming(b: MyBooking) {
+  const date = b.session?.date ?? b.class.startDate;
+  const startTime = b.session?.startTime ?? b.class.startTime;
+  const endTime = b.session?.endTime ?? b.class.endTime;
+  const effectiveEnd = b.session ? date : (b.class.endDate ?? date);
+  return { date, startTime, endTime, effectiveEnd };
+}
+
+/**
+ * Clasifica las reservas del alumno en `upcoming` (activas cuya clase aún no termina en Lima)
+ * y `history` (terminadas, canceladas, expiradas, asistidas o no_show).
+ */
+export function groupMyBookings(
+  bookings: MyBooking[],
+  today: string,
+  now?: Date | string,
+): GroupedMyBookings {
+  const upcoming: MyBooking[] = [];
+  const history: MyBooking[] = [];
+
+  for (const b of bookings) {
+    const { startTime, endTime, effectiveEnd } = myBookingTiming(b);
+    const hasEnded = effectiveEnd
+      ? hasClassEndedLima(effectiveEnd, endTime, startTime, today, now)
+      : false;
+    const isUpcoming =
+      isActiveBookingStatus(b.status) &&
+      b.session?.status !== 'cancelled' &&
+      !hasEnded;
+    if (isUpcoming) upcoming.push(b);
+    else history.push(b);
+  }
+
+  const asc = (a: MyBooking, b: MyBooking) => {
+    const ta = myBookingTiming(a);
+    const tb = myBookingTiming(b);
+    const dateCmp = (ta.date ?? '9999').localeCompare(tb.date ?? '9999');
+    if (dateCmp !== 0) return dateCmp;
+    const startCmp = (ta.startTime ?? '99:99').localeCompare(tb.startTime ?? '99:99');
+    if (startCmp !== 0) return startCmp;
+    return (ta.endTime ?? '99:99').localeCompare(tb.endTime ?? '99:99');
+  };
+
+  upcoming.sort(asc);
+  history.sort((a, b) => {
+    const ta = myBookingTiming(a);
+    const tb = myBookingTiming(b);
+    const dateCmp = (tb.date ?? '0000').localeCompare(ta.date ?? '0000');
+    if (dateCmp !== 0) return dateCmp;
+    const startCmp = (tb.startTime ?? '00:00').localeCompare(ta.startTime ?? '00:00');
+    if (startCmp !== 0) return startCmp;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+
+  const pendingCount = upcoming.filter(b => b.status === 'pending_confirmation').length;
+  return { upcoming, history, pendingCount };
 }

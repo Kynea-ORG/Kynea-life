@@ -41,7 +41,9 @@ export interface MyBooking {
   currency: string;
   paymentMethod: BookingPaymentMethod;
   createdAt: string;
+  confirmedAt?: string;
   cancelledAt?: string;
+  cancelReason?: string;
   class: {
     id: string;
     title: string;
@@ -77,7 +79,7 @@ export interface MyBooking {
     requirements: string[];
   };
   note?: string;
-  session?: { id: string; date: string; startTime: string; endTime: string };
+  session?: { id: string; date: string; startTime: string; endTime: string; status?: 'open' | 'cancelled' };
 }
 
 /** Reserva vista por el profesor (panel "Reservas recibidas"). */

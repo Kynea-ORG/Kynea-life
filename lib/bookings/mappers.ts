@@ -42,7 +42,9 @@ interface MyBookingRow {
   currency: string;
   payment_method: string;
   created_at: string;
+  confirmed_at?: string | null;
   cancelled_at: string | null;
+  cancel_reason?: string | null;
   class: {
     id: string; title: string; slug: string | null; type: string; cover_image: string | null; modality: string;
     cancellation_policy: string | null; start_date: string | null; end_date: string | null;
@@ -64,7 +66,7 @@ interface MyBookingRow {
     class_styles?: { is_main: boolean; dance_styles: { slug: string | null } | null }[] | null;
   } | null;
   student_note?: string | null;
-  session: { id: string; session_date: string; start_time: string; end_time: string } | null;
+  session: { id: string; session_date: string; start_time: string; end_time: string; status?: string | null } | null;
 }
 
 export function mapMyBookingRow(row: MyBookingRow): MyBooking {
@@ -91,7 +93,9 @@ export function mapMyBookingRow(row: MyBookingRow): MyBooking {
     currency: row.currency,
     paymentMethod: row.payment_method as BookingPaymentMethod,
     createdAt: row.created_at,
+    confirmedAt: row.confirmed_at ?? undefined,
     cancelledAt: row.cancelled_at ?? undefined,
+    cancelReason: row.cancel_reason?.trim() || undefined,
     class: {
       id: c?.id ?? '',
       title: c?.title ?? 'Clase no disponible',
@@ -129,7 +133,15 @@ export function mapMyBookingRow(row: MyBookingRow): MyBooking {
     },
     note: row.student_note ?? undefined,
     session: row.session
-      ? { id: row.session.id, date: row.session.session_date, startTime: hhmm(row.session.start_time), endTime: hhmm(row.session.end_time) }
+      ? {
+          id: row.session.id,
+          date: row.session.session_date,
+          startTime: hhmm(row.session.start_time),
+          endTime: hhmm(row.session.end_time),
+          ...(row.session.status === 'cancelled' || row.session.status === 'open'
+            ? { status: row.session.status }
+            : {}),
+        }
       : undefined,
   };
 }

@@ -19,7 +19,7 @@ export async function fetchMyBookings(userId: string): Promise<MyBooking[]> {
   const { data, error } = await supabase
     .from('bookings')
     .select(`
-      id, status, seats, price_amount, currency, payment_method, created_at, cancelled_at,
+      id, status, seats, price_amount, currency, payment_method, created_at, confirmed_at, cancelled_at, cancel_reason,
       student_note,
       class:classes(id, title, slug, type, cover_image, modality, cancellation_policy, contact_mode, start_date, end_date,
         footwear, clothing, to_bring, requirements,
@@ -27,7 +27,7 @@ export async function fetchMyBookings(userId: string): Promise<MyBooking[]> {
         teacher:profiles!teacher_id(name, photo_url, whatsapp, instagram, show_whatsapp),
         class_schedules(day_of_week, start_time, end_time),
         class_styles(is_main, dance_styles(slug))),
-      session:class_sessions(id, session_date, start_time, end_time)
+      session:class_sessions(id, session_date, start_time, end_time, status)
     `)
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
