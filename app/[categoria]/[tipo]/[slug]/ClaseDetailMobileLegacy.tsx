@@ -25,7 +25,17 @@ import ClampedText from '@/components/ClampedText';
  * El tracking de vista (view_item / increment_class_views) vive en la versión desktop,
  * que siempre está montada, para no contarlo dos veces.
  */
-export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
+export default function ClaseDetailMobileLegacy({
+  cls,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+  resolvedBookingsAccess,
+}: {
+  cls: DanceClass;
+  bookingsOpenForStudents?: boolean;
+  bookingsDisabled?: boolean;
+  resolvedBookingsAccess?: boolean;
+}) {
   const isExpired = isClassExpired(cls);
   const [showContact, setShowContact] = useState(false);
   const [contactType, setContactType] = useState<'whatsapp' | 'instagram'>('whatsapp');
@@ -141,7 +151,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
   const images = [cls.coverImage, ...(cls.gallery || [])].filter(Boolean);
   const spotsLeft = cls.availableSpots;
   const isFullyBooked = spotsLeft === 0;
-  const disableContactForFull = !isExpired && isFullyBooked && cls.bookingMode !== 'class';
+  const canShowBookingCta = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : isLoggedIn && Boolean(resolvedBookingsAccess);
+  const disableContactForFull = !isExpired && isFullyBooked && !(cls.bookingMode === 'class' && canShowBookingCta);
   const mapsHref = buildGoogleMapsUrl({ placeId: cls.placeId, lat: cls.lat, lng: cls.lng, address: cls.address });
 
   const priceDisplay = cls.priceType === 'Gratis' ? 'Gratis' : (
@@ -728,7 +743,15 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                     </>
                   ) : (
                     <>
-                      <BookingCta cls={cls} isLoggedIn={isLoggedIn} isOwnClass={isOwnClass} variant="sidebar" />
+                      <BookingCta
+                        cls={cls}
+                        isLoggedIn={isLoggedIn}
+                        isOwnClass={isOwnClass}
+                        variant="sidebar"
+                        bookingsOpenForStudents={bookingsOpenForStudents}
+                        bookingsDisabled={bookingsDisabled}
+                        resolvedBookingsAccess={resolvedBookingsAccess}
+                      />
                       {showWa && (
                         <button
                           onClick={handleWhatsAppClick}
@@ -862,7 +885,15 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
             </>
           ) : (
             <>
-              <BookingCta cls={cls} isLoggedIn={isLoggedIn} isOwnClass={isOwnClass} variant="bar" />
+              <BookingCta
+                cls={cls}
+                isLoggedIn={isLoggedIn}
+                isOwnClass={isOwnClass}
+                variant="bar"
+                bookingsOpenForStudents={bookingsOpenForStudents}
+                bookingsDisabled={bookingsDisabled}
+                resolvedBookingsAccess={resolvedBookingsAccess}
+              />
               {showWa && (
                 <button
                   onClick={handleWhatsAppClick}

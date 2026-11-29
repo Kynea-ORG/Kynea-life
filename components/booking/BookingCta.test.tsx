@@ -3,10 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { DanceClass } from '@/lib/types';
 
-const { mockReserve, mockList, mockTrack, mockAuthState } = vi.hoisted(() => ({
+const { mockReserve, mockList, mockTrack, mockRpc, mockAuthState } = vi.hoisted(() => ({
   mockReserve: vi.fn(),
   mockList: vi.fn(),
   mockTrack: vi.fn(),
+  mockRpc: vi.fn(),
   mockAuthState: {
     profile: { id: 'u1', name: 'Alumna', role: 'alumno', photo_url: null, photo_position: null, photo_zoom: null, whatsapp: '+51 999 888 777', instagram: null } as {
       id: string; name: string; role: string; photo_url: null; photo_position: null; photo_zoom: null;
@@ -17,6 +18,9 @@ const { mockReserve, mockList, mockTrack, mockAuthState } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/bookings/actions', () => ({ reserveBooking: mockReserve, listClassSessions: mockList }));
 vi.mock('@/lib/analytics', () => ({ trackBookingCreated: mockTrack }));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ rpc: mockRpc }),
+}));
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({
     user: { id: 'u1' },
@@ -49,6 +53,7 @@ beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
   mockList.mockResolvedValue([]);
+  mockRpc.mockResolvedValue({ data: false, error: null });
   mockAuthState.profile = {
     id: 'u1', name: 'Alumna', role: 'alumno', photo_url: null, photo_position: null, photo_zoom: null,
     whatsapp: '+51 999 888 777', instagram: null,
@@ -351,5 +356,35 @@ describe('BookingCta', () => {
     });
     expect(mockTrack).toHaveBeenCalledWith(expect.objectContaining({ classId: 'c1', bookingMode: 'session', seats: 4, value: 160 }));
     expect(screen.getAllByRole('link', { name: /google calendar/i })).toHaveLength(2);
+  });
+
+  it('cuando bookingsOpenForStudents=false oculta el CTA para anónimos sin consultar la RPC', () => {
+    const { container } = render(
+      <BookingCta cls={makeClass()} isLoggedIn={false} variant="sidebar" bookingsOpenForStudents={false} />,
+    );
+    expect(container.firstChild).toBeNull();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('cuando bookingsOpenForStudents=false resuelve acceso real para usuarios autenticados', async () => {
+    mockRpc.mockResolvedValueOnce({ data: false, error: null });
+    const { container, unmount } = render(
+      <BookingCta cls={makeClass()} isLoggedIn variant="sidebar" bookingsOpenForStudents={false} />,
+    );
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('has_feature_flag', { p_flag_key: 'bookings' }));
+    expect(container.firstChild).toBeNull();
+    unmount();
+
+    mockRpc.mockResolvedValueOnce({ data: true, error: null });
+    render(<BookingCta cls={makeClass()} isLoggedIn variant="sidebar" bookingsOpenForStudents={false} />);
+    expect(await screen.findByRole('button', { name: /^reservar$/i })).toBeInTheDocument();
+  });
+
+  it('cuando bookingsDisabled=true oculta el CTA siempre sin consultar la RPC', () => {
+    const { container } = render(
+      <BookingCta cls={makeClass()} isLoggedIn variant="sidebar" bookingsOpenForStudents={false} bookingsDisabled />,
+    );
+    expect(container.firstChild).toBeNull();
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 });

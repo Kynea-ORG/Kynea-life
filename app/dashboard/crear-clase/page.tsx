@@ -3,6 +3,7 @@ import { fetchDanceStyles, fetchClassLevels } from '@/lib/catalog/queries';
 import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
+import { hasFeatureFlag } from '@/lib/flags/server';
 import { redirect } from 'next/navigation';
 import CrearClaseForm from './CrearClaseForm';
 import type { DanceClass } from '@/lib/types';
@@ -15,9 +16,10 @@ export default async function CrearClasePage({ searchParams }: PageProps) {
   const user = await getUser();
   if (!user) redirect('/login');
 
-  const [profile, isSuperuser] = await Promise.all([
+  const [profile, isSuperuser, bookingsEnabled] = await Promise.all([
     getCurrentProfile(),
     isSuperuserModeActive(),
+    hasFeatureFlag('bookings'),
   ]);
 
   if (!isSuperuser && (!profile?.role || !['profesor', 'academia'].includes(profile.role))) {
@@ -45,6 +47,7 @@ export default async function CrearClasePage({ searchParams }: PageProps) {
       academiaPending={isAcademiaPending}
       isSuperuser={isSuperuser}
       assignableProfiles={assignableProfiles}
+      bookingsEnabled={bookingsEnabled}
     />
   );
 }

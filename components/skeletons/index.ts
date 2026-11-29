@@ -16,6 +16,7 @@ export { default as DashboardProfesoresSkeleton } from './DashboardProfesoresSke
 export { default as AdminResumenSkeleton } from './AdminResumenSkeleton';
 export { default as AdminTableSkeleton } from './AdminTableSkeleton';
 export { default as AdminProfesorasSkeleton } from './AdminProfesorasSkeleton';
+export { default as AdminBetaSkeleton } from './AdminBetaSkeleton';
 export { default as AdminCrearUsuarioSkeleton } from './AdminCrearUsuarioSkeleton';
 export { default as AdminBlogListSkeleton } from './AdminBlogListSkeleton';
 export { default as AdminBlogEditorSkeleton } from './AdminBlogEditorSkeleton';
