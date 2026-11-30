@@ -84,7 +84,11 @@ export default async function ResultadosPage({
 
   // Clases restantes que no sean del profesor o academia principal para la sección "Otras clases recomendadas"
   const teacherClassIds = new Set(teacherClasses.map(c => c.id));
-  const otherClasses = aiSearchResult.classes.filter(c => !teacherClassIds.has(c.id));
+  const isDirectProfile = Boolean(aiSearchResult.interpretation?.isDirectProfileSearch);
+  const skipOtherClasses = matchedAnyProfile && (teacherClasses.length === 0 || isDirectProfile);
+  const otherClasses = skipOtherClasses
+    ? []
+    : aiSearchResult.classes.filter(c => !teacherClassIds.has(c.id));
   // Lista unificada para la cantidad global de resultados: primero las de la academia/profesor, luego las demás
   const allClasses = [...teacherClasses, ...otherClasses];
 

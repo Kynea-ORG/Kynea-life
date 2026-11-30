@@ -442,9 +442,35 @@ describe('searchClassesWithAi', () => {
 
       const result = await searchClassesWithAi('ari paitan');
 
+      expect(rpcSpy).not.toHaveBeenCalled();
+      expect(result.classes).toHaveLength(0);
       expect(result.interpretation?.isOutOfDomain).toBe(false);
       expect(result.interpretation?.isDirectProfileSearch).toBe(true);
       expect(result.aiSummary).not.toContain('plataforma dedicada a la danza');
+    });
+
+    it('no ejecuta la cascada relajada (Nivel 2/3) cuando no hay filters.style ni filters.district', async () => {
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: false,
+        filters: { maxPrice: 50 },
+        semanticQuery: 'ari paitan',
+        aiSummary: 'Buscando opciones.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+      });
+
+      vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+
+      const rpcSpy = vi.fn().mockResolvedValue({ data: [], error: null });
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({
+        rpc: rpcSpy,
+      } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+
+      const result = await searchClassesWithAi('ari paitan');
+
+      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      expect(result.classes).toHaveLength(0);
+      expect(result.aiSummary).not.toContain('opciones de baile');
     });
   });
 });

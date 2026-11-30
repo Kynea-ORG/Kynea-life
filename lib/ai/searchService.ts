@@ -125,6 +125,18 @@ export async function searchClassesWithAi(
     };
   }
 
+  // Si la consulta es una búsqueda directa de perfil (profesor o academia),
+  // no ejecutamos la búsqueda semántica de clases (que devolvería 24 clases arbitrarias con threshold 0.0);
+  // app/resultados/page.tsx ya resuelve los perfiles y sus clases propias.
+  if (interpretation?.isDirectProfileSearch) {
+    return {
+      classes: [],
+      aiSummary: interpretation.aiSummary || null,
+      matchBadges: [],
+      interpretation,
+    };
+  }
+
   const supabase = getPublicClient();
 
   // 3. Si la IA logró interpretar la consulta, intentamos búsqueda híbrida con pgvector
@@ -165,8 +177,10 @@ export async function searchClassesWithAi(
       const ageFilter = isKidsSearch ? 'Niños' : null;
 
       // Cascada Inteligente: Si los filtros estrictos dieron 0 resultados, relajamos restricciones secundarias
+      // Solo relajamos si hay al menos un estilo o distrito definido; sin ellos, match_threshold=0.0 devolvería 24 clases arbitrarias.
       let isRelaxedResult = false;
-      if (!classMatches || classMatches.length === 0) {
+      const canRelax = Boolean(filters.style || filters.district);
+      if ((!classMatches || classMatches.length === 0) && canRelax) {
         // Nivel 2: Mantener estilo y distrito, pero relajar precio y días.
         // NUNCA relajar edad si es Niños (un padre buscando para su hijo no puede recibir clases de adultos).
         const targetCity = filters.city ?? options?.city ?? null;
