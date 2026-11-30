@@ -1,13 +1,14 @@
 import Link from 'next/link';
 
 interface LegalNavProps {
-  current: 'terminos' | 'terminos-publicacion' | 'privacidad';
+  current: 'terminos' | 'terminos-publicacion' | 'privacidad' | 'cookies';
 }
 
 const LEGAL_TABS = [
   { id: 'terminos', label: 'Términos y Condiciones', href: '/terminos' },
   { id: 'terminos-publicacion', label: 'Reglas de Publicación', href: '/terminos-publicacion' },
   { id: 'privacidad', label: 'Política de Privacidad', href: '/privacidad' },
+  { id: 'cookies', label: 'Política de Cookies', href: '/cookies' },
 ] as const;
 
 export default function LegalNav({ current }: LegalNavProps) {

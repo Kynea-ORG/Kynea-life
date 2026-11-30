@@ -34,6 +34,7 @@ const LEGAL_LINKS = [
   { label: 'Términos y condiciones', href: '/terminos' },
   { label: 'Reglas de publicación', href: '/terminos-publicacion' },
   { label: 'Privacidad', href: '/privacidad' },
+  { label: 'Cookies', href: '/cookies' },
 ];
 
 // Redes oficiales de Kynea. Las que tengan href vacío no se renderizan
