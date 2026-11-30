@@ -5,6 +5,9 @@ import ImageProviderHealthCheck from "@/components/ImageProviderHealthCheck";
 import LoginSuccessListener from "@/components/LoginSuccessListener";
 import RouteProgressBar from "@/components/RouteProgressBar";
 import { AuthProvider } from "@/components/AuthProvider";
+import AdSenseScript from "@/components/ads/AdSenseScript";
+import ConsentBanner from "@/components/ads/ConsentBanner";
+import { adsConfig } from "@/lib/ads/config";
 import { SITE_URL } from "@/lib/constants";
 import "./globals.css";
 
@@ -49,6 +52,8 @@ export const metadata: Metadata = {
   },
   other: {
     "facebook-domain-verification": "slfge5n6asfeu1iy16dq2bbf7hg2nr",
+    // Verificación del sitio en AdSense sin cargar su script (solo producción con ID válido).
+    ...(adsConfig.client && { "google-adsense-account": adsConfig.client }),
   },
 };
 
@@ -63,6 +68,8 @@ export default function RootLayout({
         <RouteProgressBar />
         <ImageProviderHealthCheck />
         <LoginSuccessListener />
+        <AdSenseScript />
+        <ConsentBanner />
         {GTM_ENABLED && (
           <noscript>
             <iframe

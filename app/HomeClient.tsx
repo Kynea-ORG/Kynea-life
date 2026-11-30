@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import AdSlot from '@/components/ads/AdSlot';
+import { hasAdSpace } from '@/lib/ads/config';
 import ClassCard from '@/components/ClassCard';
 import { TopAnnouncementRibbon, BottomSignupRibbon } from '@/components/HomeRibbons';
 import { formatExperience } from '@/lib/utils';
@@ -1277,6 +1279,13 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             </div>
           </div>
         </section>
+      )}
+
+      {/* Espacio publicitario (AdSense) debajo de la última sección, antes del footer. */}
+      {hasAdSpace('home_bottom') && (
+        <div className="max-w-[1200px] mx-auto px-6 py-8">
+          <AdSlot placement="home_bottom" />
+        </div>
       )}
 
       <Footer />

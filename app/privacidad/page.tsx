@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import LegalNav from '@/components/LegalNav';
@@ -231,7 +232,8 @@ export default function PrivacidadPage() {
                 <li>Google Analytics — analítica web;</li>
                 <li>Google Tag Manager — gestión de etiquetas;</li>
                 <li>Google Ads Conversion Tracking — medición de conversiones y campañas;</li>
-                <li>Meta Pixel — medición de campañas y publicidad.</li>
+                <li>Meta Pixel — medición de campañas y publicidad;</li>
+                <li>Google AdSense — publicidad mostrada en el blog y en el listado de clases, solo si el usuario acepta las cookies publicitarias.</li>
               </ul>
             </section>
 
@@ -296,10 +298,12 @@ export default function PrivacidadPage() {
                 <li>Google Analytics;</li>
                 <li>Google Tag Manager;</li>
                 <li>Google Ads Conversion Tracking;</li>
-                <li>Meta Pixel.</li>
+                <li>Meta Pixel;</li>
+                <li>Google AdSense (solo con aceptación del usuario).</li>
               </ul>
               <p>
-                Para más información, el usuario podrá consultar la Política de Cookies de KYNEA.
+                Para más información, o para cambiar su elección sobre la publicidad, el usuario podrá consultar la{' '}
+                <Link href="/cookies" className="text-primary underline">Política de Cookies</Link> de KYNEA.
               </p>
             </section>
 

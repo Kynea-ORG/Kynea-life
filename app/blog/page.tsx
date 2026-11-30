@@ -3,6 +3,12 @@ import Link from 'next/link';
 import { ArrowRight, Clock, Rss } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import AdSlot from '@/components/ads/AdSlot';
+import BannerSlider, { type BannerSlide } from '@/components/BannerSlider';
+import { adsConfig, hasAdSpace } from '@/lib/ads/config';
+import { interleaveSponsored, premiumAdsFor } from '@/lib/ads/premium';
+import { fetchPublishedClasses } from '@/lib/classes/queries';
+import { classUrl, getTodayLima } from '@/lib/classes/helpers';
 import SmartImage from '@/components/SmartImage';
 import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
@@ -81,10 +87,31 @@ export default async function BlogIndexPage({
   const rawCategory = (params.categoria as string | undefined) || undefined;
   const category = rawCategory && rawCategory.toLowerCase() !== 'todas' ? rawCategory : undefined;
 
-  const [posts, categories] = await Promise.all([
+  const [posts, categories, classes] = await Promise.all([
     fetchPublishedPosts(category),
     fetchBlogCategories(),
+    fetchPublishedClasses().catch(() => []),
   ]);
+
+  // Slider de clases: las primeras con portada. Slider Premium: anuncios vendidos a marcas.
+  const classSlides: BannerSlide[] = classes
+    .filter(c => c.coverImage)
+    .slice(0, 6)
+    .map(c => ({
+      id: c.id,
+      href: classUrl(c),
+      title: c.title,
+      subtitle: [c.style, c.district || c.city, c.teacher?.name].filter(Boolean).join(' · '),
+      badge: 'Clase destacada',
+      image: c.coverImage,
+      imagePosition: c.coverImagePosition,
+    }));
+  const premiumSlides: BannerSlide[] = premiumAdsFor('blog_slider', getTodayLima(), adsConfig.preview).map(a => ({
+    id: a.id, href: a.href, title: a.title, subtitle: a.description, badge: a.brand, image: a.image || undefined, sponsored: true, tag: 'Publicidad',
+  }));
+  // Un anuncio Premium cada 2 clases dentro del mismo slider.
+  const heroSlides = interleaveSponsored(classSlides, premiumSlides, 2);
+  const hasSidebar = hasAdSpace('blog_index_sidebar');
 
   // El destacado prioriza el/los posts marcados is_featured=true (el más
   // reciente entre ellos, por el mismo orden de fetchPublishedPosts) — antes
@@ -137,26 +164,26 @@ export default async function BlogIndexPage({
       )}
       <Header />
 
-      {/* Portada tipográfica: título + intro sobre el fondo blanco del
-          resto del sitio, sin foto de stock — un blog editorial se lee
-          bien sin una imagen genérica de portada, y evita el problema de
-          fondo (banner que a veces queda casi negro según qué tan oscura
-          sea la foto de turno detrás del degradado). Mismo tratamiento
-          tipográfico que un h1 normal de Kynea (font-black, tracking-tight),
-          no un one-off "modo revista". */}
-      <div className="border-b border-neutral-100 bg-neutral-50">
-        <div className="max-w-[1200px] mx-auto px-6 pt-14 pb-10 sm:pt-20 sm:pb-14">
-          <span className="text-[12px] font-bold uppercase tracking-widest text-primary">El blog de Kynea</span>
-          <h1 className="text-[34px] sm:text-[48px] font-black text-neutral-900 tracking-tight leading-[1.08] mt-3 max-w-[18ch]">
-            Historias y guías para vivir la danza en Latinoamérica.
-          </h1>
-          <p className="text-neutral-600 text-[15px] sm:text-[17px] mt-4 max-w-[56ch] leading-relaxed">
-            Estilos, academias, bienestar y las historias de quienes se animaron a bailar.
-          </p>
-        </div>
+      {/* Un solo slider arriba: las clases destacadas y, mezcladas entre ellas, las páginas de
+          publicidad Premium (con su etiqueta "Publicidad"). El h1 queda solo para lectores de
+          pantalla y buscadores. */}
+      <div className="max-w-[1200px] mx-auto px-6 pt-8">
+        <h1 className="sr-only">El blog de Kynea: historias y guías para vivir la danza en Latinoamérica</h1>
+        <BannerSlider slides={heroSlides} ariaLabel="Clases destacadas y publicidad" priority />
       </div>
 
-      <div className="max-w-[1200px] mx-auto px-6">
+      <div className="relative max-w-[1200px] mx-auto px-6">
+        {/* Carril publicitario: fuera del contenido, en el margen derecho de la página (como un
+            display de Google de 160×600). Solo cabe en pantallas anchas; por debajo de 1560px el
+            anuncio entre el destacado y la grilla ocupa su lugar. */}
+        {hasSidebar && (
+          <aside className="absolute left-full top-0 ml-4 hidden h-full w-[160px] min-[1560px]:block">
+            <div className="sticky top-[88px] pt-8">
+              <AdSlot placement="blog_index_sidebar" />
+            </div>
+          </aside>
+        )}
+        <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-4 mt-8 mb-10">
           {categories.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -261,6 +288,8 @@ export default async function BlogIndexPage({
               </div>
             </TrackedPostLink>
 
+            <AdSlot placement="blog_index" className={hasSidebar ? 'mb-14 min-[1560px]:hidden' : 'mb-14'} />
+
             {rest.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {rest.map(post => (
@@ -308,6 +337,7 @@ export default async function BlogIndexPage({
             )}
           </div>
         )}
+        </div>
       </div>
 
       <Footer />
