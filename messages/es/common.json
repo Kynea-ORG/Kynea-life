@@ -1,0 +1,43 @@
+{
+  "brand": "Kynea",
+  "tagline": "La primera plataforma integral de danza en Latinoamérica.",
+  "language": {
+    "label": "Idioma",
+    "switchTo": "Cambiar idioma a {language}",
+    "names": {
+      "es": "Español",
+      "en": "English",
+      "pt": "Português"
+    },
+    "short": {
+      "es": "ES",
+      "en": "EN",
+      "pt": "PT"
+    }
+  },
+  "footer": {
+    "explore": "Explorar",
+    "popularStyles": "Estilos populares",
+    "forProfessionals": "Para profesionales",
+    "legal": "Legal",
+    "links": {
+      "exploreClasses": "Explorar clases",
+      "blog": "Blog",
+      "teachers": "Profesores",
+      "academies": "Academias",
+      "classMap": "Mapa de clases",
+      "becomeTeacher": "Sé profesor en Kynea",
+      "haveAcademy": "¿Tienes una academia?",
+      "terms": "Términos y condiciones",
+      "publishingRules": "Reglas de publicación",
+      "privacy": "Privacidad"
+    },
+    "socialAria": "Kynea en {network}",
+    "rights": "© {year} Kynea. Todos los derechos reservados."
+  },
+  "notFound": {
+    "title": "Esta página no existe",
+    "description": "Parece que esta clase ya terminó o fue removida. Pero hay muchas más esperándote.",
+    "cta": "Explorar clases"
+  }
+}

@@ -5,7 +5,7 @@ import { isClassActive } from '@/lib/classes/helpers';
 import { fetchTeacherBySlug } from '@/lib/profiles/queries';
 import { SITE_URL } from '@/lib/constants';
 import { DEFAULT_ACADEMIA_COVER, truncateForMeta, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, safeJsonLd } from '@/lib/utils';
-import ProfesorDetailClient from '@/app/profesores/[slug]/ProfesorDetailClient';
+import ProfesorDetailClient from '@/app/[locale]/profesores/[slug]/ProfesorDetailClient';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;

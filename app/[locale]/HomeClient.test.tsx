@@ -1,14 +1,28 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import headerMessages from '@/messages/es/header.json';
 import { FeaturedCategoryRow, getMainStyle, type SearchClass } from './HomeClient';
 import type { DanceClass } from '@/lib/types';
+
+const messages = { common: commonMessages, header: headerMessages };
+const render = (ui: React.ReactElement) =>
+  rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 const pushMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
 }));
 
 vi.mock('@/components/ClassCard', () => ({

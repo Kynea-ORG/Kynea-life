@@ -1,0 +1,43 @@
+{
+  "brand": "Kynea",
+  "tagline": "The first all-in-one dance platform in Latin America.",
+  "language": {
+    "label": "Language",
+    "switchTo": "Switch language to {language}",
+    "names": {
+      "es": "Español",
+      "en": "English",
+      "pt": "Português"
+    },
+    "short": {
+      "es": "ES",
+      "en": "EN",
+      "pt": "PT"
+    }
+  },
+  "footer": {
+    "explore": "Explore",
+    "popularStyles": "Popular styles",
+    "forProfessionals": "For professionals",
+    "legal": "Legal",
+    "links": {
+      "exploreClasses": "Explore classes",
+      "blog": "Blog",
+      "teachers": "Teachers",
+      "academies": "Academies",
+      "classMap": "Class map",
+      "becomeTeacher": "Teach on Kynea",
+      "haveAcademy": "Own an academy?",
+      "terms": "Terms & conditions",
+      "publishingRules": "Publishing rules",
+      "privacy": "Privacy"
+    },
+    "socialAria": "Kynea on {network}",
+    "rights": "© {year} Kynea. All rights reserved."
+  },
+  "notFound": {
+    "title": "This page doesn't exist",
+    "description": "Looks like this class has already ended or was removed. There are plenty more waiting for you.",
+    "cta": "Explore classes"
+  }
+}

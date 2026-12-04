@@ -6,8 +6,8 @@ import SmartImage from '@/components/SmartImage';
 import { createClient } from '@/lib/supabase/client';
 import { getTypeLabel } from '@/lib/utils';
 import type { DbDanceStyle } from '@/lib/types';
-import type { SearchClass, SearchProfile } from '@/app/HomeClient';
-import { getMainStyle } from '@/app/HomeClient';
+import type { SearchClass, SearchProfile } from '@/app/[locale]/HomeClient';
+import { getMainStyle } from '@/app/[locale]/HomeClient';
 import {
   AI_PLACEHOLDER_EXAMPLES,
   AI_QUICK_PROMPTS,

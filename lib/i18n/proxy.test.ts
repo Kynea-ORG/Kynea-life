@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const getUserMock = vi.fn();
+const checkRateLimitMock = vi.fn();
+let cookiesToTriggerInGetUser: Array<{ name: string; value: string; options?: Record<string, unknown> }> = [];
+
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: (_url: string, _key: string, opts: { cookies: { setAll: (c: typeof cookiesToTriggerInGetUser) => void } }) => ({
+    auth: {
+      getUser: async () => {
+        if (cookiesToTriggerInGetUser.length > 0) {
+          opts.cookies.setAll(cookiesToTriggerInGetUser);
+        }
+        return getUserMock();
+      },
+    },
+  }),
+}));
+
+vi.mock('@/lib/ratelimit', () => ({
+  authRateLimiter: 'auth',
+  searchAiRateLimiter: 'search',
+  checkRateLimit: (...args: unknown[]) => checkRateLimitMock(...args),
+}));
+
+import { proxy } from '@/proxy';
+
+describe('proxy.ts + next-intl integration', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cookiesToTriggerInGetUser = [];
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+    delete process.env.COMING_SOON_MODE;
+    checkRateLimitMock.mockResolvedValue({ success: true, reset: Date.now() + 60_000 });
+    getUserMock.mockResolvedValue({ data: { user: null } });
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it('bypasses next-intl for technical routes like /api, /auth/callback, /blog/rss.xml', async () => {
+    for (const url of [
+      'https://www.kynea.dance/api/cron/expire',
+      'https://www.kynea.dance/auth/callback?code=123',
+      'https://www.kynea.dance/blog/rss.xml',
+      'https://www.kynea.dance/robots.txt',
+      'https://www.kynea.dance/sitemap.xml',
+      'https://www.kynea.dance/ads.txt',
+    ]) {
+      const res = await proxy(new NextRequest(url));
+      expect(res.status).toBe(200);
+      expect(res.headers.get('location')).toBeNull();
+      expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+    }
+    expect(getUserMock).not.toHaveBeenCalled();
+  });
+
+  it('applies rate limiting to localized auth and search routes', async () => {
+    checkRateLimitMock.mockResolvedValueOnce({ success: false, reset: Date.now() + 30_000 });
+    const resAuth = await proxy(new NextRequest('https://www.kynea.dance/en/login'));
+    expect(resAuth.status).toBe(429);
+
+    checkRateLimitMock.mockResolvedValueOnce({ success: false, reset: Date.now() + 30_000 });
+    const resSearch = await proxy(new NextRequest('https://www.kynea.dance/pt/resultados?q=salsa'));
+    expect(resSearch.status).toBe(429);
+  });
+
+  it('preserves locale on COMING_SOON_MODE rewrites and keeps /api open', async () => {
+    process.env.COMING_SOON_MODE = 'true';
+
+    const apiRes = await proxy(new NextRequest('https://www.kynea.dance/api/cron/expire'));
+    expect(apiRes.headers.get('x-middleware-rewrite')).toBeNull();
+
+    const enRes = await proxy(new NextRequest('https://www.kynea.dance/en/clases'));
+    expect(enRes.headers.get('x-middleware-rewrite')).toBe('https://www.kynea.dance/en/coming-soon');
+    expect(enRes.headers.get('x-middleware-request-x-next-intl-locale')).toBe('en');
+  });
+
+  it('preserves Supabase Set-Cookie headers alongside next-intl rewrite', async () => {
+    cookiesToTriggerInGetUser = [
+      { name: 'sb-access-token', value: 'refreshed-jwt', options: { path: '/', httpOnly: true } },
+    ];
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u1', user_metadata: { onboarding_done: true } } },
+    });
+
+    const req = new NextRequest('https://www.kynea.dance/clases', {
+      headers: { 'accept-language': 'es-PE,es;q=0.9' },
+    });
+    const res = await proxy(req);
+
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://www.kynea.dance/es/clases');
+    expect(res.cookies.get('sb-access-token')?.value).toBe('refreshed-jwt');
+  });
+
+  it('redirects unauthenticated users on protected routes preserving locale', async () => {
+    const enRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard'));
+    expect(enRes.status).toBe(307);
+    expect(enRes.headers.get('location')).toBe('https://www.kynea.dance/en/login');
+
+    const ptRes = await proxy(new NextRequest('https://www.kynea.dance/pt/convertir-academia'));
+    expect(ptRes.status).toBe(307);
+    expect(ptRes.headers.get('location')).toBe('https://www.kynea.dance/pt/login');
+
+    const esRes = await proxy(
+      new NextRequest('https://www.kynea.dance/dashboard', {
+        headers: { 'accept-language': 'es-PE,es;q=0.9' },
+      }),
+    );
+    expect(esRes.status).toBe(307);
+    expect(esRes.headers.get('location')).toBe('https://www.kynea.dance/login');
+  });
+
+  it('enforces onboarding guard with normalized pathWithoutLocale and localized redirect', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u2', user_metadata: { onboarding_done: false } } },
+    });
+
+    const blocked = await proxy(new NextRequest('https://www.kynea.dance/en/clases'));
+    expect(blocked.status).toBe(307);
+    expect(blocked.headers.get('location')).toBe('https://www.kynea.dance/en/onboarding');
+
+    const allowedHome = await proxy(new NextRequest('https://www.kynea.dance/en'));
+    expect(allowedHome.status).toBe(200);
+    expect(allowedHome.headers.get('location')).toBeNull();
+
+    const allowedTerms = await proxy(new NextRequest('https://www.kynea.dance/pt/terminos'));
+    expect(allowedTerms.status).toBe(200);
+    expect(allowedTerms.headers.get('location')).toBeNull();
+  });
+});
