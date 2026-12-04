@@ -1,9 +1,9 @@
 'use client';
-import Link from 'next/link';
 import Image from 'next/image';
 import SmartImage from '@/components/SmartImage';
 import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import {
   Menu, X, User, Settings, LogOut, Search, BookOpen, Newspaper,
   LayoutDashboard, PlusCircle, ChevronDown, Building2, GraduationCap,
@@ -14,45 +14,23 @@ import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
 import { trackAuthCtaClick } from '@/lib/analytics';
 import { useAuth, type UserRole as Role } from '@/components/AuthProvider';
 import { startRouteProgress } from '@/lib/navigation/progress';
+import { HeaderLanguageSwitcher, MobileLanguageSwitcher } from '@/components/LanguageSwitcher';
 
 const BecomeTeacherModal = dynamic(() => import('@/components/BecomeTeacherModal'), { ssr: false });
 
 // Debe coincidir con la duración de .animate-header-slide-out en globals.css.
 const COMPACT_EXIT_MS = 240;
 
-const ROLE_LABEL: Record<Role, string> = {
-  alumno:   'Alumno',
-  profesor: 'Profesor',
-  academia: 'Academia',
-};
-
-// Nav horizontal de desktop (barra superior, fuera del drawer mobile) — se
-// mantiene angosto a propósito, igual que siempre. Blog al lado de Explorar
-// clases: es la otra puerta de entrada pública al sitio (contenido propio en
-// vez de listado), pedida explícitamente para tener la misma visibilidad.
-const NAV_LINKS = [
-  { label: 'Explorar clases', href: '/clases' },
-  { label: 'Blog', href: '/blog' },
-];
-
 // Estilo compartido por cada fila del drawer mobile (diseño G1).
 const MENU_ITEM_CLASS = 'font-sans flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-medium text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer';
 
 type DrawerLink = { href: string; label: string; Icon: LucideIcon; ctaLocation?: string };
 
-// Upsell de conversión — se ve para el visitante anónimo y para el alumno
-// (todavía no tiene ningún camino de conversión en la app); profesor y
-// academia no lo necesitan. ctaLocation restaura el tracking que tenía el
-// menú mobile viejo (header_mobile_profesor) — ver docs/informe-marcaciones-gtm.md.
-const CONVERSION_LINKS: DrawerLink[] = [
-  { href: '/academias/unete', label: '¿Tienes una academia?', Icon: Building2, ctaLocation: 'header_mobile_academia' },
-  { href: '/unete/beneficios', label: 'Sé profesor en Kynea', Icon: GraduationCap, ctaLocation: 'header_mobile_profesor' },
-];
-
 function MenuLink({ href, label, Icon, ctaLocation, onClick }: DrawerLink & { onClick: () => void }) {
   return (
     <Link
       href={href}
+      prefetch={false}
       onClick={() => {
         if (ctaLocation) trackAuthCtaClick({ action: 'registro', location: ctaLocation });
         onClick();
@@ -109,6 +87,7 @@ export default function Header({
   compactSearch?: React.ReactNode;
   className?: string;
 }) {
+  const t = useTranslations('header');
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -117,6 +96,26 @@ export default function Header({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const shouldRenderUserMenu = useDelayedUnmount(userMenuOpen, 200);
   const shouldRenderMobileMenu = useDelayedUnmount(mobileOpen, 200);
+
+  const roleLabel: Record<Role, string> = {
+    alumno: t('roles.alumno'),
+    profesor: t('roles.profesor'),
+    academia: t('roles.academia'),
+  };
+
+  // Nav horizontal de desktop (barra superior, fuera del drawer mobile) — se
+  // mantiene angosto a propósito, igual que siempre.
+  const navLinks = [
+    { label: t('nav.exploreClasses'), href: '/clases' },
+    { label: t('nav.blog'), href: '/blog' },
+  ];
+
+  // Upsell de conversión — se ve para el visitante anónimo y para el alumno;
+  // profesor y academia no lo necesitan.
+  const conversionLinks: DrawerLink[] = [
+    { href: '/academias/unete', label: t('nav.haveAcademy'), Icon: Building2, ctaLocation: 'header_mobile_academia' },
+    { href: '/unete/beneficios', label: t('nav.beTeacherFull'), Icon: GraduationCap, ctaLocation: 'header_mobile_profesor' },
+  ];
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -146,8 +145,8 @@ export default function Header({
   }
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => setLeaving(false), COMPACT_EXIT_MS);
-    return () => clearTimeout(t);
+    const tTimer = setTimeout(() => setLeaving(false), COMPACT_EXIT_MS);
+    return () => clearTimeout(tTimer);
   }, [leaving]);
   const isCompact = wantCompact || leaving;
   // Transparente sobre el hero; en modo compacto la barra es blanca, así que
@@ -167,46 +166,41 @@ export default function Header({
     ? 'font-sans text-[15px] font-medium text-white/90 px-3.5 py-1.5 rounded-md hover:bg-white/10 active:opacity-70 transition-[background-color,color]'
     : 'font-sans nav-link';
 
-  // Piezas del drawer mobile (diseño G1, ahora en todo el sitio — ya no
-  // condicionado a homeNav): user info solo si hay sesión (el mock no
-  // cubre logueado, pero identificar la cuenta ahí sí vale la pena);
-  // links y auth son siempre los mismos 3 bloques.
   const userInfoBlock = isLoggedIn && (
     <div className="flex items-center gap-3 px-5 py-4 border-b border-neutral-100 shrink-0">
       <Avatar photoUrl={profile?.photo_url} photoPosition={profile?.photo_position} photoZoom={profile?.photo_zoom} name={profile?.name} sizeClass="w-11 h-11" />
       <div>
         <p className="font-sans text-[15px] font-bold text-neutral-900">{profile.name}</p>
-        <p className="font-sans text-[13px] text-neutral-600">{ROLE_LABEL[profile.role]}</p>
+        <p className="font-sans text-[13px] text-neutral-600">{roleLabel[profile.role]}</p>
       </div>
     </div>
   );
 
   // Accesos de dashboard mostrados en el drawer para cada rol — mismos
-  // items y orden que NAV_BY_ROLE en app/dashboard/DashboardSidebar.tsx
-  // (se omite "Subir clases masivas" acá, ya vive dentro de "Mi panel").
+  // items y orden que NAV_BY_ROLE en app/[locale]/dashboard/DashboardSidebar.tsx
   const isAlumno = profile?.role === 'alumno';
   const isProfesor = profile?.role === 'profesor';
 
   const roleLinks: DrawerLink[] = !isLoggedIn ? [] : isAlumno ? [
-    { href: '/dashboard/alumno', label: 'Mis clases', Icon: BookOpen },
-    { href: '/dashboard/perfil', label: 'Perfil', Icon: User },
-    { href: '/dashboard/configuracion', label: 'Configuración', Icon: Settings },
+    { href: '/dashboard/alumno', label: t('menu.myClasses'), Icon: BookOpen },
+    { href: '/dashboard/perfil', label: t('menu.profile'), Icon: User },
+    { href: '/dashboard/configuracion', label: t('menu.settings'), Icon: Settings },
   ] : [
-    { href: '/dashboard', label: 'Mi panel', Icon: LayoutDashboard },
-    { href: '/dashboard/mis-clases', label: 'Mis clases', Icon: BookOpen },
-    { href: '/dashboard/perfil', label: 'Perfil', Icon: User },
-    { href: '/dashboard/configuracion', label: 'Configuración', Icon: Settings },
+    { href: '/dashboard', label: t('menu.myPanel'), Icon: LayoutDashboard },
+    { href: '/dashboard/mis-clases', label: t('menu.myClasses'), Icon: BookOpen },
+    { href: '/dashboard/perfil', label: t('menu.profile'), Icon: User },
+    { href: '/dashboard/configuracion', label: t('menu.settings'), Icon: Settings },
   ];
 
   const navLinksBlock = (
     <div className="px-3 py-2">
-      <MenuLink href="/clases" label="Explorar clases" Icon={Search} onClick={() => setMobileOpen(false)} />
-      <MenuLink href="/blog" label="Blog" Icon={Newspaper} onClick={() => setMobileOpen(false)} />
+      <MenuLink href="/clases" label={t('nav.exploreClasses')} Icon={Search} onClick={() => setMobileOpen(false)} />
+      <MenuLink href="/blog" label={t('nav.blog')} Icon={Newspaper} onClick={() => setMobileOpen(false)} />
       {roleLinks.map(item => (
         <MenuLink key={item.href} {...item} onClick={() => setMobileOpen(false)} />
       ))}
       {!isLoggedIn ? (
-        CONVERSION_LINKS.map(item => (
+        conversionLinks.map(item => (
           <MenuLink key={item.href} {...item} onClick={() => setMobileOpen(false)} />
         ))
       ) : (
@@ -219,7 +213,7 @@ export default function Header({
                 onClick={() => { setMobileOpen(false); setBecomeTeacherOpen(true); }}
                 className={`${MENU_ITEM_CLASS} w-full text-left`}
               >
-                <GraduationCap className="w-4 h-4 shrink-0 text-primary" /> Conviértete en profesor
+                <GraduationCap className="w-4 h-4 shrink-0 text-primary" /> {t('menu.becomeTeacher')}
               </button>
             </>
           )}
@@ -228,7 +222,7 @@ export default function Header({
               <div className="h-px bg-neutral-100 my-2 mx-3" />
               <MenuLink
                 href="/convertir-academia"
-                label="Convierte tu cuenta en academia"
+                label={t('menu.convertToAcademy')}
                 Icon={Building2}
                 onClick={() => setMobileOpen(false)}
               />
@@ -246,23 +240,23 @@ export default function Header({
           {canPublish && (
             <Link href="/dashboard/crear-clase" prefetch={false} onClick={() => setMobileOpen(false)}
               className="font-sans flex items-center justify-center gap-2 mt-1 mb-2 text-[15px] font-bold px-5 py-3 bg-neutral-900 text-white rounded-btn hover:bg-neutral-800 active:scale-[0.97] transition-[background-color]">
-              <PlusCircle className="w-4 h-4" /> Publicar clase
+              <PlusCircle className="w-4 h-4" /> {t('menu.publishClass')}
             </Link>
           )}
           <button onClick={logout}
             className="font-sans flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-medium text-neutral-600 hover:text-red hover:bg-red-bg active:bg-red-bg w-full transition-colors">
-            <LogOut className="w-4 h-4 shrink-0" /> Cerrar sesión
+            <LogOut className="w-4 h-4 shrink-0" /> {t('auth.logout')}
           </button>
         </>
       ) : (
         <>
           <Link href="/login" prefetch={false} onClick={() => { trackAuthCtaClick({ action: 'login', location: 'header_mobile' }); setMobileOpen(false); }}
             className="font-sans flex items-center justify-center mt-1 mb-2 text-[15px] font-semibold px-5 py-3 rounded-btn border border-neutral-900 bg-white text-neutral-900 hover:bg-neutral-100 active:scale-[0.97] transition-[background-color]">
-            Iniciar sesión
+            {t('auth.login')}
           </Link>
           <Link href="/registro" prefetch={false} onClick={() => { trackAuthCtaClick({ action: 'registro', location: 'header_mobile_registro' }); setMobileOpen(false); }}
             className="font-sans flex items-center justify-center mb-1 text-[15px] font-bold px-5 py-3 bg-primary text-white rounded-btn hover:bg-primary-dark active:scale-[0.97] transition-[background-color]">
-            Regístrate gratis
+            {t('auth.registerFree')}
           </Link>
         </>
       )}
@@ -331,16 +325,16 @@ export default function Header({
         {showHomeAnon && !isCompact && (
           <div className="hidden md:flex items-center gap-5 flex-1">
             <div className="w-px h-[22px] bg-white/25" />
-            <Link href="/blog" className="font-sans text-[14px] font-medium text-white/85 hover:text-white transition-colors">
-              Blog
+            <Link href="/blog" prefetch={false} className="font-sans text-[14px] font-medium text-white/85 hover:text-white transition-colors">
+              {t('nav.blog')}
             </Link>
-            <Link href="/academias/unete" onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_desktop_academia' })}
+            <Link href="/academias/unete" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_desktop_academia' })}
               className="font-sans text-[14px] font-medium text-white/85 hover:text-white transition-colors">
-              ¿Tienes una academia?
+              {t('nav.haveAcademy')}
             </Link>
-            <Link href="/unete/beneficios" onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_desktop_profesor' })}
+            <Link href="/unete/beneficios" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_desktop_profesor' })}
               className="font-sans text-[14px] font-medium text-white/85 hover:text-white transition-colors">
-              Sé profesor
+              {t('nav.beTeacherShort')}
             </Link>
           </div>
         )}
@@ -348,7 +342,7 @@ export default function Header({
         {/* Desktop nav */}
         {!showHomeAnon && !isCompact && (
           <nav className="hidden md:flex items-center gap-1 flex-1">
-            {NAV_LINKS.map(item => (
+            {navLinks.map(item => (
               <Link key={item.href} href={item.href} prefetch={false} className={linkBase}>
                 {item.label}
               </Link>
@@ -356,8 +350,10 @@ export default function Header({
           </nav>
         )}
 
-        {/* Desktop CTA */}
+        {/* Desktop CTA + compact language switcher */}
         <div className="hidden md:flex items-center gap-3">
+          <HeaderLanguageSwitcher overHero={overHero} />
+
           {authLoading ? (
             <div className="w-40 h-9 bg-neutral-100 rounded-lg animate-pulse" />
           ) : isLoggedIn ? (
@@ -365,13 +361,14 @@ export default function Header({
               {canPublish && (
                 <Link
                   href="/dashboard/crear-clase"
+                  prefetch={false}
                   className={`font-sans text-[15px] font-bold px-5 py-2 rounded-btn border border-neutral-900 transition-[background-color] active:scale-[0.97] flex items-center gap-2 ${
                     overHero
                       ? 'bg-white text-neutral-900 hover:bg-neutral-100'
                       : 'bg-neutral-900 text-white hover:bg-neutral-800'
                   }`}
                 >
-                  <PlusCircle className="w-4 h-4" /> Publicar clase
+                  <PlusCircle className="w-4 h-4" /> {t('menu.publishClass')}
                 </Link>
               )}
 
@@ -388,7 +385,7 @@ export default function Header({
                       {profile.name.split(' ')[0]}
                     </p>
                     <p className={`font-sans text-[11px] leading-tight ${overHero ? 'text-white/70' : 'text-neutral-600'}`}>
-                      {ROLE_LABEL[profile.role]}
+                      {roleLabel[profile.role]}
                     </p>
                   </div>
                   <ChevronDown className={`w-4 h-4 transition-transform duration-150 ${userMenuOpen ? 'rotate-180' : ''} ${overHero ? 'text-white/70' : 'text-neutral-400'}`} />
@@ -400,35 +397,35 @@ export default function Header({
                       <Avatar photoUrl={profile?.photo_url} photoPosition={profile?.photo_position} photoZoom={profile?.photo_zoom} name={profile?.name} sizeClass="w-9 h-9" />
                       <div className="min-w-0">
                         <p className="font-sans text-[13px] font-bold text-neutral-900 truncate" title={profile.name}>{profile.name}</p>
-                        <p className="font-sans text-[11px] text-neutral-600">{ROLE_LABEL[profile.role]}</p>
+                        <p className="font-sans text-[11px] text-neutral-600">{roleLabel[profile.role]}</p>
                       </div>
                     </div>
 
                     {isAlumno ? (
-                      <Link href="/dashboard/alumno" onClick={() => setUserMenuOpen(false)}
+                      <Link href="/dashboard/alumno" prefetch={false} onClick={() => setUserMenuOpen(false)}
                         className="font-sans flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer">
-                        <BookOpen className="w-4 h-4 shrink-0" /> Mis clases
+                        <BookOpen className="w-4 h-4 shrink-0" /> {t('menu.myClasses')}
                       </Link>
                     ) : (
                       <>
-                        <Link href="/dashboard" onClick={() => setUserMenuOpen(false)}
+                        <Link href="/dashboard" prefetch={false} onClick={() => setUserMenuOpen(false)}
                           className="font-sans flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer">
-                          <LayoutDashboard className="w-4 h-4 shrink-0" /> Mi panel
+                          <LayoutDashboard className="w-4 h-4 shrink-0" /> {t('menu.myPanel')}
                         </Link>
-                        <Link href="/dashboard/mis-clases" onClick={() => setUserMenuOpen(false)}
+                        <Link href="/dashboard/mis-clases" prefetch={false} onClick={() => setUserMenuOpen(false)}
                           className="font-sans flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer">
-                          <BookOpen className="w-4 h-4 shrink-0" /> Mis clases
+                          <BookOpen className="w-4 h-4 shrink-0" /> {t('menu.myClasses')}
                         </Link>
                       </>
                     )}
 
-                    <Link href="/dashboard/perfil" onClick={() => setUserMenuOpen(false)}
+                    <Link href="/dashboard/perfil" prefetch={false} onClick={() => setUserMenuOpen(false)}
                       className="font-sans flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer">
-                      <User className="w-4 h-4 shrink-0" /> Perfil
+                      <User className="w-4 h-4 shrink-0" /> {t('menu.profile')}
                     </Link>
-                    <Link href="/dashboard/configuracion" onClick={() => setUserMenuOpen(false)}
+                    <Link href="/dashboard/configuracion" prefetch={false} onClick={() => setUserMenuOpen(false)}
                       className="font-sans flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 active:bg-neutral-100 transition-colors cursor-pointer">
-                      <Settings className="w-4 h-4 shrink-0" /> Configuración
+                      <Settings className="w-4 h-4 shrink-0" /> {t('menu.settings')}
                     </Link>
 
                     {isAlumno && (
@@ -439,7 +436,7 @@ export default function Header({
                           onClick={() => { setUserMenuOpen(false); setBecomeTeacherOpen(true); }}
                           className="font-sans w-full flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-primary-bg/40 hover:text-primary active:bg-primary-bg transition-colors cursor-pointer"
                         >
-                          <GraduationCap className="w-4 h-4 shrink-0 text-primary" /> Conviértete en profesor
+                          <GraduationCap className="w-4 h-4 shrink-0 text-primary" /> {t('menu.becomeTeacher')}
                         </button>
                       </>
                     )}
@@ -449,10 +446,11 @@ export default function Header({
                         <div className="border-t border-neutral-100 my-1" />
                         <Link
                           href="/convertir-academia"
+                          prefetch={false}
                           onClick={() => setUserMenuOpen(false)}
                           className="font-sans w-full flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-700 hover:bg-primary-bg/40 hover:text-primary active:bg-primary-bg transition-colors cursor-pointer"
                         >
-                          <Building2 className="w-4 h-4 shrink-0 text-primary" /> Convierte tu cuenta en academia
+                          <Building2 className="w-4 h-4 shrink-0 text-primary" /> {t('menu.convertToAcademy')}
                         </Link>
                       </>
                     )}
@@ -460,7 +458,7 @@ export default function Header({
                     <div className="border-t border-neutral-100 my-1">
                       <button onClick={logout}
                         className="font-sans w-full flex items-center gap-3 px-4 py-2.5 text-[14px] text-neutral-600 hover:text-red hover:bg-red-bg active:bg-red-bg transition-colors cursor-pointer">
-                        <LogOut className="w-4 h-4 shrink-0" /> Cerrar sesión
+                        <LogOut className="w-4 h-4 shrink-0" /> {t('auth.logout')}
                       </button>
                     </div>
                   </div>
@@ -473,28 +471,28 @@ export default function Header({
                 className={`font-sans text-[14.5px] font-bold px-4.5 py-2 rounded-full border transition-colors active:scale-[0.97] ${
                   overHero ? 'border-white/55 text-white hover:bg-white/10' : 'border-neutral-300 text-neutral-900 hover:bg-neutral-100'
                 }`}>
-                Iniciar sesión
+                {t('auth.login')}
               </Link>
               <Link href="/registro" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_desktop_registro' })}
                 className={`font-sans text-[14.5px] font-black px-5 py-2 rounded-full transition-colors active:scale-[0.97] ${
                   overHero ? 'bg-white text-neutral-900 hover:bg-neutral-100' : 'bg-primary text-white hover:bg-primary-dark'
                 }`}>
-                Regístrate gratis
+                {t('auth.registerFree')}
               </Link>
             </>
           ) : (
             <>
               <Link href="/academias/unete" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_desktop_academia' })}
                 className="hidden lg:inline-flex items-center gap-1.5 font-sans text-[13px] font-bold px-3.5 py-2 rounded-full border border-pink-100 bg-pink-50 text-pink-600 hover:bg-pink-100 transition-colors active:scale-[0.97]">
-                <Building2 className="w-3.5 h-3.5" /> ¿Tienes una academia?
+                <Building2 className="w-3.5 h-3.5" /> {t('nav.haveAcademy')}
               </Link>
               <Link href="/login" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'login', location: 'header_desktop' })}
                 className="font-sans text-[15px] font-semibold px-5 py-2 rounded-btn border border-neutral-900 bg-white text-neutral-900 hover:bg-neutral-100 transition-[background-color] active:scale-[0.97]">
-                Iniciar sesión
+                {t('auth.login')}
               </Link>
               <Link href="/unete/beneficios" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_desktop_profesor' })}
                 className="font-sans text-[15px] font-bold px-5 py-2 rounded-btn border border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 transition-[background-color] active:scale-[0.97]">
-                Únete como profesor
+                {t('nav.joinAsTeacher')}
               </Link>
             </>
           )}
@@ -506,7 +504,7 @@ export default function Header({
             <button
               type="button"
               onClick={() => setMobileOpen(v => !v)}
-              aria-label="Abrir menú de usuario"
+              aria-label={t('menu.openUserMenu')}
               className="cursor-pointer active:scale-95 transition-transform"
             >
               <Avatar
@@ -522,7 +520,7 @@ export default function Header({
           {showHomeAnon && (
             <Link href="/registro" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'header_home_mobile_registro' })}
               className="font-sans text-[13px] font-bold text-primary border border-neutral-200 rounded-full px-3.5 py-2">
-              Regístrate
+              {t('auth.registerShort')}
             </Link>
           )}
           <button
@@ -530,7 +528,7 @@ export default function Header({
               homeNav ? 'text-neutral-700 hover:bg-neutral-100' : transparent ? 'text-white hover:bg-white/10' : 'text-neutral-700 hover:bg-neutral-100'
             }`}
             onClick={() => setMobileOpen(v => !v)}
-            aria-label="Menú"
+            aria-label={t('menu.openMenu')}
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -541,20 +539,13 @@ export default function Header({
           el sitio, no solo en el home. */}
       {shouldRenderMobileMenu && (
         <div className="md:hidden fixed inset-0 z-[60]">
-          {/* Scrim — deja ver la página oscurecida detrás, como en el mock */}
           <div
             className={`absolute inset-0 bg-neutral-900/55 transition-opacity duration-200 ease-out starting:opacity-0 ${mobileOpen ? 'opacity-100' : 'opacity-0'}`}
             onClick={() => setMobileOpen(false)}
           />
-          {/* Panel — 3 bloques exactos del diseño G1: cerrar / links / auth,
-              con el bloque del medio absorbiendo el espacio sobrante para
-              que auth quede siempre anclado al fondo (el "flex:1" del mock).
-              Logueado, se agrega la identificación de cuenta arriba de los
-              links — el mock no cubre ese estado, pero omitirla ahí dejaría
-              el drawer sin ninguna pista de qué cuenta está activa. */}
           <div className={`absolute top-0 right-0 bottom-0 w-[300px] max-w-[85vw] bg-white shadow-[-12px_0_32px_rgba(13,13,13,.25)] flex flex-col transition-transform duration-200 ease-out starting:translate-x-full ${mobileOpen ? 'translate-x-0' : 'translate-x-full'}`}>
             <div className="px-5 py-4 flex items-center justify-end border-b border-neutral-100 shrink-0">
-              <button onClick={() => setMobileOpen(false)} aria-label="Cerrar menú" className="p-1 -m-1 text-neutral-900 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
+              <button onClick={() => setMobileOpen(false)} aria-label={t('menu.closeMenu')} className="p-1 -m-1 text-neutral-900 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -563,6 +554,7 @@ export default function Header({
               {navLinksBlock}
             </div>
             <div className="shrink-0">
+              <MobileLanguageSwitcher onSelect={() => setMobileOpen(false)} />
               {authActionsBlock}
             </div>
           </div>

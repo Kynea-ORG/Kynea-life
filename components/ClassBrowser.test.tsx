@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { cleanup, render, screen, act } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, act } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import headerMessages from '@/messages/es/header.json';
 import ClassBrowser from './ClassBrowser';
 import type { DanceClass } from '@/lib/types';
 
+const messages = { common: commonMessages, header: headerMessages };
+const render = (ui: React.ReactElement) =>
+  rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/clases',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
 }));
 
 vi.mock('@/lib/maps/staticMap', () => ({ generateAndCacheVenueMapImage: vi.fn(async () => null) }));

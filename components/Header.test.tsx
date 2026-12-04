@@ -1,13 +1,40 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, act } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, act } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import commonMessages from '@/messages/es/common.json';
+import headerMessages from '@/messages/es/header.json';
 import Header from './Header';
+
+const messages = { common: commonMessages, header: headerMessages };
+
+function render(ui: React.ReactElement) {
+  const result = rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale="es" messages={messages}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
 
 afterEach(cleanup);
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ profile: null, loading: false, signOut: vi.fn() }),
 }));
