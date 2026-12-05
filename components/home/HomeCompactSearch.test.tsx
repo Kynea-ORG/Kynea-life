@@ -1,7 +1,26 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import homeMessages from '@/messages/es/home.json';
 import HomeCompactSearch from './HomeCompactSearch';
+
+function render(ui: React.ReactElement) {
+  const result = rtlRender(
+    <NextIntlClientProvider locale="es" messages={{ home: homeMessages }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale="es" messages={{ home: homeMessages }}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
 
 afterEach(cleanup);
 

@@ -5,10 +5,11 @@ import { afterEach } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import commonMessages from '@/messages/es/common.json';
 import headerMessages from '@/messages/es/header.json';
+import homeMessages from '@/messages/es/home.json';
 import { FeaturedCategoryRow, getMainStyle, type SearchClass } from './HomeClient';
 import type { DanceClass } from '@/lib/types';
 
-const messages = { common: commonMessages, header: headerMessages };
+const messages = { common: commonMessages, header: headerMessages, home: homeMessages };
 const render = (ui: React.ReactElement) =>
   rtlRender(
     <NextIntlClientProvider locale="es" messages={messages}>

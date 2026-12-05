@@ -1,6 +1,11 @@
-import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import type { Metadata } from 'next';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
+import { redirect } from '@/i18n/navigation';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
+import { buildAlternates } from '@/lib/i18n/metadata';
 import { searchClassesWithAi } from '@/lib/ai/searchService';
 import { parseFilterParams } from '@/lib/ai/filterParams';
 import { findRelaxations } from '@/lib/ai/relaxations';
@@ -8,22 +13,27 @@ import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
 import { formatRefinedTitle } from '@/lib/ai/refinedTitle';
 import { searchProfilesByName } from '@/lib/profiles/queries';
-import { SITE_URL } from '@/lib/constants';
 import ResultadosClient from './ResultadosClient';
 
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
+
 export async function generateMetadata({
+  params: routeParams,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
-  const params = await searchParams;
+  const [{ locale: rawLocale }, params] = await Promise.all([routeParams, searchParams]);
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'catalog' });
   const query = (params.q as string | undefined)?.trim() || '';
   const { filters, tags, refined } = parseFilterParams(params);
   const displayTitle = refined ? formatRefinedTitle(filters, tags) : query;
 
   return {
-    title: displayTitle ? `Resultados para "${displayTitle}" — Kynea` : 'Resultados de búsqueda — Kynea',
-    alternates: { canonical: `${SITE_URL}/resultados` },
+    title: displayTitle ? t('meta.resultsTitle', { query: displayTitle }) : t('meta.resultsDefaultTitle'),
+    alternates: buildAlternates('/resultados', locale),
     // Página dinámica sobre texto arbitrario del visitante — mismo criterio
     // que categorías vacías/clases vencidas (ver docs/TASKS.md): no vale la
     // pena indexarla, es contenido delgado y duplicado por definición.
@@ -35,15 +45,19 @@ export async function generateMetadata({
 // — ver lib/search/resolveSearch.ts, que decide cuándo NO caer acá (estilo
 // exacto → /clases?style=; profesor/academia exacto → su perfil directo).
 export default async function ResultadosPage({
+  params: routeParams,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
+  const [{ locale: rawLocale }, params] = await Promise.all([routeParams, searchParams]);
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
   const query = (params.q as string | undefined)?.trim() || '';
   const city = (params.city as string | undefined) || undefined;
 
-  if (!query) redirect('/clases');
+  if (!query) redirect({ href: '/clases', locale });
 
   const headerList = await headers();
   const userTimezone = headerList.get('x-vercel-ip-timezone') || 'America/Lima';
@@ -111,32 +125,43 @@ export default async function ResultadosPage({
       ])
     : [[], [] as string[]];
 
+  const [t, allMessages] = await Promise.all([
+    getTranslations({ locale, namespace: 'catalog' }),
+    getMessages(),
+  ]);
+
   // Si la IA dijo fuera de dominio pero teníamos un perfil real, generamos un resumen natural
   const aiSummary = isOutOfDomain
     ? aiSearchResult.aiSummary
     : matchedAnyProfile && aiSearchResult.interpretation?.isOutOfDomain
-      ? `Resultados para ${targetProfile.type === 'academia' ? 'la academia' : 'el profesor'} ${targetProfile.name}.`
+      ? targetProfile.type === 'academia'
+        ? t('results.aiProfileSummaryAcademy', { name: targetProfile.name })
+        : t('results.aiProfileSummaryTeacher', { name: targetProfile.name })
       : aiSearchResult.aiSummary;
 
+  const catalogMessages = pickNamespaces(allMessages, CATALOG_CLIENT_NAMESPACES);
+
   return (
-    <ResultadosClient
-      query={query}
-      displayTitle={displayTitle}
-      city={city}
-      isOutOfDomain={isOutOfDomain}
-      relaxations={relaxations}
-      suggestedStyles={suggestedStyles}
-      interpretedFilters={aiSearchResult.interpretation?.filters ?? null}
-      interpretedTags={aiSearchResult.interpretation?.matchBadges ?? []}
-      classes={allClasses}
-      teacherClasses={teacherClasses}
-      otherClasses={otherClasses}
-      targetProfileName={targetProfile?.name ?? null}
-      profesores={profesores}
-      academias={academias}
-      aiSummary={aiSummary}
-      matchBadges={aiSearchResult.matchBadges}
-    />
+    <NextIntlClientProvider locale={locale} messages={catalogMessages}>
+      <ResultadosClient
+        query={query}
+        displayTitle={displayTitle}
+        city={city}
+        isOutOfDomain={isOutOfDomain}
+        relaxations={relaxations}
+        suggestedStyles={suggestedStyles}
+        interpretedFilters={aiSearchResult.interpretation?.filters ?? null}
+        interpretedTags={aiSearchResult.interpretation?.matchBadges ?? []}
+        classes={allClasses}
+        teacherClasses={teacherClasses}
+        otherClasses={otherClasses}
+        targetProfileName={targetProfile?.name ?? null}
+        profesores={profesores}
+        academias={academias}
+        aiSummary={aiSummary}
+        matchBadges={aiSearchResult.matchBadges}
+      />
+    </NextIntlClientProvider>
   );
 }
 

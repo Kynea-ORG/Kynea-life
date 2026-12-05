@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import ClassBrowser from '@/components/ClassBrowser';
 import type { DanceClass, Teacher } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
@@ -20,6 +21,8 @@ export default function ClasesContent({
   locationOptions?: LocationOption[];
   fallbackLocation?: { lat: number; lng: number } | null;
 }) {
+  const t = useTranslations('catalog');
+
   return (
     <ClassBrowser
       baseUrl="/clases"
@@ -28,11 +31,11 @@ export default function ClasesContent({
       danceStyles={danceStyles}
       levels={levels}
       countries={countries}
-      searchPlaceholder="Busca por estilo, clase o profesor…"
+      searchPlaceholder={t('browser.searchPlaceholder')}
       renderResultsCount={count => (
-        <><span className="font-bold text-neutral-900">{count}</span> clase{count !== 1 ? 's' : ''} disponible{count !== 1 ? 's' : ''}</>
+        <><span className="font-bold text-neutral-900">{count}</span> {t('browser.availableCount', { count })}</>
       )}
-      emptyText="No encontramos clases con esos filtros. Prueba cambiando el estilo, ciudad o nivel."
+      emptyText={t('browser.emptyText')}
       listName="clases_grid"
       enableMapView
       academias={academias}

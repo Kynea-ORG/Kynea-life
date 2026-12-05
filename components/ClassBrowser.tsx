@@ -1,11 +1,14 @@
 'use client';
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, SlidersHorizontal, X, Loader2, ArrowUp, ArrowLeft, List, Map as MapIcon, MapPin } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { useMessages, useTranslations } from 'next-intl';
+import { useRouter } from '@/i18n/navigation';
+import { Search, SlidersHorizontal, X, Loader2, ArrowUp, ArrowLeft, List, Map as MapIcon, MapPin, Music } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ClassCard from '@/components/ClassCard';
 import FilterPanel from '@/components/FilterPanel';
+import { translateLevel, translateStyleName } from '@/lib/i18n/catalog';
 import type { DanceClass, Teacher } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
 import { useClassFilters } from '@/lib/hooks/useClassFilters';
@@ -65,6 +68,8 @@ export default function ClassBrowser({
   listName = 'clases_explorador',
   fallbackLocation,
 }: ClassBrowserProps) {
+  const t = useTranslations('catalog');
+  const messages = useMessages() as Record<string, unknown>;
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showFilters, setShowFilters] = useState(false);
@@ -199,7 +204,7 @@ export default function ClassBrowser({
                   type="button"
                   onClick={() => changeView('lista')}
                   className="h-11 w-11 flex items-center justify-center rounded-btn border border-neutral-200 bg-white text-neutral-700 hover:border-neutral-900 hover:text-neutral-900 active:scale-95 transition-[border-color,background-color,transform] shrink-0"
-                  aria-label="Volver a lista"
+                  aria-label={t('browser.backToList')}
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
@@ -219,7 +224,7 @@ export default function ClassBrowser({
                     type="button"
                     onClick={() => handleQueryChange('')}
                     className="text-neutral-400 hover:text-neutral-600 p-0.5 rounded-full hover:bg-neutral-100 transition-colors shrink-0"
-                    aria-label="Limpiar búsqueda de texto"
+                    aria-label={t('browser.clearSearch')}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -234,7 +239,7 @@ export default function ClassBrowser({
                     ? 'border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800'
                     : 'border-neutral-200 bg-white text-neutral-900 hover:border-neutral-900 hover:bg-neutral-50'
                 }`}
-                aria-label="Abrir filtros"
+                aria-label={t('browser.openFilters')}
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 {activeCount > 0 && (
@@ -271,7 +276,7 @@ export default function ClassBrowser({
                 type="button"
                 onClick={() => changeView('lista')}
                 className="lg:hidden h-11 w-11 flex items-center justify-center rounded-btn border border-neutral-200 bg-white text-neutral-700 hover:border-neutral-900 hover:text-neutral-900 active:scale-95 transition-[border-color,background-color,transform] shrink-0"
-                aria-label="Volver a lista"
+                aria-label={t('browser.backToList')}
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
@@ -294,7 +299,7 @@ export default function ClassBrowser({
                     type="button"
                     onClick={() => handleQueryChange('')}
                     className="text-neutral-400 hover:text-neutral-600 p-0.5 rounded-full hover:bg-neutral-100 transition-colors"
-                    aria-label="Limpiar búsqueda de texto"
+                    aria-label={t('browser.clearSearch')}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -331,7 +336,7 @@ export default function ClassBrowser({
                     }`}
                   >
                     {v === 'lista' ? <List className="w-3.5 h-3.5" /> : <MapIcon className="w-3.5 h-3.5" />}
-                    <span className="hidden sm:inline">{v === 'lista' ? 'Lista' : 'Mapa'}</span>
+                    <span className="hidden sm:inline">{v === 'lista' ? t('browser.list') : t('browser.map')}</span>
                   </button>
                 ))}
               </div>
@@ -346,7 +351,7 @@ export default function ClassBrowser({
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Filtros</span>
+              <span className="hidden sm:inline">{t('browser.filters')}</span>
               {activeCount > 0 && (
                 <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${activeCount > 0 ? 'bg-primary text-white' : 'bg-primary-bg text-primary-dark'}`}>
                   {activeCount}
@@ -371,7 +376,7 @@ export default function ClassBrowser({
                     setRecenterTrigger(c => c + 1);
                   }}
                   className="p-0.5 rounded-full hover:bg-white/20 active:scale-90 transition-[background-color,transform]"
-                  aria-label="Quitar filtro de ubicación"
+                  aria-label={t('browser.removeLocationFilter')}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -379,7 +384,7 @@ export default function ClassBrowser({
             )}
             {filters.styles.map(s => (
               <span key={s} className="flex items-center gap-1 text-[13px] bg-primary text-white font-medium px-3 py-1 rounded-full whitespace-nowrap">
-                {s}
+                {translateStyleName(messages, s)}
                 <button
                   onClick={() => handleFiltersChange({ ...filters, styles: filters.styles.filter(x => x !== s) })}
                   className="p-0.5 rounded-full hover:bg-white/20 active:scale-90 transition-[background-color,transform]"
@@ -390,7 +395,7 @@ export default function ClassBrowser({
             ))}
             {filters.levels.map(l => (
               <span key={l} className="flex items-center gap-1 text-[13px] bg-primary text-white font-medium px-3 py-1 rounded-full whitespace-nowrap">
-                {l}
+                {translateLevel(messages, l)}
                 <button
                   onClick={() => handleFiltersChange({ ...filters, levels: filters.levels.filter(x => x !== l) })}
                   className="p-0.5 rounded-full hover:bg-white/20 active:scale-90 transition-[background-color,transform]"
@@ -410,7 +415,7 @@ export default function ClassBrowser({
         {!isMapView && (
           <aside className="hidden md:block w-60 shrink-0">
             <div className="sticky top-36 max-h-[calc(100vh-9rem-2rem)] flex flex-col">
-              <h3 className="font-bold text-neutral-900 text-[15px] mb-4 shrink-0">Filtros</h3>
+              <h3 className="font-bold text-neutral-900 text-[15px] mb-4 shrink-0">{t('browser.filters')}</h3>
               <div className="overflow-y-auto pr-1 -mr-1">
                 <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} levels={levels} countries={countries} hideStyles={!includeStyles} />
               </div>
@@ -436,14 +441,14 @@ export default function ClassBrowser({
               className={`md:hidden absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl p-6 max-h-[85vh] overflow-y-auto transition-transform duration-200 ease-out starting:translate-y-full ${showFilters ? 'translate-y-0' : 'translate-y-full'}`}
             >
               <div className="flex items-center justify-between mb-5">
-                <h3 className="font-bold text-neutral-900 text-[17px]">Filtros</h3>
+                <h3 className="font-bold text-neutral-900 text-[17px]">{t('browser.filters')}</h3>
                 <button onClick={() => setShowFilters(false)} className="p-2 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
                   <X className="w-5 h-5 text-neutral-600" />
                 </button>
               </div>
               <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} levels={levels} countries={countries} hideStyles={!includeStyles} />
               <button onClick={() => setShowFilters(false)} className="btn-dark w-full mt-5">
-                Ver {results.length} resultado{results.length !== 1 ? 's' : ''}
+                {t('browser.viewResults', { count: results.length })}
               </button>
             </div>
 
@@ -457,7 +462,7 @@ export default function ClassBrowser({
                 }`}
               >
                 <div className="flex items-center justify-between px-6 py-5 border-b border-neutral-100 shrink-0">
-                  <h3 className="font-bold text-neutral-900 text-[17px]">Filtros</h3>
+                  <h3 className="font-bold text-neutral-900 text-[17px]">{t('browser.filters')}</h3>
                   <button onClick={() => setShowFilters(false)} className="p-2 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
                     <X className="w-5 h-5 text-neutral-600" />
                   </button>
@@ -467,7 +472,7 @@ export default function ClassBrowser({
                 </div>
                 <div className="px-6 py-5 border-t border-neutral-100 shrink-0">
                   <button onClick={() => setShowFilters(false)} className="btn-dark w-full">
-                    Ver {results.length} resultado{results.length !== 1 ? 's' : ''}
+                    {t('browser.viewResults', { count: results.length })}
                   </button>
                 </div>
               </div>
@@ -481,7 +486,7 @@ export default function ClassBrowser({
             <div className="flex items-center justify-between mb-6">
               <p className="text-[15px] text-neutral-600 flex items-center gap-2">
                 {isPending
-                  ? <><Loader2 className="w-4 h-4 animate-spin text-primary" /> Filtrando…</>
+                  ? <><Loader2 className="w-4 h-4 animate-spin text-primary" /> {t('browser.filtering')}</>
                   : renderResultsCount(results.length, isPending)
                 }
               </p>
@@ -490,8 +495,10 @@ export default function ClassBrowser({
 
           {results.length === 0 && !isPending ? (
             <div className="text-center py-24 animate-fade-in">
-              <p className="text-5xl mb-5 animate-pop">🕺</p>
-              <h3 className="text-[24px] font-bold text-neutral-900 mb-2">Sin resultados</h3>
+              <div className="w-16 h-16 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto mb-5 animate-pop">
+                <Music className="w-8 h-8 text-neutral-500" aria-hidden="true" />
+              </div>
+              <h3 className="text-[24px] font-bold text-neutral-900 mb-2">{t('browser.noResultsTitle')}</h3>
               <p className="text-neutral-600 text-[15px] max-w-sm mx-auto">{emptyText}</p>
               <button
                 onClick={() => {
@@ -500,7 +507,7 @@ export default function ClassBrowser({
                 }}
                 className="btn-outline mt-6"
               >
-                Limpiar filtros
+                {t('browser.clearFilters')}
               </button>
             </div>
           ) : enableMapView && view === 'mapa' ? (
@@ -531,7 +538,7 @@ export default function ClassBrowser({
                 <div ref={sentinelRef} className="w-full py-8 flex items-center justify-center">
                   <div className="flex items-center gap-2 text-sm text-neutral-500">
                     <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                    <span>Cargando más clases…</span>
+                    <span>{t('browser.loadingMore')}</span>
                   </div>
                 </div>
               )}
@@ -555,13 +562,13 @@ export default function ClassBrowser({
           onClick={() => changeView('mapa')}
           className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 bg-neutral-900 text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-lg active:scale-[0.97] transition-transform"
         >
-          <MapIcon className="w-4 h-4" /> Mapa
+          <MapIcon className="w-4 h-4" /> {t('browser.map')}
         </button>
       )}
 
       <button
         onClick={scrollToTop}
-        aria-label="Volver arriba"
+        aria-label={t('browser.scrollToTop')}
         tabIndex={showScrollTop ? 0 : -1}
         className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full bg-neutral-900 text-white shadow-lg flex items-center justify-center hover:bg-neutral-800 active:scale-90 transition-[opacity,transform] duration-200 ease-out ${
           showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3 pointer-events-none'

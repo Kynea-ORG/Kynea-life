@@ -1,8 +1,27 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import catalogMessages from '@/messages/es/catalog.json';
 import LocationAutocomplete from './LocationAutocomplete';
 import type { LocationOption } from '@/lib/catalog/queries';
+
+function render(ui: React.ReactElement) {
+  const result = rtlRender(
+    <NextIntlClientProvider locale="es" messages={{ catalog: catalogMessages }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale="es" messages={{ catalog: catalogMessages }}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
 
 const mockOptions: LocationOption[] = [
   { city: 'Lima', district: 'Miraflores', label: 'Miraflores, Lima', activeClassesCount: 15 },

@@ -1,4 +1,6 @@
 import { headers } from 'next/headers';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, setRequestLocale } from 'next-intl/server';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { selectHomeRecommendedClasses } from '@/lib/classes/homeRecommendations';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
@@ -12,6 +14,8 @@ import { fetchWomanTeacherIds, countClassesTaughtBy, shouldShowWomenSection } fr
 import { createClient } from '@/lib/supabase/server';
 import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
 import HomeClient from './HomeClient';
 import AuthErrorBanner from '@/components/AuthErrorBanner';
 
@@ -19,10 +23,19 @@ import AuthErrorBanner from '@/components/AuthErrorBanner';
 // principal o secundario) se gana su propia fila destacada en el Home —
 // dinámico según el catálogo real, en vez de una lista fija a mano.
 const MIN_CLASSES_FOR_FEATURED_ROW = 4;
+const HOME_CLIENT_NAMESPACES = ['common', 'header', 'home'] as const;
 
-export default async function Page() {
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const supabase = await createClient();
-  const [classes, teachers, academias, danceStyles, stats, womanTeacherIds, posts, { data: { user } }] = await Promise.all([
+  const [classes, teachers, academias, danceStyles, stats, womanTeacherIds, posts, { data: { user } }, allMessages] = await Promise.all([
     fetchPublishedClasses(),
     fetchFeaturedProfiles('profesor', 6),
     fetchFeaturedProfiles('academia', 4),
@@ -31,6 +44,7 @@ export default async function Page() {
     fetchWomanTeacherIds(getPublicClient()),
     fetchPublishedPosts().catch(() => []),
     supabase.auth.getUser(),
+    getMessages(),
   ]);
 
   let userRole: 'alumno' | 'profesor' | 'academia' | null = null;
@@ -104,7 +118,7 @@ export default async function Page() {
         url: SITE_URL,
         name: 'Kynea',
         description: 'Plataforma para buscar y descubrir clases de baile en Latinoamérica.',
-        inLanguage: 'es',
+        inLanguage: locale,
         potentialAction: {
           '@type': 'SearchAction',
           target: {
@@ -210,6 +224,8 @@ export default async function Page() {
     ],
   };
 
+  const homeClientMessages = pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES);
+
   return (
     <>
       <link rel="preconnect" href="https://ik.imagekit.io" crossOrigin="anonymous" />
@@ -236,19 +252,21 @@ export default async function Page() {
         dangerouslySetInnerHTML={{ __html: safeJsonLd(homeJsonLd) }}
       />
       <AuthErrorBanner />
-      <HomeClient
-        recommendedClasses={recommendedClasses}
-        featuredCategories={featuredCategories}
-        initialTeachers={teachers}
-        initialAcademias={academias}
-        danceStyles={danceStyles}
-        danceStylesWithClasses={danceStylesWithClasses}
-        stats={stats}
-        userRole={userRole}
-        aiSuggestions={aiSuggestions}
-        womenTeachersClassCount={womenTeachersClassCount}
-        blogHighlight={blogHighlight}
-      />
+      <NextIntlClientProvider locale={locale} messages={homeClientMessages}>
+        <HomeClient
+          recommendedClasses={recommendedClasses}
+          featuredCategories={featuredCategories}
+          initialTeachers={teachers}
+          initialAcademias={academias}
+          danceStyles={danceStyles}
+          danceStylesWithClasses={danceStylesWithClasses}
+          stats={stats}
+          userRole={userRole}
+          aiSuggestions={aiSuggestions}
+          womenTeachersClassCount={womenTeachersClassCount}
+          blogHighlight={blogHighlight}
+        />
+      </NextIntlClientProvider>
     </>
   );
 }

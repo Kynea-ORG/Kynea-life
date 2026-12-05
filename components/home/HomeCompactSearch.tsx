@@ -1,9 +1,6 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Search, Loader2, X } from 'lucide-react';
-import {
-  AI_SUBMIT_LABEL,
-  AI_SUBMIT_LOADING_LABEL,
-} from '@/lib/search/aiSearchCopy';
 
 // Versión compacta del buscador del hero, que vive en el Header al hacer
 // scroll (desktop). Comparte el estado de la Home — mismo texto, mismo envío.
@@ -13,7 +10,7 @@ export default function HomeCompactSearch({
   onSubmit,
   isAiMode = true,
   isLoading = false,
-  placeholder = '¿Qué tienes ganas de bailar?',
+  placeholder,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -22,6 +19,9 @@ export default function HomeCompactSearch({
   isLoading?: boolean;
   placeholder?: string;
 }) {
+  const t = useTranslations('home');
+  const resolvedPlaceholder = placeholder ?? t('search.aiLabel');
+
   return (
     <div className="w-full max-w-[540px]">
       <div
@@ -52,8 +52,8 @@ export default function HomeCompactSearch({
             type="search"
             value={value}
             onChange={e => onChange(e.target.value)}
-            placeholder={placeholder}
-            aria-label="Buscar clases, profesores o academias"
+            placeholder={resolvedPlaceholder}
+            aria-label={t('search.ariaInput')}
             maxLength={200}
             className="flex-1 min-w-0 bg-transparent text-[14px] text-neutral-900 placeholder:text-neutral-400 outline-none truncate [&::-webkit-search-cancel-button]:hidden"
           />
@@ -63,7 +63,7 @@ export default function HomeCompactSearch({
               type="button"
               tabIndex={-1}
               onClick={() => onChange('')}
-              aria-label="Limpiar búsqueda"
+              aria-label={t('search.clear')}
               className="text-neutral-400 hover:text-neutral-600 p-1 rounded-full transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -73,10 +73,10 @@ export default function HomeCompactSearch({
           <button
             type="submit"
             disabled={isLoading || !value.trim()}
-            aria-label="Buscar"
+            aria-label={t('search.submit')}
             className="shrink-0 font-bold text-[13px] px-4 py-1.5 rounded-full text-white bg-primary hover:bg-primary-dark disabled:opacity-40 transition-all active:scale-95 shadow-xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
           >
-            {isLoading ? AI_SUBMIT_LOADING_LABEL : AI_SUBMIT_LABEL}
+            {isLoading ? t('search.submitting') : t('search.submit')}
           </button>
         </form>
       </div>

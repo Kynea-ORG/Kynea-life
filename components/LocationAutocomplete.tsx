@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { MapPin, Navigation, X, ChevronDown } from 'lucide-react';
 import type { LocationOption } from '@/lib/catalog/queries';
 
@@ -29,9 +30,11 @@ export default function LocationAutocomplete({
   onSelectLocation,
   onClearLocation,
   onUseCurrentLocation,
-  placeholder = '¿Dónde bailas?',
+  placeholder,
   className = '',
 }: LocationAutocompleteProps) {
+  const t = useTranslations('catalog');
+  const resolvedPlaceholder = placeholder ?? t('location.placeholder');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -214,7 +217,7 @@ export default function LocationAutocomplete({
             if (!isOpen) setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           aria-expanded={isOpen}
           aria-controls="location-autocomplete-list"
           aria-activedescendant={activeOptionIndex >= 0 ? `location-option-${activeOptionIndex}` : undefined}
@@ -228,8 +231,8 @@ export default function LocationAutocomplete({
             type="button"
             onClick={handleClear}
             className="text-neutral-400 hover:text-neutral-600 p-1 rounded-full hover:bg-neutral-100 transition-colors shrink-0"
-            title="Limpiar ubicación"
-            aria-label="Limpiar ubicación"
+            title={t('location.clearLocation')}
+            aria-label={t('location.clearLocation')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -260,7 +263,7 @@ export default function LocationAutocomplete({
               className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-primary hover:bg-primary-bg transition-colors border-b border-neutral-100 text-left cursor-pointer"
             >
               <Navigation className="w-3.5 h-3.5 shrink-0 fill-primary/10" />
-              <span>Usar mi ubicación actual</span>
+              <span>{t('location.useCurrentLocation')}</span>
             </button>
           )}
 
@@ -268,9 +271,9 @@ export default function LocationAutocomplete({
           {effectiveQuery.length < 2 && (
             <div className="px-4 py-3 text-[12.5px] text-neutral-500">
               {isQueryTooShort ? (
-                <span>Escribe al menos 2 letras para buscar distritos o ciudades…</span>
+                <span>{t('location.typeAtLeastTwo')}</span>
               ) : (
-                <span>Escribe 2 letras de un distrito o ciudad para sugerir opciones.</span>
+                <span>{t('location.typeTwoHint')}</span>
               )}
             </div>
           )}
@@ -280,7 +283,7 @@ export default function LocationAutocomplete({
             <>
               {filteredOptions.length === 0 ? (
                 <div className="px-4 py-4 text-center text-[13px] text-neutral-500">
-                  No encontramos clases disponibles en &ldquo;{effectiveQuery}&rdquo;
+                  {t('location.noClassesIn', { query: effectiveQuery })}
                 </div>
               ) : (
                 filteredOptions.map((opt, idx) => {
@@ -316,7 +319,7 @@ export default function LocationAutocomplete({
                           </span>
                         </div>
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary-bg text-primary shrink-0">
-                          {opt.activeClassesCount} {opt.activeClassesCount === 1 ? 'clase' : 'clases'}
+                          {t('location.classCount', { count: opt.activeClassesCount })}
                         </span>
                       </button>
                     );
@@ -339,7 +342,7 @@ export default function LocationAutocomplete({
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-neutral-400 italic shrink-0">
-                        (Sin clases)
+                        {t('location.noClasses')}
                       </span>
                     </div>
                   );

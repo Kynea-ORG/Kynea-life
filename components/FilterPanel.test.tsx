@@ -1,7 +1,28 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import catalogMessages from '@/messages/es/catalog.json';
 import FilterPanel, { EMPTY_FILTERS } from './FilterPanel';
+
+const messages = { common: commonMessages, catalog: catalogMessages };
+function render(ui: React.ReactElement) {
+  const result = rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale="es" messages={messages}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
 
 afterEach(cleanup);
 
