@@ -1,7 +1,8 @@
 'use client';
 import { useState, useRef } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Download, Upload, AlertCircle, CheckCircle, X, ChevronLeft, FileText } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
 
 const CSV_COLUMNS = [
   'tipo_publicacion', 'titulo', 'estilo', 'nivel', 'descripcion_corta',
@@ -38,6 +39,7 @@ const MOCK_PREVIEW: ImportRow[] = [
 type ImportStep = 'upload' | 'preview' | 'success';
 
 export default function ImportarCSVClient() {
+  const t = useTranslations('dashboard.importarCsv');
   const [importStep, setImportStep] = useState<ImportStep>('upload');
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -59,8 +61,8 @@ export default function ImportarCSVClient() {
           <ChevronLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-black text-neutral-900">Importar clases por CSV</h1>
-          <p className="text-neutral-600 text-sm mt-0.5">Sube un archivo CSV con tus clases, horarios, precios y ubicaciones</p>
+          <h1 className="text-2xl font-black text-neutral-900">{t('title')}</h1>
+          <p className="text-neutral-600 text-sm mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 

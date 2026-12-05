@@ -9,14 +9,17 @@ export type MessageNamespace =
   | 'catalog'
   | 'classDetail'
   | 'booking'
-  | 'auth';
+  | 'auth'
+  | 'dashboard'
+  | 'blog'
+  | 'legal';
 
 /**
  * Carga particionada por namespace para que cada ruta/layout serialice solo
  * las claves que necesita al cliente y mantenga el payload SSR acotado (<35KB gzipped).
  */
 export async function loadMessages(locale: AppLocale) {
-  const [common, header, home, catalog, classDetail, booking, auth] = await Promise.all([
+  const [common, header, home, catalog, classDetail, booking, auth, dashboard, blog, legal] = await Promise.all([
     import(`../messages/${locale}/common.json`),
     import(`../messages/${locale}/header.json`),
     import(`../messages/${locale}/home.json`),
@@ -24,6 +27,9 @@ export async function loadMessages(locale: AppLocale) {
     import(`../messages/${locale}/classDetail.json`),
     import(`../messages/${locale}/booking.json`),
     import(`../messages/${locale}/auth.json`),
+    import(`../messages/${locale}/dashboard.json`),
+    import(`../messages/${locale}/blog.json`),
+    import(`../messages/${locale}/legal.json`),
   ]);
 
   return {
@@ -34,6 +40,9 @@ export async function loadMessages(locale: AppLocale) {
     classDetail: classDetail.default,
     booking: booking.default,
     auth: auth.default,
+    dashboard: dashboard.default,
+    blog: blog.default,
+    legal: legal.default,
   };
 }
 

@@ -1,7 +1,9 @@
 'use client';
 import { useState, useTransition, useRef, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { Save, Upload, Loader2, LogOut, X, Building2 } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { updateProfile } from '@/lib/profiles/actions';
 import { uploadProfileImage } from '@/lib/profiles/imageActions';
 import { createClient } from '@/lib/supabase/client';
@@ -73,6 +75,8 @@ export default function PerfilClient({
   primaryVenue: PrimaryVenue | null;
   danceStyles: string[];
 }) {
+  const t = useTranslations('dashboard.perfil');
+  const tSidebar = useTranslations('dashboard.sidebar');
   const isTeacher = role !== 'alumno';
   const isAcademia = role === 'academia';
   const router = useRouter();
@@ -304,9 +308,9 @@ export default function PerfilClient({
   return (
     <div className="p-6 lg:p-8 max-w-3xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-black text-neutral-900">Mi perfil</h1>
+        <h1 className="text-2xl font-black text-neutral-900">{t('title')}</h1>
         <p className="text-neutral-600 text-sm mt-1">
-          {isTeacher ? 'Esto es lo que verán los alumnos en tu página pública' : 'Actualiza tu información personal'}
+          {t('subtitle')}
         </p>
       </div>
 
@@ -650,7 +654,7 @@ export default function PerfilClient({
             className={`btn-primary ${isPending ? 'cursor-wait disabled:opacity-75' : ''}`}
           >
             {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {saved ? '¡Guardado!' : isPending ? 'Guardando…' : 'Guardar cambios'}
+            {saved ? t('saved') : isPending ? t('saving') : t('save')}
           </button>
 
           <button
@@ -659,7 +663,7 @@ export default function PerfilClient({
             className={`flex items-center gap-2 text-sm font-medium text-neutral-600 hover:text-red hover:bg-red-bg px-4 py-3 rounded-btn border border-neutral-200 transition-[background-color,color,transform] active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none ${loggingOut ? 'cursor-wait' : ''}`}
           >
             {loggingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-            {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+            {loggingOut ? tSidebar('loggingOut') : tSidebar('logout')}
           </button>
         </div>
       </div>

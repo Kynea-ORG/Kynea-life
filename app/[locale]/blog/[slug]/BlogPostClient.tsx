@@ -1,39 +1,32 @@
 'use client';
 import { isValidElement, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
-import { ArrowRight, ChevronRight, Clock, Link2, Check, List, MessageCircle, Send, Mail } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock, Link2, Check, List, MessageCircle, Send, Mail, Globe } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import SmartImage from '@/components/SmartImage';
+import { Link } from '@/i18n/navigation';
+import { LOCALES, type AppLocale } from '@/i18n/routing';
+import { getIntlLocale } from '@/lib/i18n/format';
+import { buildLocalizedUrl } from '@/lib/i18n/metadata';
 import type { BlogPost } from '@/lib/blog/types';
 import { estimateReadingTime, slugifyHeading, getBlogAccent, type Heading } from '@/lib/blog/helpers';
 import { trackBlogCtaClick, trackBlogShare, trackViewPost, trackSelectPost } from '@/lib/analytics';
 import { createClient } from '@/lib/supabase/client';
-import { SITE_URL } from '@/lib/constants';
 
-// Bloque de CTA insertable dentro del contenido — reemplaza al banner fijo
-// de siempre-al-final que tenían los posts viejos (post.ctaLabel/ctaHref/
-// ctaImage, ya no se renderiza: se veía igual en todos los artículos y
-// resultaba invasivo). Se guarda en el Markdown como un fence ```cta con la
-// config en JSON (ver CtaBlockExtension.tsx, que arma ese mismo fence desde
-// el editor) — acá solo lo leemos y renderizamos como link real, con
-// tracking de clicks.
 function InlineCta({
   label, href, image, style, postSlug,
 }: {
   label: string; href: string; image: string; style: string; postSlug: string;
 }) {
-  if (!label || !href) return null; // bloque insertado pero sin terminar de configurar — no se publica roto
+  if (!label || !href) return null;
   if (style === 'compacto') {
     return (
       <Link
         href={href}
         onClick={() => trackBlogCtaClick({ postSlug, ctaHref: href })}
-        // no-underline: sin esto, la regla global ".blog-content a" (que
-        // subraya los links normales del texto) también subrayaba este
-        // botón — se veía como una línea suelta cruzando el pill.
         className="group inline-flex items-center gap-2 rounded-full border-2 border-neutral-900 pl-4 pr-3 py-2 text-[13px] font-bold text-neutral-900 no-underline hover:bg-neutral-900 hover:text-white transition-colors my-4"
       >
         {label}
@@ -66,24 +59,18 @@ function InlineCta({
   );
 }
 
-// Fecha + hora — antes solo se mostraba la fecha, y ni eso si publishedAt
-// era null. displayDate() usa createdAt (NOT NULL siempre) como fallback,
-// así el artículo nunca queda sin fecha visible.
-function formatDate(iso: string): string {
+function formatBlogDate(iso: string, locale: AppLocale): string {
   const date = new Date(iso);
-  const datePart = date.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
-  const timePart = date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  const intlLocale = getIntlLocale(locale);
+  const datePart = date.toLocaleDateString(intlLocale, { day: '2-digit', month: 'long', year: 'numeric' });
+  const timePart = date.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' });
   return `${datePart} · ${timePart}`;
 }
 
-function displayDate(post: { publishedAt?: string; createdAt: string }): string {
-  return formatDate(post.publishedAt ?? post.createdAt);
+function displayDate(post: { publishedAt?: string; createdAt: string }, locale: AppLocale): string {
+  return formatBlogDate(post.publishedAt ?? post.createdAt, locale);
 }
 
-// Índice ("En este artículo") — reusado tal cual en desktop (sidebar
-// sticky) y mobile (<details> plegable arriba del contenido). Marca la
-// sección activa con IntersectionObserver mientras el lector hace scroll,
-// mismo criterio visual que un editor de texto con outline.
 function TableOfContents({ headings, activeSlug }: { headings: Heading[]; activeSlug: string | null }) {
   return (
     <ul className="space-y-1">
@@ -105,10 +92,6 @@ function TableOfContents({ headings, activeSlug }: { headings: Heading[]; active
   );
 }
 
-// Barra de progreso de lectura — fija bajo el header, mide el scroll sobre
-// el propio <article> (no la página completa: el footer no debería seguir
-// "llenando" la barra). rAF-throttled para no disparar un setState por cada
-// evento de scroll.
 function ReadingProgressBar({ targetRef }: { targetRef: React.RefObject<HTMLElement | null> }) {
   const [progress, setProgress] = useState(0);
 
@@ -146,11 +129,6 @@ function ReadingProgressBar({ targetRef }: { targetRef: React.RefObject<HTMLElem
   );
 }
 
-// Marcas de Facebook/X — lucide-react no trae logos de terceros (a
-// diferencia de WhatsApp/Telegram/Email, que ya se resuelven con un ícono
-// genérico + label), así que estos dos van como SVG inline mínimo, en
-// currentColor para heredar el mismo tratamiento monocromo que el resto de
-// los íconos de la fila (nunca el azul/negro de marca).
 function FacebookGlyph({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -167,23 +145,13 @@ function XGlyph({ className }: { className?: string }) {
   );
 }
 
-// Fila de compartir — antes solo tenía WhatsApp + copiar enlace. Ahora cubre
-// los canales reales que un profesor/alumno de baile en LatAm usa para
-// difundir contenido (Facebook e Instagram-via-WhatsApp-status son los más
-// usados en la región, X y Telegram como alternativa, Email siempre
-// disponible). Botones circulares solo-ícono (referencia: la fila de
-// compartir de The Verge) en vez de pills con texto — con 6 canales, el
-// texto por botón no escala en mobile.
 function ShareRow({
   postSlug, title, canonicalUrl, iconButtonClass,
 }: {
   postSlug: string; title: string; canonicalUrl: string;
-  // Override opcional — la cabecera del post la usa sobre su propio "bloque
-  // de color" (ver getShareIconClass más abajo), donde el estilo neutro de
-  // siempre puede quedar sin contraste; la fila del cierre del artículo
-  // (siempre sobre blanco) usa el default.
   iconButtonClass?: string;
 }) {
+  const t = useTranslations('blog.article.share');
   const [copied, setCopied] = useState(false);
   const resolvedIconClass = iconButtonClass ?? 'flex items-center justify-center w-9 h-9 rounded-full border border-neutral-200 text-neutral-500 hover:border-neutral-900 hover:text-neutral-900 transition-colors shrink-0';
 
@@ -194,9 +162,7 @@ function ShareRow({
       trackBlogShare({ postSlug, channel: 'copy_link' });
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Clipboard API bloqueada (permiso denegado, contexto no seguro) — el
-      // link sigue siendo copiable a mano desde la barra de direcciones,
-      // no vale la pena mostrar un error por esto.
+      // Clipboard API unavailable
     }
   }
 
@@ -204,11 +170,11 @@ function ShareRow({
   const encodedTitle = encodeURIComponent(title);
 
   const channels = [
-    { key: 'whatsapp' as const, label: 'Compartir por WhatsApp', href: `https://wa.me/?text=${encodedTitle}%20${encodedUrl}`, icon: <MessageCircle className="w-4 h-4" /> },
-    { key: 'facebook' as const, label: 'Compartir en Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`, icon: <FacebookGlyph className="w-4 h-4" /> },
-    { key: 'x' as const, label: 'Compartir en X', href: `https://twitter.com/intent/tweet?text=${encodedTitle}&url=${encodedUrl}`, icon: <XGlyph className="w-3.5 h-3.5" /> },
-    { key: 'telegram' as const, label: 'Compartir por Telegram', href: `https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`, icon: <Send className="w-4 h-4" /> },
-    { key: 'email' as const, label: 'Compartir por correo', href: `mailto:?subject=${encodedTitle}&body=${encodedUrl}`, icon: <Mail className="w-4 h-4" /> },
+    { key: 'whatsapp' as const, label: t('whatsapp'), href: `https://wa.me/?text=${encodedTitle}%20${encodedUrl}`, icon: <MessageCircle className="w-4 h-4" /> },
+    { key: 'facebook' as const, label: t('facebook'), href: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`, icon: <FacebookGlyph className="w-4 h-4" /> },
+    { key: 'x' as const, label: t('x'), href: `https://twitter.com/intent/tweet?text=${encodedTitle}&url=${encodedUrl}`, icon: <XGlyph className="w-3.5 h-3.5" /> },
+    { key: 'telegram' as const, label: t('telegram'), href: `https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`, icon: <Send className="w-4 h-4" /> },
+    { key: 'email' as const, label: t('email'), href: `mailto:?subject=${encodedTitle}&body=${encodedUrl}`, icon: <Mail className="w-4 h-4" /> },
   ];
 
   return (
@@ -230,8 +196,8 @@ function ShareRow({
       <button
         type="button"
         onClick={handleCopy}
-        title={copied ? 'Copiado' : 'Copiar enlace'}
-        aria-label={copied ? 'Enlace copiado' : 'Copiar enlace'}
+        title={copied ? t('copied') : t('copyLink')}
+        aria-label={copied ? t('copiedAria') : t('copyLink')}
         className={resolvedIconClass}
       >
         {copied ? <Check className="w-4 h-4 text-green-dark" /> : <Link2 className="w-4 h-4" />}
@@ -249,32 +215,22 @@ export default function BlogPostClient({
   relatedPosts: BlogPost[];
   headings: Heading[];
 }) {
+  const t = useTranslations('blog');
+  const rawLocale = useLocale();
+  const locale: AppLocale = (LOCALES as readonly string[]).includes(rawLocale) ? (rawLocale as AppLocale) : 'es';
   const articleRef = useRef<HTMLElement>(null);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
-  const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
+  const canonicalUrl = buildLocalizedUrl(`/blog/${post.slug}`, locale);
   const accent = getBlogAccent(post.accentColor);
-  // El avatar necesita quedar visible contra cualquier color de la paleta,
-  // incluido "Tinta" (fondo casi negro) — en vez de un color fijo, invierte
-  // según qué tan clara o oscura sea la combinación text/muted del acento.
   const avatarClass = accent
     ? (accent.text === 'text-white' ? 'bg-white text-neutral-900' : 'bg-neutral-900 text-white')
     : 'bg-primary text-white';
-  // Mismo criterio de inversión que el avatar: los botones de compartir de
-  // la cabecera vivan sobre cualquiera de los 8 fondos posibles (blanco o
-  // los 7 acentos), así que su borde/texto neutro de siempre no sirve ahí
-  // — necesitan su propia versión clara u oscura según corresponda.
   const shareIconClass = accent
     ? (accent.text === 'text-white'
         ? 'flex items-center justify-center w-9 h-9 rounded-full border border-white/30 text-white hover:bg-white/10 transition-colors shrink-0'
         : 'flex items-center justify-center w-9 h-9 rounded-full border border-neutral-900/25 text-neutral-900 hover:bg-neutral-900/5 transition-colors shrink-0')
     : undefined;
 
-  // El equivalente de la vista de perfil/clase (ver ProfesorDetailClient) —
-  // evento GA4 + contador propio en blog_posts.views_count, con la misma
-  // deduplicación por sessionStorage para no inflar en cada F5. Se salta en
-  // modo vista previa (post.status !== 'published'): una visita del propio
-  // admin a su borrador no debería contar como lectura real ni ensuciar el
-  // reporte de qué se lee más.
   useEffect(() => {
     if (post.status !== 'published') return;
     trackViewPost({ postSlug: post.slug, postTitle: post.title, category: post.category });
@@ -302,9 +258,6 @@ export default function BlogPostClient({
     return () => observer.disconnect();
   }, [headings]);
 
-  // h2/h3 con id=slugifyHeading(texto) — mismo slug que ya calculó
-  // extractHeadings() sobre el Markdown crudo en el server, así los anchors
-  // del índice (#slug) siempre apuntan al encabezado real renderizado.
   const markdownComponents: Components = {
     h2: ({ children, ...rest }) => {
       const text = String(children);
@@ -314,16 +267,11 @@ export default function BlogPostClient({
       const text = String(children);
       return <h3 id={slugifyHeading(text)} {...rest}>{children}</h3>;
     },
-    // Fence ```cta — ver InlineCta más arriba. code/pre se overridean juntos
-    // porque react-markdown siempre envuelve un fence en <pre><code>; sin
-    // interceptar también <pre>, el bloque de CTA quedaría metido dentro de
-    // un <pre> (fuente monoespaciada, whitespace:pre) en vez de renderizarse
-    // como el link real.
     code: ({ className, children }) => {
       if (className === 'language-cta') {
         let data: { label?: string; href?: string; image?: string; style?: string } = {};
         try { data = JSON.parse(String(children).trim()); } catch {
-          // Fence corrupto (editado a mano fuera de esta app) — se omite en vez de romper el render del resto del post.
+          // Malformed fence — skip gracefully
         }
         return (
           <InlineCta
@@ -348,44 +296,43 @@ export default function BlogPostClient({
 
   return (
     <div className="min-h-screen bg-white">
-      {/* Solo se ve en /blog/slug?preview=1 sobre un post que todavía no
-          está publicado (ver resolvePost() en page.tsx) — para que nunca se
-          confunda una vista previa con el post ya en vivo. */}
       {post.status !== 'published' && (
         <div className="bg-yellow text-neutral-900 text-center text-[13px] font-bold py-2 px-4">
-          Vista previa — este post todavía es un borrador, no está publicado.
+          {t('article.previewBanner')}
         </div>
       )}
       <Header />
       <ReadingProgressBar targetRef={articleRef} />
 
-      {/* Cabecera del post — portada tipo revista (referencia: The Verge):
-          foto cuadrada a la izquierda, toda la info (categoría, título,
-          bajada, autor/hora, compartir) a la derecha. Sobre blanco por
-          default, o sobre el "bloque de color" propio del post cuando el
-          admin le asignó uno. La foto nunca tiene texto encima ni depende de
-          un degradado para que el título se lea — el tratamiento anterior
-          (foto a página completa + degradado + título superpuesto) se veía
-          roto cuando la foto de turno no tenía una zona oscura donde apoyar
-          texto blanco; acá la legibilidad no depende de la foto en absoluto. */}
+      {locale !== 'es' && (
+        <div className="bg-neutral-50 border-b border-neutral-200 px-6 py-2.5">
+          <div className="max-w-[1080px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[13px] text-neutral-600">
+            <span className="inline-flex items-center gap-2">
+              <Globe className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              {t('article.originalLanguageNotice')}
+            </span>
+            <Link
+              href={`/blog/${post.slug}`}
+              locale="es"
+              prefetch={false}
+              className="font-bold text-primary hover:underline"
+            >
+              {t('article.viewInSpanish')}
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className={accent ? accent.bg : undefined}>
-        <div className={`max-w-[1080px] mx-auto px-6 pt-8 sm:pt-12 pb-8 sm:pb-12`}>
-          {/* min-w-0 en el span es necesario, no cosmético: dentro de un flex
-              row, un item no se achica más allá de su ancho de contenido a
-              menos que se le fuerce min-width:0 — sin esto, `truncate` no
-              hacía nada y un título largo desbordaba el contenedor en
-              mobile (scroll horizontal) en vez de cortarse con "…". */}
+        <div className="max-w-[1080px] mx-auto px-6 pt-8 sm:pt-12 pb-8 sm:pb-12">
           <nav className={`flex items-center gap-1.5 text-[12.5px] mb-6 ${accent ? accent.muted : 'text-neutral-400'}`}>
-            <Link href="/blog" className={`shrink-0 font-semibold transition-colors ${accent?.text === 'text-white' ? 'hover:text-white' : 'hover:text-neutral-900'}`}>Blog</Link>
+            <Link href="/blog" className={`shrink-0 font-semibold transition-colors ${accent?.text === 'text-white' ? 'hover:text-white' : 'hover:text-neutral-900'}`}>
+              {t('breadcrumbs.blog')}
+            </Link>
             <ChevronRight className="w-3 h-3 shrink-0" />
             <span className="truncate min-w-0">{post.title}</span>
           </nav>
 
-          {/* Orden invertido a propósito: en mobile (una sola columna) el
-              texto va primero y la foto abajo — es como se ve en un feed
-              real (referencia: The Verge en mobile), no la foto tapando el
-              título antes de que el lector sepa de qué trata el post. En
-              desktop sm:order-* la vuelve a poner a la izquierda. */}
           <div className={`grid gap-8 ${post.coverImage ? 'sm:grid-cols-2 sm:gap-12 sm:items-center' : ''}`}>
             <div className="sm:order-2">
               {post.category && (
@@ -399,40 +346,24 @@ export default function BlogPostClient({
               <h1 className={`text-[28px] sm:text-[36px] font-black tracking-tight leading-[1.12] mb-4 ${accent ? accent.text : 'text-neutral-900'}`}>
                 {post.title}
               </h1>
-              {/* "Dek" — bajada del artículo con la barra "/" (referencia:
-                  The Verge). El excerpt existía en el dato pero no se
-                  mostraba en ningún lado del propio artículo, solo en las
-                  cards del índice — acá cumple el rol de resumen editorial
-                  de entrada. La barra usa el color fuerte del bloque (no
-                  siempre text-primary): en el acento "Morado" el fondo YA es
-                  el morado de marca, así que la barra tiene que pasar a
-                  blanca para seguir siendo visible. */}
               {post.excerpt && (
                 <p className={`flex items-start gap-3 text-[16px] sm:text-[17px] leading-snug mb-6 ${accent ? accent.muted : 'text-neutral-600'}`}>
                   <span className={`font-black text-[22px] sm:text-[24px] leading-[0.9] shrink-0 ${accent ? accent.text : 'text-primary'}`} aria-hidden="true">/</span>
                   {post.excerpt}
                 </p>
               )}
-              {/* Byline con avatar — mismo componente visual que el avatar
-                  de usuario en Header (círculo + inicial), en vez de solo
-                  texto, para que el post se sienta firmado por alguien y no
-                  una nota anónima. avatarClass invierte polaridad contra el
-                  acento para seguir siendo visible incluso sobre "Tinta"
-                  (fondo casi negro) o "Morado" (mismo tono que el bg-primary
-                  de siempre). */}
               <div className={`flex items-center gap-3 text-[13px] mb-5 ${accent ? accent.muted : 'text-neutral-500'}`}>
                 <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${avatarClass}`}>K</span>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={`font-semibold ${accent ? accent.text : 'text-neutral-800'}`}>Equipo Kynea</span>
+                  <span className={`font-semibold ${accent ? accent.text : 'text-neutral-800'}`}>{t('article.authorTeam')}</span>
                   <span>·</span>
-                  <span>{displayDate(post)}</span>
+                  <span>{displayDate(post, locale)}</span>
                   <span>·</span>
-                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {estimateReadingTime(post.content)} min de lectura</span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> {t('article.readingTime', { minutes: estimateReadingTime(post.content) })}
+                  </span>
                 </div>
               </div>
-              {/* Compartir directo en la portada — antes vivía en una fila
-                  aparte debajo de toda la cabecera, separado del resto de la
-                  info del post en vez de formar parte de ella. */}
               <ShareRow postSlug={post.slug} title={post.title} canonicalUrl={canonicalUrl} iconButtonClass={shareIconClass} />
             </div>
 
@@ -459,7 +390,7 @@ export default function BlogPostClient({
             {headings.length > 1 && (
               <details className="lg:hidden mb-8 rounded-lg border border-neutral-200 bg-neutral-50 open:pb-2">
                 <summary className="flex items-center gap-2 px-4 py-3 text-[13.5px] font-bold text-neutral-900 cursor-pointer select-none">
-                  <List className="w-4 h-4" /> En este artículo
+                  <List className="w-4 h-4" /> {t('article.inThisArticle')}
                 </summary>
                 <div className="px-4">
                   <TableOfContents headings={headings} activeSlug={activeSlug} />
@@ -473,7 +404,7 @@ export default function BlogPostClient({
 
             {post.category && (
               <div className="flex items-center gap-2.5 mt-12">
-                <span className="text-[12px] font-semibold text-neutral-400">Archivado en</span>
+                <span className="text-[12px] font-semibold text-neutral-400">{t('article.filedUnder')}</span>
                 <Link href={`/blog?categoria=${encodeURIComponent(post.category)}`} className="badge-purple-soft text-[11px]">
                   {post.category}
                 </Link>
@@ -489,7 +420,7 @@ export default function BlogPostClient({
             <aside className="hidden lg:block">
               <div className="sticky top-[88px]">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-neutral-400 mb-3">
-                  <List className="w-3.5 h-3.5" /> En este artículo
+                  <List className="w-3.5 h-3.5" /> {t('article.inThisArticle')}
                 </p>
                 <TableOfContents headings={headings} activeSlug={activeSlug} />
               </div>
@@ -499,7 +430,7 @@ export default function BlogPostClient({
 
         {relatedPosts.length > 0 && (
           <div className="mt-16 pt-10 border-t border-neutral-100">
-            <h2 className="text-[19px] font-extrabold text-neutral-900 tracking-tight mb-5">Leé también</h2>
+            <h2 className="text-[19px] font-extrabold text-neutral-900 tracking-tight mb-5">{t('article.readAlso')}</h2>
             <div className="grid sm:grid-cols-3 gap-5">
               {relatedPosts.map(related => (
                 <Link

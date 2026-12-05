@@ -1,20 +1,39 @@
 import type { Metadata } from 'next';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { fetchHomeStats } from '@/lib/stats/queries';
 import { SITE_URL } from '@/lib/constants';
 import BeneficiosClient from './BeneficiosClient';
 
-const title = 'Beneficios de enseñar en Kynea — Kynea';
-const description = 'Descubre por qué cientos de profesores de baile en Latinoamérica ya publican sus clases en Kynea.';
-const canonical = `${SITE_URL}/unete/beneficios`;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'legal.marketingMeta' });
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical },
-  openGraph: { title, description, url: canonical, type: 'website', images: [{ url: `${SITE_URL}/BG-Registro-Profesores-2.png` }] },
-};
+  return buildLocalizedMetadata({
+    locale,
+    pathname: '/unete/beneficios',
+    title: t('beneficiosTitle'),
+    description: t('beneficiosDescription'),
+    images: [{ url: `${SITE_URL}/BG-Registro-Profesores-2.png` }],
+  });
+}
 
-export default async function BeneficiosPage() {
+export default async function BeneficiosPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const stats = await fetchHomeStats();
   return <BeneficiosClient teacherCount={stats.teachers} classCount={stats.classes} cityCount={stats.cities} />;
 }

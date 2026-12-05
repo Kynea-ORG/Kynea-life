@@ -1,11 +1,41 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { redirect } from '@/i18n/navigation';
+import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { createClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
 import ConvertirAcademiaClient from './ConvertirAcademiaClient';
 
-export default async function ConvertirAcademiaPage() {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'legal.marketingMeta' });
+
+  return buildLocalizedMetadata({
+    locale,
+    pathname: '/convertir-academia',
+    title: t('convertirAcademiaTitle'),
+    description: t('convertirAcademiaDescription'),
+  });
+}
+
+export default async function ConvertirAcademiaPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const user = await getUser();
-  if (!user) redirect('/login');
+  if (!user) return redirect({ href: '/login', locale });
 
   const supabase = await createClient();
 
@@ -15,10 +45,7 @@ export default async function ConvertirAcademiaPage() {
     .eq('id', user.id)
     .single();
 
-  // Solo un profesor puede pedir esto — una academia ya lo es, y si ya tiene
-  // una solicitud pendiente no hay nada que llenar de nuevo (ver el banner
-  // amarillo en /dashboard).
-  if (profile?.role !== 'profesor') redirect('/dashboard');
+  if (!profile || profile.role !== 'profesor') return redirect({ href: '/dashboard', locale });
 
   const { data: pendingRequest } = await supabase
     .from('academia_requests')
@@ -27,7 +54,7 @@ export default async function ConvertirAcademiaPage() {
     .eq('kind', 'conversion')
     .eq('status', 'pending')
     .maybeSingle();
-  if (pendingRequest) redirect('/dashboard');
+  if (pendingRequest) return redirect({ href: '/dashboard', locale });
 
   return (
     <ConvertirAcademiaClient

@@ -1,31 +1,42 @@
-import { redirect } from 'next/navigation';
-import Link from 'next/link';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import {
+  PlusCircle, Upload, BookOpen, Clock, Eye, Users,
+  MessageCircle, ChevronRight, ArrowUpRight, Hand,
+} from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
-import { PlusCircle, Upload, BookOpen, Clock, Eye, Users, MessageCircle, ChevronRight, ArrowUpRight } from 'lucide-react';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { Link, redirect } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { fetchTeacherClasses, fetchSuperuserClasses } from '@/lib/classes/queries';
 import { classUrl } from '@/lib/classes/helpers';
-import { getStatusColor, getStatusLabel, formatPrice, formatTimeSlots } from '@/lib/utils';
+import { getStatusColor, formatPrice, formatTimeSlots } from '@/lib/utils';
 import AcademiaConversionCard from './AcademiaConversionCard';
 
-export default async function DashboardPage() {
-  const user = await getUser();
-  if (!user) redirect('/login');
+export default async function DashboardPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
 
-  const [profile, isSuperuser] = await Promise.all([
+  const user = await getUser();
+  if (!user) return redirect({ href: '/login', locale });
+
+  const [profile, isSuperuser, t, tStatus] = await Promise.all([
     getCurrentProfile(),
     isSuperuserModeActive(),
+    getTranslations({ locale, namespace: 'dashboard.home' }),
+    getTranslations({ locale, namespace: 'dashboard.misClases.status' }),
   ]);
 
-  if (!isSuperuser && profile?.role === 'alumno') redirect('/dashboard/alumno');
+  if (!isSuperuser && profile?.role === 'alumno') return redirect({ href: '/dashboard/alumno', locale });
 
-  // Only a profesor can request this — an academia is already one, and an
-  // alumno never reaches this page (redirected above). Fetched unconditionally
-  // alongside fetchTeacherClasses (both only need user.id) instead of after
-  // an `if (profesor)` check, so the two independent queries run in parallel.
   const supabase = await createClient();
   const [conversionRequestResult, classes] = await Promise.all([
     !isSuperuser && profile?.role === 'profesor'
@@ -46,49 +57,40 @@ export default async function DashboardPage() {
   const totalViews = publishedClasses.reduce((acc, c) => acc + c.metrics.views, 0);
   const recentClasses = publishedClasses.slice(0, 3);
 
-  // Sin métrica de 'Profesores' — el roster de academia corre sobre datos
-  // mock por ahora, mostrar un conteo real inexistente sería engañoso. Ver
-  // docs/TASKS.md sección 8.8.
-  //
-  // "Visitas a tu perfil" y "Vistas de tus clases" son dos cosas distintas
-  // (alguien puede ver tu perfil sin abrir ninguna clase, o llegar directo a
-  // una clase sin pasar por tu perfil) pero ligadas — comparten el mismo
-  // tratamiento visual (azul) para que se lean como la misma categoría de
-  // "atención recibida", a diferencia de "Publicadas" que es un conteo de
-  // contenido, no de interés de terceros.
   const METRICS = isSuperuser
     ? [
-        { label: 'Total gestionadas',    value: classes.length,          icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: 'Vistas de las clases', value: totalViews,              icon: Eye,      bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: 'Publicadas',           value: publishedClasses.length, icon: BookOpen, bg: 'bg-neutral-50',     text: 'text-neutral-700', iconBg: 'bg-neutral-200' },
+        { label: t('metrics.managedTotal'), value: classes.length,          icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.classViews'),   value: totalViews,              icon: Eye,      bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.published'),    value: publishedClasses.length, icon: BookOpen, bg: 'bg-neutral-50',     text: 'text-neutral-700',      iconBg: 'bg-neutral-200' },
       ]
     : [
-        { label: 'Visitas a tu perfil', value: profile?.views_count ?? 0, icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: 'Vistas de tus clases', value: totalViews,              icon: Eye,      bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: 'Publicadas',           value: publishedClasses.length, icon: BookOpen, bg: 'bg-neutral-50',     text: 'text-neutral-700', iconBg: 'bg-neutral-200' },
+        { label: t('metrics.profileViews'),   value: profile?.views_count ?? 0, icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.yourClassViews'), value: totalViews,                icon: Eye,      bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.published'),      value: publishedClasses.length,   icon: BookOpen, bg: 'bg-neutral-50',     text: 'text-neutral-700',      iconBg: 'bg-neutral-200' },
       ];
 
-  const firstName = isSuperuser ? 'Superusuario' : (profile?.name?.split(' ')[0] ?? 'profe');
+  const firstName = isSuperuser ? t('superuserName') : (profile?.name?.split(' ')[0] ?? t('fallbackName'));
 
   return (
     <div className="p-6 lg:p-8 w-full max-w-6xl">
       <div className="flex items-start justify-between mb-8">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-black text-neutral-900 tracking-snug">Hola, {firstName} 👋</h1>
+          <h1 className="text-[28px] sm:text-[32px] font-black text-neutral-900 tracking-snug flex items-center gap-2.5">
+            <span>{t('greeting', { name: firstName })}</span>
+            <Hand className="w-7 h-7 text-primary shrink-0" aria-hidden="true" />
+          </h1>
           <p className="text-neutral-600 text-[15px] mt-1">
-            {isSuperuser
-              ? 'Gestiona las clases asignadas a cuentas registradas y organizadores externos'
-              : 'Aquí tienes el resumen de tu actividad'}
+            {isSuperuser ? t('superuserSubtitle') : t('subtitle')}
           </p>
         </div>
         <div className="hidden sm:flex gap-3">
           {!isSuperuser && (
             <Link href="/dashboard/importar-csv" className="btn-outline btn-sm flex items-center gap-2">
-              <Upload className="w-4 h-4" /> Subir clases masivas
+              <Upload className="w-4 h-4" /> {t('bulkUpload')}
             </Link>
           )}
           <Link href="/dashboard/crear-clase" className="btn-primary btn-sm flex items-center gap-2">
-            <PlusCircle className="w-4 h-4" /> Crear clase
+            <PlusCircle className="w-4 h-4" /> {t('createClass')}
           </Link>
         </div>
       </div>
@@ -117,24 +119,26 @@ export default async function DashboardPage() {
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-neutral-700" />
             <p className="text-[15px] font-semibold text-neutral-800">
-              Tienes {draftClasses.length} borrador{draftClasses.length !== 1 ? 'es' : ''} sin publicar
+              {t('draftAlert', { count: draftClasses.length })}
             </p>
           </div>
-          <Link href="/dashboard/mis-clases" className="text-[13px] font-bold text-neutral-900 hover:underline">Ver borradores</Link>
+          <Link href="/dashboard/mis-clases" className="text-[13px] font-bold text-neutral-900 hover:underline">
+            {t('viewDrafts')}
+          </Link>
         </div>
       )}
 
       {/* Recent published classes */}
       <div className="bg-white card-dash mb-6">
         <div className="flex items-center justify-between p-6 border-b border-neutral-100">
-          <h2 className="font-bold text-neutral-900 text-[17px]">Clases publicadas</h2>
+          <h2 className="font-bold text-neutral-900 text-[17px]">{t('publishedClasses')}</h2>
           <Link href="/dashboard/mis-clases" className="text-[13px] text-neutral-600 font-medium flex items-center gap-1 hover:text-neutral-900">
-            Ver todas <ChevronRight className="w-3.5 h-3.5" />
+            {t('viewAll')} <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
         <div className="divide-y divide-neutral-50">
           {recentClasses.length === 0 ? (
-            <p className="text-[14px] text-neutral-400 px-6 py-8 text-center">Aún no tienes clases publicadas</p>
+            <p className="text-[14px] text-neutral-400 px-6 py-8 text-center">{t('noPublished')}</p>
           ) : recentClasses.map(cls => (
             <div key={cls.id} className="flex items-center gap-4 p-4 hover:bg-neutral-50 transition-colors">
               {cls.coverImage ? (
@@ -148,16 +152,16 @@ export default async function DashboardPage() {
                 <div className="flex items-center gap-2">
                   <p className="font-semibold text-neutral-900 text-[15px] truncate">{cls.title}</p>
                   <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${getStatusColor(cls.status)}`}>
-                    {getStatusLabel(cls.status)}
+                    {tStatus(cls.status)}
                   </span>
                 </div>
                 <p className="text-[13px] text-neutral-600 mt-0.5 truncate">{formatTimeSlots(cls.timeSlots)}</p>
                 <div className="hidden sm:flex items-center gap-4 mt-1.5">
                   <span className="text-[13px] text-neutral-600 flex items-center gap-1">
-                    <Eye className="w-3 h-3" /> {cls.metrics.views} vistas
+                    <Eye className="w-3 h-3" /> {t('viewsCount', { count: cls.metrics.views })}
                   </span>
                   <span className="text-[13px] text-neutral-600 flex items-center gap-1">
-                    <MessageCircle className="w-3 h-3" /> {cls.metrics.contacts} contactos
+                    <MessageCircle className="w-3 h-3" /> {t('contactsCount', { count: cls.metrics.contacts })}
                   </span>
                   <span className="text-[13px] font-semibold text-neutral-900">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
                 </div>
@@ -166,7 +170,7 @@ export default async function DashboardPage() {
                 </div>
               </div>
               <Link href={classUrl(cls)} className="text-[13px] text-neutral-600 hover:text-neutral-900 flex items-center gap-1 transition-colors shrink-0">
-                Ver <ArrowUpRight className="w-3.5 h-3.5" />
+                {t('view')} <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           ))}
@@ -180,8 +184,8 @@ export default async function DashboardPage() {
             <PlusCircle className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <p className="font-bold text-[15px]">Crear nueva clase</p>
-            <p className="text-[13px] text-neutral-600">Publica en minutos</p>
+            <p className="font-bold text-[15px]">{t('quickActions.createTitle')}</p>
+            <p className="text-[13px] text-neutral-600">{t('quickActions.createSubtitle')}</p>
           </div>
           <ChevronRight className="w-5 h-5 ml-auto text-neutral-300" />
         </Link>
@@ -190,8 +194,8 @@ export default async function DashboardPage() {
             <Upload className="w-6 h-6 text-neutral-600" />
           </div>
           <div>
-            <p className="font-bold text-[15px]">Subir clases masivas</p>
-            <p className="text-[13px] text-neutral-600">Desde un archivo CSV</p>
+            <p className="font-bold text-[15px]">{t('quickActions.bulkTitle')}</p>
+            <p className="text-[13px] text-neutral-600">{t('quickActions.bulkSubtitle')}</p>
           </div>
           <ChevronRight className="w-5 h-5 ml-auto text-neutral-300" />
         </Link>

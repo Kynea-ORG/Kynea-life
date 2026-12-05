@@ -1,8 +1,11 @@
 'use client';
 import { Suspense, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { useRouter } from '@/i18n/navigation';
 
 function Redirector() {
+  const t = useTranslations('common.classCard');
   const router = useRouter();
   const params = useSearchParams();
   useEffect(() => {
@@ -11,7 +14,7 @@ function Redirector() {
   }, [params, router]);
   return (
     <div className="min-h-screen flex items-center justify-center text-neutral-400 text-sm">
-      Redirigiendo…
+      {t('opening')}
     </div>
   );
 }

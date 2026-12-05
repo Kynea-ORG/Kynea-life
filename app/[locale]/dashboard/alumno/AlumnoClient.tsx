@@ -1,7 +1,8 @@
 'use client';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { Bookmark, BookOpen, MapPin, Clock, ArrowRight, Hand } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
-import { Bookmark, BookOpen, MapPin, Clock, ArrowRight } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
 import { formatPrice, formatTimeSlots } from '@/lib/utils';
 import { classUrl } from '@/lib/classes/helpers';
 import type { DanceClass } from '@/lib/types';
@@ -14,24 +15,26 @@ export default function AlumnoClient({
   savedClasses: DanceClass[];
   userName: string;
 }) {
-  const firstName = userName.split(' ')[0] || 'bienvenido';
+  const t = useTranslations('dashboard.alumno');
+  const firstName = userName.split(' ')[0] || t('fallbackName');
 
   return (
     <div className="p-6 lg:p-8 w-full">
       <div className="flex items-start justify-between mb-8 gap-4">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-black text-neutral-900 tracking-tight">
-            Hola, {firstName} 👋
+          <h1 className="text-[28px] sm:text-[32px] font-black text-neutral-900 tracking-tight flex items-center gap-2.5">
+            <span>{t('greeting', { name: firstName })}</span>
+            <Hand className="w-7 h-7 text-primary shrink-0" aria-hidden="true" />
           </h1>
           <div className="flex flex-wrap items-center gap-2.5 mt-2">
-            <p className="text-neutral-600 text-[15px]">Descubre y guarda tus clases favoritas</p>
+            <p className="text-neutral-600 text-[15px]">{t('subtitle')}</p>
             <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-blue-pastel-text bg-blue-pastel-bg px-2.5 py-1 rounded-full">
-              <Bookmark className="w-3 h-3" /> {savedClasses.length} guardada{savedClasses.length !== 1 ? 's' : ''}
+              <Bookmark className="w-3 h-3" /> {t('savedBadge', { count: savedClasses.length })}
             </span>
           </div>
         </div>
         <Link href="/clases" className="btn-outline btn-sm hidden sm:flex items-center gap-2">
-          Explorar clases →
+          {t('exploreClasses')} <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
 
@@ -39,17 +42,17 @@ export default function AlumnoClient({
 
       {/* Saved classes */}
       <section className="mb-8">
-        <h2 className="text-[17px] font-bold text-neutral-900 mb-4">Clases guardadas</h2>
+        <h2 className="text-[17px] font-bold text-neutral-900 mb-4">{t('savedClassesTitle')}</h2>
 
         {savedClasses.length === 0 ? (
           <div className="card-muted p-10 text-center animate-fade-in">
             <Bookmark className="w-10 h-10 text-neutral-300 mx-auto mb-3 animate-pop" />
-            <p className="font-semibold text-neutral-700 mb-1">Sin clases guardadas aún</p>
+            <p className="font-semibold text-neutral-700 mb-1">{t('emptyTitle')}</p>
             <p className="text-sm text-neutral-600 mb-5">
-              Explora clases y presiona el botón &ldquo;Guardar clase&rdquo; para encontrarlas aquí.
+              {t('emptyDescription')}
             </p>
             <Link href="/clases" className="btn-outline btn-sm inline-flex items-center gap-2">
-              Explorar clases <ArrowRight className="w-4 h-4" />
+              {t('exploreClasses')} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         ) : (
@@ -102,14 +105,14 @@ export default function AlumnoClient({
       {/* Explore CTA */}
       <div className="bg-primary card-dash p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <p className="text-white font-bold text-[17px]">Descubre más clases</p>
-          <p className="text-white/70 text-[14px] mt-0.5">Salsa, bachata, heels y más estilos cerca de ti</p>
+          <p className="text-white font-bold text-[17px]">{t('exploreCtaTitle')}</p>
+          <p className="text-white/70 text-[14px] mt-0.5">{t('exploreCtaSubtitle')}</p>
         </div>
         <Link
           href="/clases"
-          className="bg-white text-neutral-900 font-bold text-[14px] px-5 py-2.5 rounded-xl hover:bg-neutral-100 transition-colors shrink-0"
+          className="bg-white text-neutral-900 font-bold text-[14px] px-5 py-2.5 rounded-xl hover:bg-neutral-100 transition-colors shrink-0 inline-flex items-center gap-2"
         >
-          Explorar clases →
+          {t('exploreClasses')} <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
     </div>

@@ -1,21 +1,40 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { fetchHomeStats } from '@/lib/stats/queries';
 import { SITE_URL } from '@/lib/constants';
 import UneteClient from './UneteClient';
 
-const title = 'Únete como profesor — Kynea';
-const description = 'Publica tus clases de baile gratis y llega a cientos de alumnos en toda Latinoamérica. Sin comisiones.';
-const canonical = `${SITE_URL}/profesores/unete`;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'legal.marketingMeta' });
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical },
-  openGraph: { title, description, url: canonical, type: 'website', images: [{ url: `${SITE_URL}/BG-Registro-Profesores-2.png` }] },
-};
+  return buildLocalizedMetadata({
+    locale,
+    pathname: '/profesores/unete',
+    title: t('profesoresUneteTitle'),
+    description: t('profesoresUneteDescription'),
+    images: [{ url: `${SITE_URL}/BG-Registro-Profesores-2.png` }],
+  });
+}
 
-export default async function ProfesoresUnetePage() {
+export default async function ProfesoresUnetePage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const stats = await fetchHomeStats();
   return (
     <Suspense>

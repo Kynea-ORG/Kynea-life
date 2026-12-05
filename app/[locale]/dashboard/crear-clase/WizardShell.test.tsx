@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import esDashboard from '@/messages/es/dashboard.json';
 import WizardShell from './WizardShell';
+
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>{children}</a>
+  ),
+}));
 
 afterEach(cleanup);
 
@@ -12,18 +20,28 @@ const STEPS = [
   { label: 'Revisión y publicación' },
 ];
 
+function wrap(ui: React.ReactElement) {
+  return (
+    <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
 function setup(over: Partial<React.ComponentProps<typeof WizardShell>> = {}) {
   return render(
-    <WizardShell
-      title="Crear clase"
-      steps={STEPS}
-      step={1}
-      cancelHref="/dashboard/mis-clases"
-      footer={<button>Continuar</button>}
-      {...over}
-    >
-      <p>contenido del paso</p>
-    </WizardShell>,
+    wrap(
+      <WizardShell
+        title="Crear clase"
+        steps={STEPS}
+        step={1}
+        cancelHref="/dashboard/mis-clases"
+        footer={<button>Continuar</button>}
+        {...over}
+      >
+        <p>contenido del paso</p>
+      </WizardShell>,
+    ),
   );
 }
 
@@ -88,9 +106,11 @@ describe('WizardShell', () => {
     const scrollTo = vi.fn();
     body.scrollTo = scrollTo as unknown as typeof body.scrollTo;
     rerender(
-      <WizardShell title="Crear clase" steps={STEPS} step={1} cancelHref="/x" footer={<button>Continuar</button>}>
-        <p>contenido del paso</p>
-      </WizardShell>,
+      wrap(
+        <WizardShell title="Crear clase" steps={STEPS} step={1} cancelHref="/x" footer={<button>Continuar</button>}>
+          <p>contenido del paso</p>
+        </WizardShell>,
+      ),
     );
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
   });

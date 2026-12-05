@@ -1,18 +1,21 @@
-import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
 
 interface LegalNavProps {
   current: 'terminos' | 'terminos-publicacion' | 'privacidad';
 }
 
 const LEGAL_TABS = [
-  { id: 'terminos', label: 'Términos y Condiciones', href: '/terminos' },
-  { id: 'terminos-publicacion', label: 'Reglas de Publicación', href: '/terminos-publicacion' },
-  { id: 'privacidad', label: 'Política de Privacidad', href: '/privacidad' },
+  { id: 'terminos', labelKey: 'terminos', href: '/terminos' },
+  { id: 'terminos-publicacion', labelKey: 'terminosPublicacion', href: '/terminos-publicacion' },
+  { id: 'privacidad', labelKey: 'privacidad', href: '/privacidad' },
 ] as const;
 
-export default function LegalNav({ current }: LegalNavProps) {
+export default async function LegalNav({ current }: LegalNavProps) {
+  const t = await getTranslations('legal.nav');
+
   return (
-    <nav aria-label="Documentos legales" className="flex items-center gap-1 sm:gap-2 border-b border-neutral-200 mb-8 overflow-x-auto">
+    <nav aria-label={t('ariaLabel')} className="flex items-center gap-1 sm:gap-2 border-b border-neutral-200 mb-8 overflow-x-auto">
       {LEGAL_TABS.map(tab => {
         const active = tab.id === current;
         return (
@@ -26,7 +29,7 @@ export default function LegalNav({ current }: LegalNavProps) {
                 : 'border-transparent text-neutral-500 hover:text-neutral-900'
             }`}
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </Link>
         );
       })}

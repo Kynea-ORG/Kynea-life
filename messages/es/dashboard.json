@@ -1,0 +1,296 @@
+{
+  "layout": {
+    "academiaPendingBanner": "Tu academia está en revisión — podrás publicar clases en cuanto la aprobemos. Mientras tanto puedes configurar tu perfil y guardar borradores."
+  },
+  "sidebar": {
+    "badges": {
+      "alumno": "Alumno",
+      "profesor": "Profesor",
+      "academia": "Academia",
+      "superuser": "Superusuario"
+    },
+    "nav": {
+      "home": "Inicio",
+      "myClasses": "Mis clases",
+      "createClass": "Crear clase",
+      "bulkUpload": "Subir clases masivas",
+      "profile": "Perfil",
+      "settings": "Configuración",
+      "admin": "Admin"
+    },
+    "operatingFrom": "Operando desde:",
+    "switchToSuperuser": "Cambiar a Superusuario",
+    "backToMyAccount": "Volver a mi cuenta",
+    "switching": "Cambiando…",
+    "logout": "Cerrar sesión",
+    "loggingOut": "Cerrando sesión…",
+    "profileAlt": "Perfil"
+  },
+  "noticeBar": {
+    "cuenta_existente": {
+      "title": "Ya tienes una cuenta",
+      "body": "Encontramos una cuenta existente con este correo. Ingresaste con tu perfil actual."
+    },
+    "understood": "Entendido"
+  },
+  "academiaWelcome": {
+    "fallbackName": "academia",
+    "title": "¡Felicidades, {name}!",
+    "subtitle": "Tu academia fue aprobada — ya eres parte de Kynea como academia.",
+    "benefits": {
+      "unlimited": "Publica todas tus clases sin restricción",
+      "featured": "Apareces en la sección destacada \"Academias\" del home",
+      "badge": "Badge distintivo de Academia en tu perfil público",
+      "profile": "Portada, equipo y sedes en tu perfil — más profesional"
+    },
+    "cta": "Empezar a publicar"
+  },
+  "academiaConversion": {
+    "pendingNotice": "Tu solicitud para convertirte en academia está en revisión. Sigues funcionando como profesor, sin ninguna restricción.",
+    "title": "¿Diriges una academia?",
+    "description": "Convierte tu cuenta y gestiona todo desde un solo lugar. No pierdes tus clases ni tu perfil actual.",
+    "retrySuffix": "Puedes volver a intentarlo.",
+    "cta": "Solicitar cambio"
+  },
+  "profesorConversion": {
+    "title": "¿Quieres enseñar en Kynea?",
+    "description": "Publica tus propias clases y gestiona tus alumnos. Conservas tu perfil y tus clases guardadas.",
+    "cta": "Convertirme en profesor"
+  },
+  "becomeTeacherModal": {
+    "closeAria": "Cerrar",
+    "title": "¿Quieres enseñar en Kynea?",
+    "description": "Vas a completar un registro corto de profesor y vas a poder publicar tus propias clases. Tu cuenta de alumno pasa a ser de profesor — este cambio no se puede deshacer después.",
+    "notNow": "Ahora no",
+    "confirm": "Sí, quiero enseñar"
+  },
+  "home": {
+    "greeting": "Hola, {name}",
+    "fallbackName": "profe",
+    "superuserName": "Superusuario",
+    "subtitle": "Aquí tienes el resumen de tu actividad",
+    "superuserSubtitle": "Gestiona las clases asignadas a cuentas registradas y organizadores externos",
+    "bulkUpload": "Subir clases masivas",
+    "createClass": "Crear clase",
+    "metrics": {
+      "managedTotal": "Total gestionadas",
+      "classViews": "Vistas de las clases",
+      "yourClassViews": "Vistas de tus clases",
+      "profileViews": "Visitas a tu perfil",
+      "published": "Publicadas"
+    },
+    "draftAlert": "{count, plural, one {Tienes # borrador sin publicar} other {Tienes # borradores sin publicar}}",
+    "viewDrafts": "Ver borradores",
+    "publishedClasses": "Clases publicadas",
+    "viewAll": "Ver todas",
+    "noPublished": "Aún no tienes clases publicadas",
+    "viewsCount": "{count} vistas",
+    "contactsCount": "{count} contactos",
+    "view": "Ver",
+    "quickActions": {
+      "createTitle": "Crear nueva clase",
+      "createSubtitle": "Publica en minutos",
+      "bulkTitle": "Subir clases masivas",
+      "bulkSubtitle": "Desde un archivo CSV"
+    }
+  },
+  "alumno": {
+    "greeting": "Hola, {name}",
+    "fallbackName": "bienvenido",
+    "subtitle": "Descubre y guarda tus clases favoritas",
+    "savedBadge": "{count, plural, one {# guardada} other {# guardadas}}",
+    "exploreClasses": "Explorar clases",
+    "savedClassesTitle": "Clases guardadas",
+    "emptyTitle": "Sin clases guardadas aún",
+    "emptyDescription": "Explora clases y presiona el botón \"Guardar clase\" para encontrarlas aquí.",
+    "exploreCtaTitle": "Descubre más clases",
+    "exploreCtaSubtitle": "Salsa, bachata, heels y más estilos cerca de ti"
+  },
+  "contactos": {
+    "title": "Contactos e interacciones",
+    "subtitle": "{count, plural, one {Métricas reales de tu # clase publicada} other {Métricas reales de tus # clases publicadas}}",
+    "totalContacts": "Contactos totales",
+    "totalViews": "Vistas totales",
+    "totalSaved": "Guardados",
+    "emptyTitle": "Aún no tienes clases publicadas",
+    "emptySubtitle": "Publica tu primera clase para ver las métricas aquí",
+    "table": {
+      "class": "Clase",
+      "contacts": "Contactos",
+      "views": "Vistas",
+      "saved": "Guardados"
+    },
+    "footnote": "Los contactos se registran cuando un alumno hace clic en WhatsApp o Instagram desde el detalle de tu clase."
+  },
+  "settings": {
+    "title": "Configuración",
+    "subtitle": "Administra tus preferencias y seguridad",
+    "language": {
+      "title": "Idioma",
+      "subtitle": "Elige el idioma de la interfaz de Kynea",
+      "label": "Idioma preferido",
+      "saving": "Actualizando idioma…",
+      "saved": "Idioma actualizado.",
+      "error": "No se pudo actualizar el idioma."
+    },
+    "visibility": {
+      "title": "Visibilidad",
+      "subtitle": "Controla cómo apareces en el buscador",
+      "showWhatsapp": "Mostrar mi número de WhatsApp",
+      "showSpots": "Mostrar número de cupos disponibles",
+      "whatsappVisible": "Tu WhatsApp ahora es visible en tu perfil público.",
+      "whatsappHidden": "Tu WhatsApp ya no aparece en tu perfil público.",
+      "spotsVisible": "El número de cupos ahora es visible en tus clases.",
+      "spotsHidden": "El número de cupos ya no aparece en tus clases.",
+      "saveError": "No se pudo guardar el cambio."
+    },
+    "security": {
+      "title": "Privacidad y seguridad",
+      "subtitle": "Gestiona tu contraseña y datos personales",
+      "currentPassword": "Contraseña actual",
+      "newPassword": "Nueva contraseña",
+      "newPasswordPlaceholder": "Mínimo 8 caracteres",
+      "confirmPassword": "Confirmar nueva contraseña",
+      "passwordMismatch": "Las contraseñas no coinciden",
+      "savePassword": "Cambiar contraseña",
+      "saving": "Guardando…",
+      "updated": "Contraseña actualizada.",
+      "twoFactor": "Autenticación en dos pasos",
+      "comingSoon": "Próximamente",
+      "errors": {
+        "samePassword": "La nueva contraseña debe ser diferente a la anterior.",
+        "weakPassword": "La contraseña es muy débil. Usa al menos 8 caracteres.",
+        "invalidCredentials": "La contraseña actual no es correcta.",
+        "generic": "No se pudo actualizar la contraseña. Intenta de nuevo.",
+        "minLength": "La nueva contraseña debe tener al menos 8 caracteres.",
+        "mismatch": "Las contraseñas nuevas no coinciden.",
+        "session": "No se pudo verificar tu sesión. Vuelve a iniciar sesión."
+      }
+    },
+    "dangerZone": {
+      "title": "Zona de peligro",
+      "subtitle": "Esta acción es irreversible. Procede con cuidado.",
+      "confirmPrompt": "¿Seguro que quieres eliminar tu cuenta? Se borrará todo tu contenido.",
+      "confirmCta": "Sí, eliminar mi cuenta",
+      "deleting": "Eliminando…",
+      "cancel": "Cancelar",
+      "deleteCta": "Eliminar mi cuenta",
+      "deleteError": "No se pudo eliminar la cuenta."
+    }
+  },
+  "misClases": {
+    "title": "Mis clases",
+    "totalClasses": "{count, plural, one {# clase en total} other {# clases en total}}",
+    "tableAria": "Mis clases",
+    "createClass": "Crear clase",
+    "newClass": "Nueva clase",
+    "academiaPendingTitle": "Academia en proceso de revisión",
+    "academiaPendingBody": "Tu cuenta de academia está siendo revisada por el equipo de Kynea. Durante este periodo puedes crear y guardar todas tus clases como borrador. En cuanto tu cuenta sea aprobada, podrás publicarlas inmediatamente.",
+    "tabs": {
+      "all": "Todas",
+      "published": "Publicadas",
+      "draft": "Borradores",
+      "finished": "Finalizadas",
+      "paused": "Pausadas",
+      "archived": "Archivadas"
+    },
+    "columns": {
+      "class": "Clase",
+      "type": "Tipo",
+      "schedule": "Horario",
+      "spots": "Cupos",
+      "price": "Precio",
+      "views": "Vistas",
+      "status": "Estado",
+      "actions": "Acciones"
+    },
+    "viewsCount": "{count, plural, one {# vista} other {# vistas}}",
+    "externalOrganizer": "Organizador externo: {name}",
+    "assignedTo": "Asignada a: {name}",
+    "deleteConfirm": "¿Eliminar?",
+    "yesDelete": "Sí, eliminar",
+    "cancel": "Cancelar",
+    "series": {
+      "badge": "Serie",
+      "completeProfile": "Completar perfil"
+    },
+    "actions": {
+      "edit": "Editar",
+      "view": "Ver clase",
+      "duplicate": "Duplicar",
+      "publish": "Publicar",
+      "hide": "Ocultar",
+      "pause": "Pausar",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "delete": "Eliminar",
+      "cancelAutoPublish": "Cancelar publicación automática"
+    },
+    "status": {
+      "published": "Publicada",
+      "draft": "Borrador",
+      "finished": "Finalizada",
+      "paused": "Pausada",
+      "archived": "Archivada"
+    },
+    "empty": {
+      "title": "Sin clases en esta categoría",
+      "allSubtitle": "Aún no tienes clases aquí.",
+      "filteredSubtitle": "Aún no tienes clases aquí."
+    }
+  },
+  "wizard": {
+    "stepProgress": "Paso {current} de {total}",
+    "cancelAndExit": "Cancelar y salir",
+    "progressAria": "Progreso",
+    "createTitle": "Crear clase",
+    "editTitle": "Editar clase"
+  },
+  "yearMonthPicker": {
+    "title": "Repetir esta clase en otros meses",
+    "groupAria": "Meses del año",
+    "startMonthSuffix": "(mes inicial)",
+    "months": {
+      "0": "Enero",
+      "1": "Febrero",
+      "2": "Marzo",
+      "3": "Abril",
+      "4": "Mayo",
+      "5": "Junio",
+      "6": "Julio",
+      "7": "Agosto",
+      "8": "Septiembre",
+      "9": "Octubre",
+      "10": "Noviembre",
+      "11": "Diciembre"
+    },
+    "shortMonths": {
+      "0": "Ene",
+      "1": "Feb",
+      "2": "Mar",
+      "3": "Abr",
+      "4": "May",
+      "5": "Jun",
+      "6": "Jul",
+      "7": "Ago",
+      "8": "Sep",
+      "9": "Oct",
+      "10": "Nov",
+      "11": "Dic"
+    },
+    "helperEmpty": "Marca los meses en que repites esta clase: creamos una copia por cada mes, con los mismos días y horarios.",
+    "helperWithCount": "{count, plural, one {# copia en borrador · se publican solas 14 días antes de cada inicio (o publícalas antes desde Mis clases).} other {# copias en borrador · se publican solas 14 días antes de cada inicio (o publícalas antes desde Mis clases).}}"
+  },
+  "perfil": {
+    "title": "Mi perfil",
+    "subtitle": "Esta información aparece en tu perfil público y en tus clases",
+    "save": "Guardar cambios",
+    "saving": "Guardando…",
+    "saved": "Perfil actualizado.",
+    "viewPublic": "Ver perfil público"
+  },
+  "importarCsv": {
+    "title": "Subir clases masivas",
+    "subtitle": "Importa múltiples clases desde un archivo CSV o Excel"
+  }
+}
