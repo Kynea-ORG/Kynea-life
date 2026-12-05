@@ -8,8 +8,11 @@
 // Las condiciones tipo "para niños", "post-trabajo" o "principiantes" se
 // verifican con getValidClassBadges — la misma regla que usa la búsqueda
 // para validar resultados — así una sugerencia y su resultado nunca discrepan.
+import type { AppLocale } from '@/i18n/routing';
 import { getValidClassBadges } from '@/lib/ai/badges';
 import { generateDynamicDaySuggestions } from '@/lib/ai/gateway';
+import { normalizeAiLocale } from '@/lib/ai/locale';
+import { getIntlLocale } from '@/lib/i18n/format';
 import { getPublicClient } from '@/lib/supabase/public';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DanceClass } from '@/lib/types';
@@ -114,20 +117,31 @@ export interface AiSuggestions {
 export const NEUTRAL_PLACEHOLDER = 'Cuéntame qué tienes en mente…';
 export const MAX_QUICK_PROMPTS = 5;
 
+export function getNeutralPlaceholder(locale: AppLocale = 'es'): string {
+  switch (locale) {
+    case 'en':
+      return 'Tell me what you have in mind…';
+    case 'pt':
+      return 'Me conta o que você tem em mente…';
+    default:
+      return NEUTRAL_PLACEHOLDER;
+  }
+}
+
 export function getTodayLimaDateStr(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(date);
 }
 
-export function getTodayWeekdayName(date: Date = new Date()): string {
-  const formatter = new Intl.DateTimeFormat('es-PE', { weekday: 'long', timeZone: 'America/Lima' });
+export function getTodayWeekdayName(date: Date = new Date(), locale: AppLocale = 'es'): string {
+  const formatter = new Intl.DateTimeFormat(getIntlLocale(locale), { weekday: 'long', timeZone: 'America/Lima' });
   const day = formatter.format(date);
   return day.charAt(0).toUpperCase() + day.slice(1);
 }
 
-export function getTomorrowWeekdayName(date: Date = new Date()): string {
+export function getTomorrowWeekdayName(date: Date = new Date(), locale: AppLocale = 'es'): string {
   const tomorrow = new Date(date);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const formatter = new Intl.DateTimeFormat('es-PE', { weekday: 'long', timeZone: 'America/Lima' });
+  const formatter = new Intl.DateTimeFormat(getIntlLocale(locale), { weekday: 'long', timeZone: 'America/Lima' });
   const day = formatter.format(tomorrow);
   return day.charAt(0).toUpperCase() + day.slice(1);
 }
@@ -159,9 +173,105 @@ export function getClassesForToday(classes: DanceClass[], dayName?: string): Dan
 
 // Un prompt por tipo de intención, en orden de prioridad; se toman los
 // primeros MAX_QUICK_PROMPTS que el catálogo respalde.
-export function buildAiSuggestions(s: CatalogSignals, isTomorrow: boolean = false, targetDayName?: string): AiSuggestions {
+export function buildAiSuggestions(
+  s: CatalogSignals,
+  isTomorrow: boolean = false,
+  targetDayName?: string,
+  locale: AppLocale = 'es'
+): AiSuggestions {
+  const activeLocale = normalizeAiLocale(locale);
   const quick: string[] = [];
-  const place: string[] = [NEUTRAL_PLACEHOLDER];
+  const place: string[] = [getNeutralPlaceholder(activeLocale)];
+
+  if (activeLocale === 'en') {
+    if (s.hasWellness) {
+      quick.push('🧘 Unwind by dancing');
+      place.push('I want to relieve stress by dancing…');
+    } else if (s.hasEvening && !isTomorrow) {
+      quick.push('🧘 Something for after work');
+    }
+
+    if (s.beginnerStyle) {
+      quick.push(`💃 Learn ${s.beginnerStyle} from scratch`);
+      place.push("I've never danced before, where do I start?");
+    }
+    if (s.beginnerPair) {
+      place.push(`${s.beginnerPair.style} for beginners in ${s.beginnerPair.district}…`);
+    }
+
+    if (s.hasKids) {
+      quick.push(s.hasKidsWeekend ? '👧 Weekend dance classes for kids' : '👧 Dance classes for kids');
+      place.push('A dance class for my kids…');
+    }
+
+    if (s.topPair) {
+      quick.push(
+        isTomorrow && targetDayName
+          ? `📍 Dance ${s.topPair.style} in ${s.topPair.district} tomorrow`
+          : `📍 Dance ${s.topPair.style} in ${s.topPair.district}`
+      );
+    }
+
+    if (s.hasEnergy) quick.push('⚡ Boost my energy dancing');
+
+    if (s.hasEvening && !isTomorrow) place.push('Something for after work…');
+    if (s.hasSaturdayMorning) place.push('Something on Saturday mornings…');
+    if (s.hasEconomic) place.push('Something budget-friendly to start…');
+
+    if (s.totalClasses > 0 && !quick.some(p => p.toLowerCase().includes('salsa') || p.toLowerCase().includes('bachata'))) {
+      quick.push(isTomorrow && targetDayName ? `🕺 Salsa or bachata tomorrow (${targetDayName})` : '🕺 Salsa or bachata this weekend');
+    }
+
+    return {
+      quickPrompts: quick.slice(0, MAX_QUICK_PROMPTS),
+      placeholders: [...new Set(place)],
+    };
+  }
+
+  if (activeLocale === 'pt') {
+    if (s.hasWellness) {
+      quick.push('🧘 Desestressar dançando');
+      place.push('Quero aliviar o estresse dançando…');
+    } else if (s.hasEvening && !isTomorrow) {
+      quick.push('🧘 Algo para depois do trabalho');
+    }
+
+    if (s.beginnerStyle) {
+      quick.push(`💃 Aprender ${s.beginnerStyle} do zero`);
+      place.push('Nunca dancei antes, por onde começo?');
+    }
+    if (s.beginnerPair) {
+      place.push(`${s.beginnerPair.style} para iniciantes em ${s.beginnerPair.district}…`);
+    }
+
+    if (s.hasKids) {
+      quick.push(s.hasKidsWeekend ? '👧 Aulas para crianças no fim de semana' : '👧 Aulas de dança para crianças');
+      place.push('Uma aula de dança para crianças…');
+    }
+
+    if (s.topPair) {
+      quick.push(
+        isTomorrow && targetDayName
+          ? `📍 Dançar ${s.topPair.style} em ${s.topPair.district} amanhã`
+          : `📍 Dançar ${s.topPair.style} em ${s.topPair.district}`
+      );
+    }
+
+    if (s.hasEnergy) quick.push('⚡ Aumentar a energia dançando');
+
+    if (s.hasEvening && !isTomorrow) place.push('Algo para depois do trabalho…');
+    if (s.hasSaturdayMorning) place.push('Algo aos sábados de manhã…');
+    if (s.hasEconomic) place.push('Algo econômico para começar…');
+
+    if (s.totalClasses > 0 && !quick.some(p => p.toLowerCase().includes('salsa') || p.toLowerCase().includes('bachata'))) {
+      quick.push(isTomorrow && targetDayName ? `🕺 Salsa ou bachata amanhã (${targetDayName.toLowerCase()})` : '🕺 Salsa ou bachata neste fim de semana');
+    }
+
+    return {
+      quickPrompts: quick.slice(0, MAX_QUICK_PROMPTS),
+      placeholders: [...new Set(place)],
+    };
+  }
 
   if (s.hasWellness) {
     quick.push('🧘 Desestresarme bailando');
@@ -207,24 +317,54 @@ export function buildAiSuggestions(s: CatalogSignals, isTomorrow: boolean = fals
   };
 }
 
+function isMissingLocaleColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /column .*locale|could not find .*locale/i.test(error.message ?? '')
+  );
+}
+
 /**
- * Consulta la base de datos para obtener las sugerencias cacheadas del día para una ciudad y hora.
+ * Consulta la base de datos para obtener las sugerencias cacheadas del día para una ciudad, hora e idioma.
+ * Si la columna `locale` aún no existe en BD, degrada con seguridad:
+ * - Para `'es'`, consulta la tabla sin filtro de `locale` (compatibilidad con esquema actual).
+ * - Para `'en'` / `'pt'`, devuelve `null` para no servir sugerencias en español ni romper el flujo.
  */
 export async function fetchDailySuggestionsFromDb(
   client?: SupabaseClient | null,
   dateStr: string = getTodayLimaDateStr(),
   city: string = 'Lima',
-  hour: number = getTodayLimaHour()
+  hour: number = getTodayLimaHour(),
+  locale: AppLocale = 'es'
 ): Promise<AiSuggestions | null> {
+  const activeLocale = normalizeAiLocale(locale);
   try {
     const sb = client ?? getPublicClient();
-    const { data, error } = await sb
+    let { data, error } = await sb
       .from('daily_search_suggestions')
       .select('quick_prompts, placeholders')
       .eq('suggestion_date', dateStr)
       .eq('city', city)
       .eq('suggestion_hour', hour)
+      .eq('locale', activeLocale)
       .maybeSingle();
+
+    if (error && isMissingLocaleColumnError(error)) {
+      if (activeLocale !== 'es') {
+        return null;
+      }
+      const fallback = await sb
+        .from('daily_search_suggestions')
+        .select('quick_prompts, placeholders')
+        .eq('suggestion_date', dateStr)
+        .eq('city', city)
+        .eq('suggestion_hour', hour)
+        .maybeSingle();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error || !data) return null;
 
@@ -235,7 +375,7 @@ export async function fetchDailySuggestionsFromDb(
 
     return {
       quickPrompts: quick.slice(0, MAX_QUICK_PROMPTS),
-      placeholders: placeholders.length > 0 ? placeholders : [NEUTRAL_PLACEHOLDER],
+      placeholders: placeholders.length > 0 ? placeholders : [getNeutralPlaceholder(activeLocale)],
     };
   } catch {
     return null;
@@ -244,6 +384,8 @@ export async function fetchDailySuggestionsFromDb(
 
 /**
  * Guarda las sugerencias generadas del día en la base de datos de forma atómica.
+ * Para locales distintos a `'es'`, intenta pasar `p_locale` si la RPC lo soporta;
+ * si el esquema aún no tiene `locale`, no sobrescribe la fila en español ni falla.
  */
 export async function saveDailySuggestionsToDb(
   suggestions: AiSuggestions,
@@ -251,27 +393,35 @@ export async function saveDailySuggestionsToDb(
   dateStr: string = getTodayLimaDateStr(),
   weekday: string = getTodayWeekdayName(),
   city: string = 'Lima',
-  hour: number = getTodayLimaHour()
+  hour: number = getTodayLimaHour(),
+  locale: AppLocale = 'es'
 ): Promise<void> {
+  const activeLocale = normalizeAiLocale(locale);
   try {
     const sb = client ?? getPublicClient();
-    await sb.rpc('save_daily_search_suggestions', {
+    const payload: Record<string, unknown> = {
       p_date: dateStr,
       p_weekday: weekday,
       p_quick_prompts: suggestions.quickPrompts,
       p_placeholders: suggestions.placeholders,
       p_city: city,
       p_hour: hour,
-    });
+    };
+    if (activeLocale !== 'es') {
+      payload.p_locale = activeLocale;
+    }
+    await sb.rpc('save_daily_search_suggestions', payload);
   } catch (err) {
-    console.error('[catalogSignals] Error saving daily suggestions:', err);
+    if (activeLocale === 'es') {
+      console.error('[catalogSignals] Error saving daily suggestions:', err);
+    }
   }
 }
 
 /**
  * Genera sugerencias de búsqueda con IA dinámicas según las clases que hay en el día de hoy,
- * la ciudad del visitante (o bucket 'Online') y la hora actual.
- * 1. Lee primero desde la base de datos (0ms y $0 para visitas subsecuentes de la misma hora y ciudad).
+ * la ciudad del visitante (o bucket 'Online'), la hora actual y el idioma activo.
+ * 1. Lee primero desde la base de datos (0ms y $0 para visitas subsecuentes de la misma hora, ciudad e idioma).
  * 2. Si es la primera visita de esa hora y ubicación, genera con Gemini y guarda el resultado en PostgreSQL.
  * 3. En caso de fallo de IA o de BD, degrada silenciosamente a las sugerencias deterministas del catálogo.
  */
@@ -282,16 +432,20 @@ export async function generateCatalogAiSuggestions(
     force?: boolean;
     city?: string;
     hour?: number;
+    locale?: AppLocale;
   }
 ): Promise<AiSuggestions> {
+  const activeLocale = normalizeAiLocale(options?.locale);
   const todayDateStr = getTodayLimaDateStr();
-  const todayWeekday = getTodayWeekdayName();
+  // Día en español para filtrar `slot.days` almacenados en español en la BD
+  const todayWeekdayEs = getTodayWeekdayName(new Date(), 'es');
+  const todayWeekdayLocalized = getTodayWeekdayName(new Date(), activeLocale);
   const targetCity = options?.city?.trim() || 'Lima';
   const targetHour = options?.hour ?? getTodayLimaHour();
 
-  // 1. Verificamos si ya existen sugerencias guardadas en la base de datos para esta ciudad, fecha y hora
+  // 1. Verificamos si ya existen sugerencias guardadas en la base de datos para esta ciudad, fecha, hora e idioma
   if (!options?.force) {
-    const cachedFromDb = await fetchDailySuggestionsFromDb(supabase, todayDateStr, targetCity, targetHour);
+    const cachedFromDb = await fetchDailySuggestionsFromDb(supabase, todayDateStr, targetCity, targetHour, activeLocale);
     if (cachedFromDb) {
       return cachedFromDb;
     }
@@ -299,11 +453,12 @@ export async function generateCatalogAiSuggestions(
 
   // 2. Sensibilidad Horaria: a partir de las 23:00 (11pm), los estudios cierran y el foco pasa a MAÑANA
   const isTomorrow = targetHour >= 23;
-  const targetWeekday = isTomorrow ? getTomorrowWeekdayName() : todayWeekday;
+  const targetWeekdayEs = isTomorrow ? getTomorrowWeekdayName(new Date(), 'es') : todayWeekdayEs;
+  const targetWeekdayLocalized = isTomorrow ? getTomorrowWeekdayName(new Date(), activeLocale) : todayWeekdayLocalized;
 
   // Filtrar clases según el día objetivo (hoy o mañana) y ciudad/modalidad
   const isOnlineBucket = targetCity === 'Online';
-  const dayClasses = getClassesForToday(classes, targetWeekday);
+  const dayClasses = getClassesForToday(classes, targetWeekdayEs);
 
   // Si aún es hoy durante el día, priorizamos las clases que aún no hayan comenzado
   const upcomingClasses = !isTomorrow
@@ -359,11 +514,12 @@ export async function generateCatalogAiSuggestions(
     : targetHour < 21 && signals.hasEvening;
 
   const aiGenerated = await generateDynamicDaySuggestions({
-    todayWeekday,
+    todayWeekday: todayWeekdayLocalized,
     city: targetCity,
     hour: targetHour,
     isTomorrow,
-    targetWeekday,
+    targetWeekday: targetWeekdayLocalized,
+    locale: activeLocale,
     styles,
     districts,
     levels,
@@ -374,7 +530,7 @@ export async function generateCatalogAiSuggestions(
     hasBeginners: Boolean(signals.beginnerStyle || signals.beginnerPair),
   }).catch(() => null);
 
-  const baseSuggestions = buildAiSuggestions(signals, isTomorrow, targetWeekday);
+  const baseSuggestions = buildAiSuggestions(signals, isTomorrow, targetWeekdayLocalized, activeLocale);
 
   const finalSuggestions: AiSuggestions = (aiGenerated && aiGenerated.length >= 3)
     ? {
@@ -385,7 +541,15 @@ export async function generateCatalogAiSuggestions(
 
   // 3. Persistimos de forma atómica en PostgreSQL para que las próximas visitas de esta hora y ciudad tarden 0ms
   if (finalSuggestions.quickPrompts.length > 0) {
-    await saveDailySuggestionsToDb(finalSuggestions, supabase, todayDateStr, todayWeekday, targetCity, targetHour);
+    await saveDailySuggestionsToDb(
+      finalSuggestions,
+      supabase,
+      todayDateStr,
+      todayWeekdayEs,
+      targetCity,
+      targetHour,
+      activeLocale
+    );
   }
 
   return finalSuggestions;

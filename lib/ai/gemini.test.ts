@@ -262,5 +262,92 @@ describe('Gemini AI Client (Agnostic / AI_API_KEY)', () => {
       expect(p).toContain('nombre propio de persona, profesor o academia');
       expect(p).toMatch(/isDirectProfileSearch[\s\S]*isOutOfDomain[\s\S]*false/);
     });
+
+    it('adapta el idioma de respuesta y taxonomía de badges para en y pt manteniendo filtros canónicos', () => {
+      const enPrompt = buildSystemPrompt(['Salsa'], ['Miraflores'], ['Principiante'], undefined, 'en');
+      expect(enPrompt).toContain('English');
+      expect(enPrompt).toContain('locale="en"');
+      expect(enPrompt).toContain('"For beginners"');
+      expect(enPrompt).toContain('"After work"');
+
+      const ptPrompt = buildSystemPrompt(['Salsa'], ['Miraflores'], ['Principiante'], undefined, 'pt');
+      expect(ptPrompt).toContain('Portuguese (pt-BR)');
+      expect(ptPrompt).toContain('locale="pt"');
+      expect(ptPrompt).toContain('"Para iniciantes"');
+      expect(ptPrompt).toContain('"Pós-trabalho"');
+    });
+  });
+
+  describe('parseSearchQuery (i18n cache & localized summaries)', () => {
+    it('particiona la caché por locale para la misma consulta', async () => {
+      process.env.AI_API_KEY = 'test-key';
+      process.env.AI_PROVIDER = 'gemini';
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [{
+              content: {
+                parts: [{
+                  text: JSON.stringify({
+                    isOutOfDomain: false,
+                    filters: { style: 'Salsa', level: 'Principiante' },
+                    semanticQuery: 'salsa principiante',
+                    aiSummary: 'Clases de Salsa para principiantes.',
+                    matchBadges: ['Para principiantes'],
+                    isDirectProfileSearch: false,
+                    profileTarget: null,
+                  }),
+                }],
+              },
+            }],
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [{
+              content: {
+                parts: [{
+                  text: JSON.stringify({
+                    isOutOfDomain: false,
+                    filters: { style: 'Salsa', level: 'Principiante' },
+                    semanticQuery: 'beginner salsa',
+                    aiSummary: 'Beginner Salsa classes.',
+                    matchBadges: ['For beginners'],
+                    isDirectProfileSearch: false,
+                    profileTarget: null,
+                  }),
+                }],
+              },
+            }],
+          }),
+        } as Response);
+
+      const esResult = await parseSearchQuery('salsa', { locale: 'es' });
+      const enResult = await parseSearchQuery('salsa', { locale: 'en' });
+      const enCached = await parseSearchQuery('salsa', { locale: 'en' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(esResult?.aiSummary).toBe('Clases de Salsa para principiantes.');
+      expect(enResult?.aiSummary).toBe('Beginner Salsa classes.');
+      expect(enCached?.aiSummary).toBe('Beginner Salsa classes.');
+    });
+
+    it('devuelve mensaje out-of-domain en el idioma activo sin llamar a fetch', async () => {
+      process.env.AI_API_KEY = 'test-key';
+      process.env.AI_PROVIDER = 'gemini';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+      const enOut = await parseSearchQuery('how to cook pasta recipe', { locale: 'en' });
+      const ptOut = await parseSearchQuery('receita de bolo facil', { locale: 'pt' });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(enOut?.isOutOfDomain).toBe(true);
+      expect(enOut?.aiSummary).toContain('Kynea is a platform dedicated to dance');
+      expect(ptOut?.isOutOfDomain).toBe(true);
+      expect(ptOut?.aiSummary).toContain('A Kynea é uma plataforma dedicada à dança');
+    });
   });
 });

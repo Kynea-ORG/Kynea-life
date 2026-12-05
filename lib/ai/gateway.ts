@@ -1,4 +1,5 @@
 // lib/ai/gateway.ts
+import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
 import { getAiConfig } from './config';
 import * as gemini from './gemini';
@@ -56,6 +57,7 @@ export async function parseSearchQuery(
     districts?: string[];
     levels?: string[];
     userTimezone?: string;
+    locale?: AppLocale;
   }
 ): Promise<AiSearchInterpretation | null> {
   const config = getAiConfig();
@@ -76,6 +78,7 @@ export async function generateDynamicDaySuggestions(params: {
   hour?: number;
   isTomorrow?: boolean;
   targetWeekday?: string;
+  locale?: AppLocale;
   styles: string[];
   districts: string[];
   levels: string[];

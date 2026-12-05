@@ -15,11 +15,24 @@ describe('robots()', () => {
 
     const result = robots();
     expect(result.sitemap).toBe('https://www.kynea.dance/sitemap.xml');
-    expect(result.rules).toEqual(
-      expect.objectContaining({
-        allow: '/',
-      })
-    );
+    expect(result.rules).toEqual({
+      userAgent: '*',
+      allow: '/',
+      disallow: [
+        '/dashboard',
+        '/*/dashboard',
+        '/onboarding',
+        '/*/onboarding',
+        '/completar-registro',
+        '/*/completar-registro',
+        '/confirmar-email',
+        '/*/confirmar-email',
+        '/reset-password',
+        '/*/reset-password',
+        '/coming-soon',
+        '/*/coming-soon',
+      ],
+    });
   });
 
   it('disallows all crawling and omits sitemap in staging/sandbox/preview', () => {

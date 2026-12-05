@@ -1,6 +1,13 @@
 // lib/ai/gemini.ts
+import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
 import { checkQueryDomain } from './domainGuard';
+import {
+  getAiLanguageName,
+  getFallbackResultsSummary,
+  getOutOfDomainSummary,
+  normalizeAiLocale,
+} from './locale';
 
 const GEMINI_BASE_URL = process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -203,19 +210,48 @@ const SEARCH_RESPONSE_SCHEMA = {
   required: ['isOutOfDomain', 'semanticQuery', 'aiSummary', 'matchBadges', 'isDirectProfileSearch'],
 };
 
+function getBadgeTaxonomyPrompt(locale: AppLocale): string {
+  switch (locale) {
+    case 'en':
+      return `STANDARD BADGE TAXONOMY (write matchBadges in English using ONLY names consistent with these):
+- Schedule: "After work", "Evening", "Mornings", "Weekend".
+- Level: "For beginners", "From scratch".
+- Price: "Budget-friendly", "< S/ 50".
+- Age: "For kids", "Adults only".
+- Benefit: "Stress relief", "Cardio / Fitness".`;
+    case 'pt':
+      return `TAXONOMIA PADRÃO DE BADGES (escreva matchBadges em português usando APENAS nomes consistentes com estes):
+- Horário: "Pós-trabalho", "Horário noturno", "Manhãs", "Fim de semana".
+- Nível: "Para iniciantes", "Do zero".
+- Preço: "Econômico", "< S/ 50".
+- Idade: "Para crianças", "Só adultos".
+- Benefício: "Antiestresse", "Cardio / Fitness".`;
+    default:
+      return `TAXONOMÍA ESTÁNDAR DE BADGES (Usa únicamente nombres consistentes con estos):
+- Horario: "Post-trabajo", "Horario nocturno", "Mañanas", "Fin de semana".
+- Nivel: "Para principiantes", "Desde cero".
+- Precio: "Económico", "< S/ 50".
+- Edad: "Para niños", "Solo adultos".
+- Beneficio: "Desestresante", "Cardio / Fitness".`;
+  }
+}
+
 export function buildSystemPrompt(
   knownStyles?: string[],
   knownDistricts?: string[],
   knownLevels?: string[],
-  currentDateContext?: { dateStr: string; weekdayName: string; kyneaDayIndex: number; timeZone?: string }
+  currentDateContext?: { dateStr: string; weekdayName: string; kyneaDayIndex: number; timeZone?: string },
+  locale: AppLocale = 'es'
 ): string {
+  const activeLocale = normalizeAiLocale(locale);
+  const outputLanguage = getAiLanguageName(activeLocale);
   const hints: string[] = [];
   if (knownStyles?.length) hints.push(`Estilos con clases publicadas ahora en Kynea: ${knownStyles.join(', ')}.`);
   if (knownDistricts?.length) hints.push(`Distritos con clases publicadas ahora: ${knownDistricts.join(', ')}.`);
   if (knownLevels?.length) hints.push(`Niveles que existen: ${knownLevels.join(', ')}.`);
   const catalogHint = hints.length
     ? `\nCATÁLOGO REAL (lo único que podemos ofrecer hoy):\n${hints.join('\n')}\n` +
-      'En filters.style, filters.district y filters.level usa EXACTAMENTE uno de esos nombres (corrige tildes, diminutivos y apodos al nombre de la lista). ' +
+      'En filters.style, filters.district y filters.level usa EXACTAMENTE uno de esos nombres (corrige tildes, diminutivos, apodos y traducciones al nombre canónico de la lista). ' +
       'Si lo que pide el usuario NO está en la lista (un estilo, distrito o nivel que no ofrecemos), NO lo pongas en filters: ' +
       'déjalo fuera y descríbelo en semanticQuery para que la búsqueda semántica encuentre lo más parecido.\n'
     : '';
@@ -224,31 +260,36 @@ export function buildSystemPrompt(
   const dateContextHint = currentDateContext
     ? `\nFECHA Y HORA ACTUAL (${tzLabel}):
 Hoy es ${currentDateContext.weekdayName} (${currentDateContext.dateStr}).
-Índice de día para hoy en daysOfWeek: [${currentDateContext.kyneaDayIndex}] (donde 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo).
-Si el usuario dice "hoy", "esta noche", "hoy día", "más tarde", DEBES asignar daysOfWeek = [${currentDateContext.kyneaDayIndex}].\n`
+Índice de día para hoy en daysOfWeek: [${currentDateContext.kyneaDayIndex}] (donde 0=Lunes/Monday/Segunda, 1=Martes/Tuesday/Terça, 2=Miércoles/Wednesday/Quarta, 3=Jueves/Thursday/Quinta, 4=Viernes/Friday/Sexta, 5=Sábado/Saturday, 6=Domingo/Sunday).
+Si el usuario dice "hoy", "esta noche", "hoy día", "más tarde", "today", "tonight", "later today", "hoje", "esta noite", DEBES asignar daysOfWeek = [${currentDateContext.kyneaDayIndex}].\n`
     : '';
 
   return `Eres el motor de búsqueda inteligente de Kynea, la primera plataforma integral de danza en Latinoamérica.
-Tu objetivo es interpretar consultas de usuarios en lenguaje natural y extraer una estructura JSON precisa:
+Tu objetivo es interpretar consultas de usuarios en lenguaje natural (en español, inglés o portugués) y extraer una estructura JSON precisa:
 ${dateContextHint}
+IDIOMA ACTIVO DE RESPUESTA: ${outputLanguage} (locale="${activeLocale}").
+- Entiende consultas escritas en español, inglés o portugués indistintamente.
+- Los valores en "filters" DEBEN mapearse SIEMPRE a los valores canónicos de la base de datos (en español / exactos del catálogo: p.ej. "beginner"/"iniciante" -> level="Principiante", "intermediate"/"intermediário" -> "Intermedio", "advanced"/"avançado" -> "Avanzado", "in-person" -> modality="Presencial", "kids"/"children"/"crianças" -> ageGroup="Niños", "adults" -> ageGroup="Adultos").
+- Redacta "aiSummary" y "matchBadges" ESTRICTAMENTE en ${outputLanguage}.
+
 1. "isOutOfDomain": Booleano de pertenencia al dominio de Kynea:
-   - true: Únicamente si la consulta NO guarda ninguna relación con el baile, danza, movimiento corporal, música bailable, academias o profesores de baile (ej. preguntas de programación informática como "¿qué es json?", recetas de cocina, tareas de matemáticas, medicina, mecánica, finanzas, política).
+   - true: Únicamente si la consulta NO guarda ninguna relación con el baile, danza, movimiento corporal, música bailable, academias o profesores de baile (ej. preguntas de programación informática como "¿qué es json?", "what is sql?", recetas de cocina, tareas de matemáticas, medicina, mecánica, finanzas, política).
    - false: Si la consulta busca clases de baile, estilos, profesores, academias, horarios, niveles, música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
-2. "filters": Filtros relacionales (debe ser {} si isOutOfDomain es true):
-   - style: Nombre del estilo de baile reconocido.
+2. "filters": Filtros relacionales con valores canónicos de BD (debe ser {} si isOutOfDomain es true):
+   - style: Nombre canónico del estilo de baile reconocido (tal como aparece en el catálogo).
    - district: Distrito o zona específica.
    - city: Ciudad o país mencionado si el usuario lo especifica (default "Lima" únicamente si el distrito mencionado pertenece a Lima; null si el usuario no especifica ciudad, país ni distrito).
    - maxPrice: Precio máximo numérico en Soles.
    - daysOfWeek: Array de enteros donde 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo.
    - modality: "Presencial" u "Online".
    - level: "Principiante", "Intermedio", "Avanzado".
-   - ageGroup: "Niños" (solo si pide infantil/chibolos), "Adultos".
-   - timeOfDay: "morning" (mañanas / antes del trabajo / 06:00 - 11:59), "afternoon" (tardes / 12:00 - 17:59), "evening" (noches / después del trabajo / post-trabajo / >= 18:00).
+   - ageGroup: "Niños" (solo si pide infantil/chibolos/kids/children/crianças), "Adultos".
+   - timeOfDay: "morning" (mañanas / mornings / manhã / 06:00 - 11:59), "afternoon" (tardes / afternoon / 12:00 - 17:59), "evening" (noches / after work / evening / pós-trabalho / >= 18:00).
 3. "semanticQuery": Frase densa y descriptiva para búsqueda semántica vectorial (cadena vacía "" si isOutOfDomain es true).
-4. "aiSummary": Resumen conciso, elegante y natural en español de lo que el usuario busca.
-   - Si la consulta es de baile en otra ciudad o país donde aún no hay clases activas (ej. Chile, Colombia, Argentina, etc.): resume amablemente lo que busca (ej. "Buscas clases de Flamenco en Chile."). NUNCA digas que Kynea es "exclusiva para Perú" ni "solo para Perú".
-   - Si isOutOfDomain es true: debe indicar cortésmente que Kynea es una plataforma dedicada a la danza y el baile y que no se encontraron clases para esa consulta.
-5. "matchBadges": Hasta 3 etiquetas cortas y verificables extraídas de la taxonomía estándar (array vacío [] si isOutOfDomain es true. JAMÁS inventes tags fuera de baile como "Educativo", "Tecnología", etc.).
+4. "aiSummary": Resumen conciso, elegante y natural en ${outputLanguage} de lo que el usuario busca.
+   - Si la consulta es de baile en otra ciudad o país donde aún no hay clases activas (ej. Chile, Colombia, Argentina, etc.): resume amablemente lo que busca en ${outputLanguage}. NUNCA digas que Kynea es "exclusiva para Perú" ni "solo para Perú".
+   - Si isOutOfDomain es true: indica cortésmente en ${outputLanguage} que Kynea es una plataforma dedicada a la danza y el baile y que no se encontraron clases para esa consulta.
+5. "matchBadges": Hasta 3 etiquetas cortas y verificables en ${outputLanguage} extraídas de la taxonomía estándar (array vacío [] si isOutOfDomain es true. JAMÁS inventes tags fuera de baile como "Educativo", "Tecnología", etc.).
 6. "isDirectProfileSearch": true si la búsqueda es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales de otro rubro, ej. "ari paitan", "zeus villanueva", "mi herencia"). En estos casos, "isOutOfDomain" DEBE ser false.
 
 ${catalogHint}
@@ -256,38 +297,33 @@ ${catalogHint}
 REGLAS CRÍTICAS DE DOMINIO Y ALCANCE:
 - ALCANCE GEOGRÁFICO: Kynea prioriza la danza en Latinoamérica. Aunque hoy la mayoría de clases presenciales activas se encuentran en Perú (donde nació la plataforma), NO es exclusiva de Perú.
 - JAMÁS afirmes que Kynea es "exclusiva para Perú" o "solo disponible en Perú".
-- Si el usuario busca clases de baile en otro país o ciudad (ej. "flamenco en chile"): la consulta SÍ pertenece a Kynea (isOutOfDomain = false). Extrae style: "Flamenco", city: "Chile" y resume con naturalidad.
+- Si el usuario busca clases de baile en otro país o ciudad (ej. "flamenco en chile"): la consulta SÍ pertenece a Kynea (isOutOfDomain = false). Extrae style: "Flamenco", city: "Chile" y resume con naturalidad en ${outputLanguage}.
 - Si la consulta es ajena al baile (isOutOfDomain = true), NO intentes forzar relaciones ni inventar etiquetas como "Educativo" o "Aprendizaje". Asigna filters: {}, matchBadges: [], semanticQuery: "".
 
-CONTEXTO LABORAL Y HORARIOS EN PERÚ (LIMA):
-- Jornada laboral estándar: En Lima, el horario de oficina/trabajo ("chamba") es de Lunes a Viernes de 8:00 AM / 9:00 AM a 6:00 PM / 7:00 PM.
-- "después del trabajo", "después de la chamba", "post-trabajo", "after office", "en la noche", "nocturno":
+CONTEXTO LABORAL Y HORARIOS (ES / EN / PT):
+- Jornada laboral estándar: Lunes a Viernes de 8:00 AM / 9:00 AM a 6:00 PM / 7:00 PM.
+- "después del trabajo", "después de la chamba", "post-trabajo", "after office", "after work", "evening", "depois do trabalho", "pós-trabalho", "en la noche", "à noite", "nocturno":
   * Corresponde ESTRICTAMENTE a horario nocturno entre semana: a partir de las 18:00 hrs (6:00 PM) en adelante.
   * JAMÁS interpretar clases de la mañana (ej. 7:00 AM) como después del trabajo.
-  * Asignar: timeOfDay = "evening", badge = "Post-trabajo" o "Horario nocturno".
-- "antes del trabajo", "antes de la oficina", "mañanero", "temprano", "en la mañana":
+  * Asignar: timeOfDay = "evening".
+- "antes del trabajo", "antes de la oficina", "mañanero", "temprano", "en la mañana", "morning", "before work", "de manhã", "manhãs":
   * Corresponde a clases matutinas entre 06:00 AM y 11:59 AM.
-  * Asignar: timeOfDay = "morning", badge = "Mañanas".
-- "este finde", "fin de semana", "sábado", "domingo":
-  * daysOfWeek = [5, 6], badge = "Fin de semana".
-- "chibolos", "peques", "niños", "para mis hijos":
-  * ageGroup = "Niños", badge = "Para niños". NUNCA asociar a clases nocturnas (>= 20:00).
-- "barato", "baratito", "económico":
-  * maxPrice = 35 o 40, badge = "Económico".
-- "desestresarme", "soltar el cuerpo", "desconectar", "relajarme", "liberar tensiones":
-  * semanticQuery debe priorizar bienestar, soltar tensiones y diversión; badge = "Desestresante".
-- "sin ritmo", "dos pies izquierdos", "para tímidos", "cero experiencia", "iniciación", "desde cero":
-  * level = "Principiante", badge = "Para principiantes" o "Desde cero".
+  * Asignar: timeOfDay = "morning".
+- "este finde", "fin de semana", "weekend", "fim de semana", "sábado", "saturday", "domingo", "sunday":
+  * daysOfWeek = [5, 6].
+- "chibolos", "peques", "niños", "para mis hijos", "kids", "children", "crianças":
+  * ageGroup = "Niños". NUNCA asociar a clases nocturnas (>= 20:00).
+- "barato", "baratito", "económico", "cheap", "budget", "affordable", "econômico":
+  * maxPrice = 35 o 40.
+- "desestresarme", "soltar el cuerpo", "desconectar", "relajarme", "liberar tensiones", "stress relief", "unwind", "relax", "desestressar", "relaxar":
+  * semanticQuery debe priorizar bienestar, soltar tensiones y diversión.
+- "sin ritmo", "dos pies izquierdos", "para tímidos", "cero experiencia", "iniciación", "desde cero", "beginner", "from scratch", "two left feet", "iniciante", "do zero":
+  * level = "Principiante".
 - "salsita", "bachatita":
   * style = "Salsa", "Bachata".
 
-TAXONOMÍA ESTÁNDAR DE BADGES (Usa únicamente nombres consistentes con estos):
-- Horario: "Post-trabajo", "Horario nocturno", "Mañanas", "Fin de semana".
-- Nivel: "Para principiantes", "Desde cero".
-- Precio: "Económico", "< S/ 50".
-- Edad: "Para niños", "Solo adultos".
-- Beneficio: "Desestresante", "Cardio / Fitness".
-NO generes badges que contradigan el horario real de la jornada laboral peruana.
+${getBadgeTaxonomyPrompt(activeLocale)}
+NO generes badges que contradigan el horario real de la jornada laboral.
 
 Responde estrictamente con el JSON solicitado.`;
 }
@@ -303,11 +339,14 @@ export async function parseSearchQuery(
     districts?: string[];
     levels?: string[];
     userTimezone?: string;
+    locale?: AppLocale;
   }
 ): Promise<AiSearchInterpretation | null> {
   const sanitized = sanitizeSearchQuery(query);
   const apiKey = getApiKey();
   if (!apiKey || !sanitized) return null;
+
+  const locale = normalizeAiLocale(options?.locale);
 
   // Calcular la fecha y día actual según la zona horaria del usuario (o America/Lima por defecto)
   const now = new Date();
@@ -328,9 +367,8 @@ export async function parseSearchQuery(
     kyneaDayIndex = (jsDay + 6) % 7;
   }
 
-  // Clave de caché particionada por texto, fecha y zona horaria para evitar
-  // colisiones de días relativos (ej. "hoy", "esta noche") entre fechas o husos horarios
-  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}`;
+  // Clave de caché particionada por texto, fecha, zona horaria e idioma
+  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
   const cached = getFromCache(queryInterpretationCache, cacheKey);
   if (cached !== undefined) return cached;
 
@@ -342,7 +380,7 @@ export async function parseSearchQuery(
       isOutOfDomain: true,
       filters: {},
       semanticQuery: '',
-      aiSummary: 'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.',
+      aiSummary: getOutOfDomainSummary(locale),
       matchBadges: [],
       isDirectProfileSearch: false,
       profileTarget: null,
@@ -362,7 +400,8 @@ export async function parseSearchQuery(
     options?.danceStyles,
     options?.districts,
     options?.levels,
-    { dateStr, weekdayName, kyneaDayIndex, timeZone }
+    { dateStr, weekdayName, kyneaDayIndex, timeZone },
+    locale
   );
 
   for (const model of modelsToTry) {
@@ -410,7 +449,7 @@ export async function parseSearchQuery(
       // Si el LLM confundió el grupo etario con el nivel (ej. level: 'Adultos'), corregir a ageGroup
       if (filters.level) {
         const l = filters.level.toLowerCase();
-        if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('chibolo')) {
+        if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('child') || l.includes('crian') || l.includes('chibolo')) {
           if (!filters.ageGroup) {
             filters.ageGroup = l.includes('adult') ? 'Adultos' : 'Niños';
           }
@@ -423,8 +462,8 @@ export async function parseSearchQuery(
         filters,
         semanticQuery: isOutOfDomain ? '' : sanitizeSearchQuery(parsed.semanticQuery ?? sanitized),
         aiSummary: isOutOfDomain
-          ? 'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.'
-          : (parsed.aiSummary ?? `Resultados para "${sanitized}"`),
+          ? getOutOfDomainSummary(locale)
+          : (parsed.aiSummary ?? getFallbackResultsSummary(locale, sanitized)),
         matchBadges: isOutOfDomain ? [] : (Array.isArray(parsed.matchBadges) ? parsed.matchBadges.slice(0, 3) : []),
         isDirectProfileSearch: isOutOfDomain ? false : Boolean(parsed.isDirectProfileSearch),
         profileTarget: isOutOfDomain ? null : (parsed.profileTarget ?? null),
@@ -449,6 +488,7 @@ export async function generateDynamicDaySuggestions(params: {
   hour?: number;
   isTomorrow?: boolean;
   targetWeekday?: string;
+  locale?: AppLocale;
   styles: string[];
   districts: string[];
   levels: string[];
@@ -461,11 +501,13 @@ export async function generateDynamicDaySuggestions(params: {
   const apiKey = getApiKey();
   if (!apiKey || params.styles.length === 0) return null;
 
+  const locale = normalizeAiLocale(params.locale);
+  const outputLanguage = getAiLanguageName(locale);
   const targetCity = params.city || 'Lima';
   const targetHour = params.hour ?? new Date().getHours();
   const dateStr = new Date().toISOString().slice(0, 10);
   const targetDayLabel = params.isTomorrow ? `tomorrow-${params.targetWeekday || 'next'}` : params.todayWeekday.toLowerCase();
-  const cacheKey = `${targetCity.toLowerCase()}::${dateStr}::${targetHour}::${targetDayLabel}::${params.styles.slice(0, 5).join(',')}`;
+  const cacheKey = `${targetCity.toLowerCase()}::${dateStr}::${targetHour}::${targetDayLabel}::${locale}::${params.styles.slice(0, 5).join(',')}`;
   const cached = getFromCache(dynamicSuggestionsCache, cacheKey);
   if (cached !== undefined) return cached;
 
@@ -511,6 +553,7 @@ Reglas estrictas de tiempo y formato:
 4. ${ruleLocation}
 5. JAMÁS menciones horas numéricas fijas (como 'a las 6pm').
 6. Longitud entre 25 y 55 caracteres.
+7. Escribe TODAS las sugerencias estrictamente en ${outputLanguage} (manteniendo intactos los nombres propios de distritos y estilos del catálogo).
 
 Responde únicamente un JSON con formato: {"suggestions": ["...", "..."]}`
     : `Eres el generador de sugerencias de búsqueda de Kynea, la primera plataforma integral de danza en Latinoamérica.
@@ -530,6 +573,7 @@ Reglas estrictas de tiempo y formato:
 3. JAMÁS inventes horas numéricas fijas (como 'a las 6pm'). Si te refieres a un momento, usa 'esta tarde', 'esta noche' o 'más tarde' únicamente si aún no ha ocurrido hoy.
 4. ${ruleLocation}
 5. Longitud entre 25 y 55 caracteres.
+6. Escribe TODAS las sugerencias estrictamente en ${outputLanguage} (manteniendo intactos los nombres propios de distritos y estilos del catálogo).
 
 Responde únicamente un JSON con formato: {"suggestions": ["...", "..."]}`;
 

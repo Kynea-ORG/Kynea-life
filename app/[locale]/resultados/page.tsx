@@ -70,6 +70,7 @@ export default async function ResultadosPage({
     searchClassesWithAi(query, {
       city,
       userTimezone,
+      locale,
       refinement: refined ? { filters, tags } : undefined,
     }),
     searchProfilesByName(query),
@@ -116,7 +117,7 @@ export default async function ResultadosPage({
               city,
               filters: interpreted?.filters ?? {},
               tags: interpreted?.matchBadges ?? [],
-              search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
+              search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),
         fetchPublishedClasses({ city })

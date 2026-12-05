@@ -1,0 +1,105 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import sitemap from './sitemap';
+import * as classesQueries from '@/lib/classes/queries';
+import { classUrl } from '@/lib/classes/helpers';
+import * as profilesQueries from '@/lib/profiles/queries';
+import * as blogQueries from '@/lib/blog/queries';
+import * as catalogQueries from '@/lib/catalog/queries';
+import type { DanceClass } from '@/lib/types';
+import type { BlogPost } from '@/lib/blog/types';
+
+describe('sitemap()', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('emite alternates (es, en, pt) en rutas estáticas, clases, perfiles y categorías, y solo locales existentes en blog_posts', async () => {
+    const mockClass = {
+      id: 'cls-1',
+      slug: 'salsa-basica-miraflores',
+      style: 'Salsa',
+      secondaryStyles: [],
+      publishedAt: '2026-10-01T00:00:00Z',
+      createdAt: '2026-10-01T00:00:00Z',
+    } as unknown as DanceClass;
+
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockClass]);
+
+    vi.spyOn(profilesQueries, 'fetchFeaturedProfiles').mockImplementation(async (role) => {
+      if (role === 'profesor') {
+        return [{ id: 'p-1', slug: 'ana-perez', name: 'Ana' }] as Awaited<ReturnType<typeof profilesQueries.fetchFeaturedProfiles>>;
+      }
+      return [{ id: 'a-1', slug: 'estudio-lima', name: 'Estudio Lima' }] as Awaited<ReturnType<typeof profilesQueries.fetchFeaturedProfiles>>;
+    });
+
+    vi.spyOn(blogQueries, 'fetchPublishedPosts').mockResolvedValue([
+      {
+        id: 'post-1',
+        slug: 'guia-salsa-lima',
+        title: 'Guía Salsa',
+        excerpt: '',
+        content: '',
+        coverImagePosition: '50% 50%',
+        isFeatured: false,
+        status: 'published',
+        viewsCount: 0,
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-02T00:00:00Z',
+      } as BlogPost,
+    ]);
+
+    vi.spyOn(catalogQueries, 'fetchDanceStyles').mockResolvedValue([
+      { id: 1, name: 'Salsa', slug: 'salsa', emoji: '💃' },
+      { id: 2, name: 'Tango', slug: 'tango', emoji: '🕺' },
+    ]);
+
+    const entries = await sitemap();
+
+    // Ruta estática raíz
+    const home = entries.find(e => e.url === 'https://www.kynea.dance');
+    expect(home?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance',
+      en: 'https://www.kynea.dance/en',
+      pt: 'https://www.kynea.dance/pt',
+    });
+
+    // Clase publicada
+    const clsPath = classUrl(mockClass);
+    const clsEntry = entries.find(e => e.url === `https://www.kynea.dance${clsPath}`);
+    expect(clsEntry?.alternates?.languages).toEqual({
+      es: `https://www.kynea.dance${clsPath}`,
+      en: `https://www.kynea.dance/en${clsPath}`,
+      pt: `https://www.kynea.dance/pt${clsPath}`,
+    });
+
+    // Perfiles (profesor y academia)
+    const profEntry = entries.find(e => e.url === 'https://www.kynea.dance/profesores/ana-perez');
+    expect(profEntry?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance/profesores/ana-perez',
+      en: 'https://www.kynea.dance/en/profesores/ana-perez',
+      pt: 'https://www.kynea.dance/pt/profesores/ana-perez',
+    });
+
+    const acadEntry = entries.find(e => e.url === 'https://www.kynea.dance/academias/estudio-lima');
+    expect(acadEntry?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance/academias/estudio-lima',
+      en: 'https://www.kynea.dance/en/academias/estudio-lima',
+      pt: 'https://www.kynea.dance/pt/academias/estudio-lima',
+    });
+
+    // Categoría activa (Salsa sí, Tango no)
+    const salsaCat = entries.find(e => e.url === 'https://www.kynea.dance/categorias/salsa');
+    expect(salsaCat?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance/categorias/salsa',
+      en: 'https://www.kynea.dance/en/categorias/salsa',
+      pt: 'https://www.kynea.dance/pt/categorias/salsa',
+    });
+    expect(entries.find(e => e.url.includes('/categorias/tango'))).toBeUndefined();
+
+    // Blog post: solo locales existentes ('es' por defecto mientras no existan traducciones)
+    const postEntry = entries.find(e => e.url === 'https://www.kynea.dance/blog/guia-salsa-lima');
+    expect(postEntry?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance/blog/guia-salsa-lima',
+    });
+  });
+});

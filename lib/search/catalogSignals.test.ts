@@ -279,4 +279,57 @@ describe('daily_search_suggestions db integration', () => {
     expect(res.placeholders).toEqual(['Placeholder BD']);
     expect(mockClient.rpc).not.toHaveBeenCalled();
   });
+
+  it('buildAiSuggestions genera prompts y placeholders localizados en en y pt', () => {
+    const signals = computeCatalogSignals([
+      cls({ id: 'b', style: 'Salsa', level: 'Principiante', district: 'Miraflores' }),
+    ]);
+
+    const en = buildAiSuggestions(signals, false, undefined, 'en');
+    expect(en.placeholders[0]).toBe('Tell me what you have in mind…');
+    expect(en.quickPrompts.join(' ')).toContain('Learn Salsa from scratch');
+
+    const pt = buildAiSuggestions(signals, false, undefined, 'pt');
+    expect(pt.placeholders[0]).toBe('Me conta o que você tem em mente…');
+    expect(pt.quickPrompts.join(' ')).toContain('Aprender Salsa do zero');
+  });
+
+  it('fetchDailySuggestionsFromDb degrada con seguridad cuando falta la columna locale en BD', async () => {
+    const maybeSingleMock = vi.fn()
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: '42703', message: 'column daily_search_suggestions.locale does not exist' },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          quick_prompts: ['🕺 Salsa fallback ES'],
+          placeholders: ['Placeholder ES'],
+        },
+        error: null,
+      });
+
+    const queryObj = {
+      eq: vi.fn(),
+      maybeSingle: maybeSingleMock,
+    };
+    queryObj.eq.mockReturnValue(queryObj);
+
+    const mockClient = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue(queryObj),
+      }),
+    } as unknown as SupabaseClient;
+
+    // Para 'es', reintenta sin filtro de locale y retorna la fila legacy
+    const esRes = await fetchDailySuggestionsFromDb(mockClient, '2026-10-12', 'Lima', 10, 'es');
+    expect(esRes?.quickPrompts).toEqual(['🕺 Salsa fallback ES']);
+
+    // Para 'en', cuando falta la columna locale, retorna null sin romper ni servir filas en español
+    maybeSingleMock.mockResolvedValueOnce({
+      data: null,
+      error: { code: '42703', message: 'column daily_search_suggestions.locale does not exist' },
+    });
+    const enRes = await fetchDailySuggestionsFromDb(mockClient, '2026-10-12', 'Lima', 10, 'en');
+    expect(enRes).toBeNull();
+  });
 });

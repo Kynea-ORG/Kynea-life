@@ -16,10 +16,14 @@ export function getValidClassBadges(
     const b = badge.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     let recognized = false;
 
-    // 1. Días de la semana / Fines de semana
-    const isSaturday = b.includes('sabado') || b.includes('sab');
-    const isSunday = b.includes('domingo') || b.includes('dom');
-    const isWeekend = b.includes('fin de semana') || b.includes('finde');
+    // 1. Días de la semana / Fines de semana (es / en / pt)
+    const isSaturday = b.includes('sabado') || b.includes('sab') || b.includes('saturday');
+    const isSunday = b.includes('domingo') || b.includes('dom') || b.includes('sunday');
+    const isWeekend =
+      b.includes('fin de semana') ||
+      b.includes('finde') ||
+      b.includes('weekend') ||
+      b.includes('fim de semana');
 
     if (isSaturday || isSunday || isWeekend) {
       recognized = true;
@@ -32,7 +36,7 @@ export function getValidClassBadges(
       if (isWeekend && !classDays.some(d => d.includes('sab') || d.includes('dom'))) return false;
     }
 
-    // 2. Horario nocturno / Post-trabajo (jornada laboral en Perú termina ~18:00 - 19:00)
+    // 2. Horario nocturno / Post-trabajo (es / en / pt)
     const isAfterWorkOrNight =
       b.includes('post-trabajo') ||
       b.includes('post trabajo') ||
@@ -40,6 +44,15 @@ export function getValidClassBadges(
       b.includes('despues de la chamba') ||
       b.includes('despues de la oficina') ||
       b.includes('after office') ||
+      b.includes('after work') ||
+      b.includes('after-work') ||
+      b.includes('evening') ||
+      b.includes('night') ||
+      b.includes('pos-trabalho') ||
+      b.includes('pos trabalho') ||
+      b.includes('depois do trabalho') ||
+      b.includes('noturno') ||
+      b.includes('noite') ||
       b.includes('nocturno') ||
       b.includes('noche');
 
@@ -54,9 +67,14 @@ export function getValidClassBadges(
       if (!hasEvening) return false;
     }
 
-    // 2b. Horario mañanero / Pre-trabajo / Mañanas
+    // 2b. Horario mañanero / Pre-trabajo / Mañanas (es / en / pt)
     const isMorningOrPreWork =
       b.includes('manana') ||
+      b.includes('manha') ||
+      b.includes('morning') ||
+      b.includes('early') ||
+      b.includes('before work') ||
+      b.includes('antes do trabalho') ||
       b.includes('tempran') ||
       b.includes('pre-trabajo') ||
       b.includes('pre trabajo') ||
@@ -78,8 +96,11 @@ export function getValidClassBadges(
     // 2c. Horario de tarde / Vespertino (12:00 PM a 05:59 PM)
     const isAfternoon =
       b.includes('tarde') ||
+      b.includes('afternoon') ||
       b.includes('vespertin') ||
-      b.includes('mediodia');
+      b.includes('mediodia') ||
+      b.includes('midday') ||
+      b.includes('meio-dia');
 
     if (isAfternoon) {
       recognized = true;
@@ -90,21 +111,39 @@ export function getValidClassBadges(
       if (!hasAfternoon) return false;
     }
 
-    // 3. Precio (< S/ 50, Económico, Baratito)
-    const isPrice = b.includes('s/') || b.includes('economico') || b.includes('barat') || b.includes('precio');
+    // 3. Precio (< S/ 50, Económico, Budget-friendly, Econômico)
+    const isPrice =
+      b.includes('s/') ||
+      b.includes('economico') ||
+      b.includes('barat') ||
+      b.includes('precio') ||
+      b.includes('preco') ||
+      b.includes('budget') ||
+      b.includes('affordable') ||
+      b.includes('cheap') ||
+      b.includes('under ');
     if (isPrice) {
       recognized = true;
       const effectivePrice = cls.offerPrice ?? cls.price;
-      const matchPrice = b.match(/<\s*s\/?\s*(\d+)/) || b.match(/menos\s+de\s+(\d+)/);
+      const matchPrice =
+        b.match(/<\s*s\/?\s*(\d+)/) ||
+        b.match(/menos\s+de\s+(?:s\/?\s*)?(\d+)/) ||
+        b.match(/under\s+(?:s\/?\s*)?(\d+)/);
       if (matchPrice) {
         const limit = parseInt(matchPrice[1], 10);
         if (!isNaN(limit) && effectivePrice > limit) return false;
-      } else if (b.includes('economico') || b.includes('barat')) {
+      } else if (
+        b.includes('economico') ||
+        b.includes('barat') ||
+        b.includes('budget') ||
+        b.includes('affordable') ||
+        b.includes('cheap')
+      ) {
         if (effectivePrice > 45) return false;
       }
     }
 
-    // 4. Nivel (Principiantes / Desde cero / Intermedio / Avanzado / Básico)
+    // 4. Nivel (es / en / pt)
     const isLevel =
       b.includes('principiante') ||
       b.includes('desde cero') ||
@@ -112,21 +151,39 @@ export function getValidClassBadges(
       b.includes('sin experiencia') ||
       b.includes('intermedio') ||
       b.includes('avanzado') ||
-      b.includes('basico');
+      b.includes('basico') ||
+      b.includes('beginner') ||
+      b.includes('from scratch') ||
+      b.includes('no experience') ||
+      b.includes('basic') ||
+      b.includes('intermediate') ||
+      b.includes('advanced') ||
+      b.includes('iniciante') ||
+      b.includes('do zero') ||
+      b.includes('sem experiencia') ||
+      b.includes('intermediario') ||
+      b.includes('avancado');
 
     if (isLevel) {
       recognized = true;
       const levelNorm = (cls.level ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const forWhomNorm = (cls.forWhom ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-      if (b.includes('intermedio') && !levelNorm.includes('intermedio')) return false;
-      if (b.includes('avanzado') && !levelNorm.includes('avanzado')) return false;
+      if ((b.includes('intermedio') || b.includes('intermediate') || b.includes('intermediario')) && !levelNorm.includes('intermedio')) return false;
+      if ((b.includes('avanzado') || b.includes('advanced') || b.includes('avancado')) && !levelNorm.includes('avanzado')) return false;
       if (
         b.includes('principiante') ||
         b.includes('desde cero') ||
         b.includes('iniciacion') ||
         b.includes('sin experiencia') ||
-        b.includes('basico')
+        b.includes('basico') ||
+        b.includes('beginner') ||
+        b.includes('from scratch') ||
+        b.includes('no experience') ||
+        b.includes('basic') ||
+        b.includes('iniciante') ||
+        b.includes('do zero') ||
+        b.includes('sem experiencia')
       ) {
         const isBeginner =
           levelNorm.includes('principiante') ||
@@ -138,27 +195,31 @@ export function getValidClassBadges(
       }
     }
 
-    // 5. Grupo etario (Niños / Chibolos / Kids / Adultos)
+    // 5. Grupo etario (es / en / pt)
     const isAge =
       b.includes('nino') ||
       b.includes('kid') ||
+      b.includes('child') ||
+      b.includes('crianca') ||
       b.includes('chibolo') ||
       b.includes('peque') ||
       b.includes('infantil') ||
-      b.includes('adulto') ||
+      b.includes('adult') ||
       b.includes('+18');
 
     if (isAge) {
       recognized = true;
       const ageNorm = (cls.ageGroup ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-      if (b.includes('adulto') || b.includes('+18')) {
+      if (b.includes('adult') || b.includes('+18')) {
         if (ageNorm.includes('nino')) return false;
       }
 
       if (
         b.includes('nino') ||
         b.includes('kid') ||
+        b.includes('child') ||
+        b.includes('crianca') ||
         b.includes('chibolo') ||
         b.includes('peque') ||
         b.includes('infantil')
@@ -192,15 +253,32 @@ export function getValidClassBadges(
       }
     }
 
-    // 6. Modalidad (Online / Presencial)
-    if (b.includes('online') || b.includes('virtual') || b.includes('presencial')) {
+    // 6. Modalidad (Online / Presencial / In-person)
+    if (
+      b.includes('online') ||
+      b.includes('virtual') ||
+      b.includes('presencial') ||
+      b.includes('in-person') ||
+      b.includes('in person')
+    ) {
       recognized = true;
       if ((b.includes('online') || b.includes('virtual')) && cls.modality !== 'Online') return false;
-      if (b.includes('presencial') && cls.modality !== 'Presencial') return false;
+      if ((b.includes('presencial') || b.includes('in-person') || b.includes('in person')) && cls.modality !== 'Presencial') return false;
     }
 
-    // 7. Beneficio emocional / Bienestar (Desestresante, Soltar el cuerpo, Relajación)
-    if (b.includes('desestres') || b.includes('soltar') || b.includes('relaj') || b.includes('bienestar')) {
+    // 7. Beneficio emocional / Bienestar (es / en / pt)
+    if (
+      b.includes('desestres') ||
+      b.includes('soltar') ||
+      b.includes('relaj') ||
+      b.includes('bienestar') ||
+      b.includes('stress') ||
+      b.includes('unwind') ||
+      b.includes('relax') ||
+      b.includes('wellness') ||
+      b.includes('antiestresse') ||
+      b.includes('bem-estar')
+    ) {
       recognized = true;
       const textToSearch = [
         cls.title,
@@ -226,8 +304,16 @@ export function getValidClassBadges(
       if (!matchesWellness) return false;
     }
 
-    // 8. Beneficio físico / Dinamismo (Energizante, Cardio, Fitness, Resistencia)
-    if (b.includes('energiz') || b.includes('cardio') || b.includes('fit') || b.includes('resistencia')) {
+    // 8. Beneficio físico / Dinamismo (es / en / pt)
+    if (
+      b.includes('energiz') ||
+      b.includes('energ') ||
+      b.includes('cardio') ||
+      b.includes('fit') ||
+      b.includes('resistencia') ||
+      b.includes('stamina') ||
+      b.includes('workout')
+    ) {
       recognized = true;
       const textToSearch = [
         cls.title,
