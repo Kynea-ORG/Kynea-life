@@ -1,19 +1,34 @@
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import type { Metadata } from 'next';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { fetchPublishedClasses, fetchClassCountries } from '@/lib/classes/queries';
 import type { ClassFilters } from '@/lib/classes/types';
 import { fetchDanceStyles, fetchClassLevels, fetchLocationOptions } from '@/lib/catalog/queries';
 import { fetchAcademiasWithLocation } from '@/lib/profiles/queries';
-import { SITE_URL } from '@/lib/constants';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
+import { buildAlternates } from '@/lib/i18n/metadata';
 import ClasesCatalogSkeleton from '@/components/skeletons/ClasesCatalogSkeleton';
 import ClasesContent from './ClasesContent';
 
-export const metadata: Metadata = {
-  title: 'Clases de baile en Latinoamérica — Kynea',
-  description: 'Explora y filtra clases de danza por estilo, nivel, modalidad y ciudad. Encuentra tu próxima clase de baile en Kynea.',
-  alternates: { canonical: `${SITE_URL}/clases` },
-};
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'catalog' });
+  return {
+    title: t('meta.clasesTitle'),
+    description: t('meta.clasesDescription'),
+    alternates: buildAlternates('/clases', locale),
+  };
+}
 
 function asArray(v: string | string[] | undefined): string[] {
   if (!v) return [];
@@ -21,10 +36,15 @@ function asArray(v: string | string[] | undefined): string[] {
 }
 
 export default async function ClasesPage({
+  params: routeParams,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { locale: rawLocale } = await routeParams;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
   const params = await searchParams;
 
   const filters: ClassFilters = {
@@ -63,26 +83,31 @@ export default async function ClasesPage({
     // Ignore fallback header errors if headers are unavailable
   }
 
-  const [classes, danceStyles, levels, academias, countries, locationOptions] = await Promise.all([
+  const [classes, danceStyles, levels, academias, countries, locationOptions, allMessages] = await Promise.all([
     fetchPublishedClasses(hasFilters ? filters : undefined),
     fetchDanceStyles(),
     fetchClassLevels(),
     fetchAcademiasWithLocation(),
     fetchClassCountries(),
     fetchLocationOptions(),
+    getMessages(),
   ]);
 
+  const catalogMessages = pickNamespaces(allMessages, CATALOG_CLIENT_NAMESPACES);
+
   return (
-    <Suspense fallback={<ClasesCatalogSkeleton />}>
-      <ClasesContent
-        initialClasses={classes}
-        academias={academias}
-        danceStyles={danceStyles.map(s => s.name)}
-        levels={levels.map(l => l.name)}
-        countries={countries}
-        locationOptions={locationOptions}
-        fallbackLocation={fallbackLocation}
-      />
-    </Suspense>
+    <NextIntlClientProvider locale={locale} messages={catalogMessages}>
+      <Suspense fallback={<ClasesCatalogSkeleton />}>
+        <ClasesContent
+          initialClasses={classes}
+          academias={academias}
+          danceStyles={danceStyles.map(s => s.name)}
+          levels={levels.map(l => l.name)}
+          countries={countries}
+          locationOptions={locationOptions}
+          fallbackLocation={fallbackLocation}
+        />
+      </Suspense>
+    </NextIntlClientProvider>
   );
 }

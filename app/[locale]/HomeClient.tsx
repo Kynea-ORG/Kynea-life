@@ -1,8 +1,8 @@
 'use client';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import SmartImage from '@/components/SmartImage';
-import { useRouter } from 'next/navigation';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   Search, MapPin, ArrowRight, Star, CalendarCheck,
@@ -12,7 +12,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ClassCard from '@/components/ClassCard';
 import { TopAnnouncementRibbon, BottomSignupRibbon } from '@/components/HomeRibbons';
-import { formatExperience } from '@/lib/utils';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { createClient } from '@/lib/supabase/client';
 import HomeCompactSearch from '@/components/home/HomeCompactSearch';
 import HomeFeatureCards from '@/components/home/HomeFeatureCards';
@@ -20,10 +20,6 @@ import type { BlogHighlight } from '@/lib/blog/highlight';
 import { trackAuthCtaClick, trackSearch, trackSelectProfile, trackRecentSearchAdded, trackRecentSearchClicked } from '@/lib/analytics';
 import { recordRecentSearch, getRecentSearches, type RecentSearch } from '@/lib/recentSearches';
 import { resolveSearch } from '@/lib/search/resolveSearch';
-import {
-  AI_SEARCH_LABEL, AI_QUICK_PROMPTS,
-  AI_SUBMIT_LABEL, AI_SUBMIT_LOADING_LABEL,
-} from '@/lib/search/aiSearchCopy';
 import { startRouteProgress } from '@/lib/navigation/progress';
 import type { AiSuggestions } from '@/lib/search/catalogSignals';
 import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
@@ -43,21 +39,6 @@ export function getMainStyle(cls: SearchClass) {
 // Estilo compartido por los dos campos-botón del buscador mobile (F1).
 const MOBILE_SEARCH_TRIGGER_CLASS = 'w-full flex items-center gap-3 border border-neutral-200 rounded-2xl px-4 py-3 text-left cursor-pointer transition-[background-color,border-color,transform] duration-150 hover:border-neutral-300 active:scale-[0.98] active:bg-primary-bg active:border-primary/30';
 
-// Ejemplos que rotan en el placeholder del buscador — comunican que se puede
-// buscar por estilo+zona, profesor o academia, no solo por clase. El primero
-// es el texto estático de siempre, para que el primer paint (antes de que
-// el hook empiece a rotar) sea idéntico al de antes.
-
-const CLASSIC_PLACEHOLDER_EXAMPLES = [
-  'Busca clases, academias, profesores…',
-  'Salsa en Miraflores…',
-  'Bachata los sábados…',
-  'Baile urbano para principiantes…',
-  'Nombre de tu academia…',
-];
-
-
-
 const AVATAR_PALETTE = [
   { bg: 'bg-primary-bg',     text: 'text-primary' },
   { bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-dark' },
@@ -72,12 +53,6 @@ const AVATAR_PALETTE = [
 const HOME_CATEGORY_SLUGS = [
   'salsa', 'bachata', 'heels', 'reggaeton', 'hip-hop',
   'urbano', 'contemporaneo', 'ballet', 'jazz-funk',
-];
-
-const HOW_IT_WORKS = [
-  { step: '1', Icon: Search,       title: 'Busca tu estilo',   desc: 'Filtra por ciudad, día, nivel y estilo de baile.' },
-  { step: '2', Icon: CalendarCheck, title: 'Elige tu clase',   desc: 'Revisa el perfil del profesor, horarios y precio.' },
-  { step: '3', Icon: MessageCircle, title: 'Contacta directo', desc: 'Escríbele por WhatsApp y reserva tu cupo.' },
 ];
 
 // ── Props ─────────────────────────────────────────────────────────────────
@@ -109,6 +84,7 @@ interface Props {
 // Exported for unit testing.
 // Tarjeta final de los carruseles en mobile: reemplaza al botón "Ver todas las clases" de ancho completo.
 function SeeAllTile({ href }: { href: string }) {
+  const t = useTranslations('home');
   return (
     <Link
       href={href}
@@ -119,39 +95,43 @@ function SeeAllTile({ href }: { href: string }) {
       <span className="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center">
         <ArrowRight className="w-[18px] h-[18px]" aria-hidden="true" />
       </span>
-      <span className="text-[13.5px] font-extrabold leading-tight text-neutral-900 px-2">Ver todas las clases</span>
+      <span className="text-[13.5px] font-extrabold leading-tight text-neutral-900 px-2">{t('recommended.seeAllClasses')}</span>
     </Link>
   );
 }
 
 export function FeaturedCategoryRow({ style, classes }: FeaturedCategory) {
+  const t = useTranslations('home');
+  const messages = useMessages() as Record<string, unknown>;
   const scrollRef = useRef<HTMLDivElement>(null);
   if (classes.length === 0) return null;
+
+  const displayStyle = translateStyleName(messages, style);
 
   return (
     <section className="bg-white py-6 md:py-16 border-t border-neutral-100">
       <div className="max-w-[1200px] mx-auto px-4 md:px-6">
         <div className="flex items-end justify-between gap-6 mb-3 md:mb-7 flex-wrap">
           <div>
-            <h2 className="text-[20px] md:text-[27px] font-extrabold text-neutral-900 tracking-tight">{style}</h2>
-            <p className="hidden md:block text-neutral-600 text-[15px] mt-1">Las clases de {style} más populares</p>
+            <h2 className="text-[20px] md:text-[27px] font-extrabold text-neutral-900 tracking-tight">{displayStyle}</h2>
+            <p className="hidden md:block text-neutral-600 text-[15px] mt-1">{t('featuredRow.subtitle', { style: displayStyle })}</p>
           </div>
           <div className="flex items-center gap-3">
             <Link href={`/clases?style=${encodeURIComponent(style)}`} prefetch={false} className="inline-flex items-center gap-1 text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
-              Ver todas <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              {t('featuredRow.seeAll')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <div className="hidden sm:flex items-center gap-2">
               <button
                 onClick={() => scrollRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
                 className="w-10 h-10 rounded-full border border-neutral-200 bg-white flex items-center justify-center hover:bg-primary-bg hover:border-primary transition-colors duration-150 ease-out active:scale-90"
-                aria-label="Anterior"
+                aria-label={t('recommended.prev')}
               >
                 <ChevronLeft className="w-4.5 h-4.5 text-neutral-700" />
               </button>
               <button
                 onClick={() => scrollRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
                 className="w-10 h-10 rounded-full border border-neutral-200 bg-white flex items-center justify-center hover:bg-primary-bg hover:border-primary transition-colors duration-150 ease-out active:scale-90"
-                aria-label="Siguiente"
+                aria-label={t('recommended.next')}
               >
                 <ChevronRight className="w-4.5 h-4.5 text-neutral-700" />
               </button>
@@ -186,23 +166,25 @@ const MobileCitySearchOverlay = dynamic(
   { ssr: false }
 );
 
-const AI_ASSISTANT_PLACEHOLDERS = [
-  'Búsqueda inteligente: escribe con tus palabras…',
-  'Pídelo como hablas: salsa en Miraflores…',
-  'Pídelo como hablas: algo para soltar el estrés…',
-  'Pídelo como hablas: clases de heels desde cero…',
-  'Pídelo como hablas: bachata los fines de semana…',
-];
-
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function HomeClient({ recommendedClasses, featuredCategories, initialTeachers, initialAcademias = [], danceStyles, danceStylesWithClasses, stats, userRole, aiSuggestions, womenTeachersClassCount, blogHighlight }: Props) {
-  const aiPlaceholders  = AI_ASSISTANT_PLACEHOLDERS;
+  const t = useTranslations('home');
+  const locale = useLocale();
+  const messages = useMessages() as Record<string, unknown>;
+  const aiPlaceholders = useMemo(() => t.raw('search.aiPlaceholders') as string[], [t]);
+  const classicPlaceholders = useMemo(() => t.raw('search.classicPlaceholders') as string[], [t]);
+  const fallbackQuickPrompts = useMemo(() => t.raw('search.aiFallbackPrompts') as string[], [t]);
   const aiQuickPrompts = useMemo(() => {
-    if (aiSuggestions?.quickPrompts && aiSuggestions.quickPrompts.length > 0) {
+    if (locale === 'es' && aiSuggestions?.quickPrompts && aiSuggestions.quickPrompts.length > 0) {
       return aiSuggestions.quickPrompts.slice(0, 5);
     }
-    return AI_QUICK_PROMPTS.slice(0, 5);
-  }, [aiSuggestions]);
+    return fallbackQuickPrompts.slice(0, 5);
+  }, [locale, aiSuggestions, fallbackQuickPrompts]);
+  const howItWorks = useMemo(() => [
+    { step: '1', Icon: Search,        title: t('howItWorks.step1Title'), desc: t('howItWorks.step1Desc') },
+    { step: '2', Icon: CalendarCheck, title: t('howItWorks.step2Title'), desc: t('howItWorks.step2Desc') },
+    { step: '3', Icon: MessageCircle, title: t('howItWorks.step3Title'), desc: t('howItWorks.step3Desc') },
+  ], [t]);
   const router = useRouter();
   const [query, setQuery]         = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -243,7 +225,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
   const isPlaceholderPaused = !isRotatingReady || isSearchFocused || query.trim().length > 0 || mobileSearch !== null;
   const rotatingPlaceholder = useRotatingPlaceholder(
-    isAiMode ? aiPlaceholders : CLASSIC_PLACEHOLDER_EXAMPLES,
+    isAiMode ? aiPlaceholders : classicPlaceholders,
     isPlaceholderPaused
   );
 
@@ -593,7 +575,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             <source media="(min-width: 768px)" srcSet="/Background.webp" />
             <img
               src="/Background.webp"
-              alt="Bailarina en movimiento"
+              alt={t('hero.imageAlt')}
               width={1440}
               height={700}
               decoding="sync"
@@ -616,17 +598,17 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
               onSubmit={navigateSearch}
               isAiMode={isAiMode}
               isLoading={isLoading}
-              placeholder={isAiMode ? (rotatingPlaceholder || AI_SEARCH_LABEL) : 'Busca clases, academias, profesores…'}
+              placeholder={isAiMode ? (rotatingPlaceholder || t('search.aiLabel')) : t('search.classicPlaceholder')}
             />
           }
         />
 
         <div className="relative z-10 max-w-[1240px] mx-auto px-6 pt-[84px] text-center">
           <h1 className="font-black text-[52px] leading-[1.08] tracking-[-0.03em] text-white mb-4">
-            Tu próxima clase de baile te está esperando.
+            {t('hero.title')}
           </h1>
           <p className="text-[17px] text-white/80 max-w-[700px] mx-auto mb-10 leading-relaxed">
-            Salsa, heels, bachata y más con profesores verificados en toda Latinoamérica.
+            {t('hero.subtitle')}
           </p>
         </div>
 
@@ -653,7 +635,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
                 <div className="text-left min-w-0 flex-1 py-1">
                   <p className="text-[11.5px] leading-[15px] font-bold text-primary select-none truncate">
-                    {AI_SEARCH_LABEL}
+                    {t('search.aiLabel')}
                   </p>
                   <input
                     type="text"
@@ -673,7 +655,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     type="button"
                     tabIndex={-1}
                     onClick={() => { setQuery(''); setActiveOptionIndex(-1); }}
-                    aria-label="Limpiar búsqueda"
+                    aria-label={t('search.clear')}
                     className="text-neutral-400 hover:text-neutral-600 p-1.5 rounded-full transition-colors shrink-0"
                   >
                     <X className="w-4 h-4" />
@@ -686,7 +668,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                   className="shrink-0 font-black text-[15px] px-8 py-3.5 rounded-2xl cursor-pointer transition-all active:scale-[0.98] disabled:opacity-85 disabled:cursor-wait text-white bg-primary hover:bg-primary-dark shadow-xs inline-flex items-center gap-2"
                 >
                   {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-                  <span>{isLoading ? AI_SUBMIT_LOADING_LABEL : AI_SUBMIT_LABEL}</span>
+                  <span>{isLoading ? t('search.submitting') : t('search.submit')}</span>
                 </button>
               </form>
             </div>
@@ -697,7 +679,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             <div className="mt-4 space-y-2 text-left">
               <div className="flex items-center gap-1.5 px-1">
                 <span className="text-white/85 font-semibold text-[13px] tracking-wide">
-                  Búsqueda inteligente, prueba sugerencias como:
+                  {t('search.quickPromptsTitle')}
                 </span>
               </div>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent_100%)]">
@@ -734,7 +716,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
         <div className="relative z-10 max-w-[880px] mx-auto px-6 text-center mt-[22px] pb-9">
           <Link href="/clases" prefetch={false} className="inline-flex items-center gap-2 font-bold text-[14.5px] text-white underline underline-offset-4 hover:text-white/80 transition-colors">
-            Explorar todas las clases
+            {t('hero.exploreAll')}
             <ArrowRight className="w-[15px] h-[15px]" />
           </Link>
         </div>
@@ -750,7 +732,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             <source media="(max-width: 767px)" srcSet="/Background-Mobile.webp" />
             <img
               src="/Background-Mobile.webp"
-              alt="Bailarina en movimiento"
+              alt={t('hero.imageAlt')}
               width={360}
               height={540}
               decoding="sync"
@@ -762,7 +744,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
           <div className="relative z-10 px-6 pt-10">
             <h1 className="font-black text-[30px] leading-[1.1] tracking-[-0.03em] text-white">
-              Tu próxima clase<br />de baile te está<br />esperando.
+              {t('hero.titleMobileLine1')}<br />{t('hero.titleMobileLine2')}<br />{t('hero.titleMobileLine3')}
             </h1>
           </div>
 
@@ -781,7 +763,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     )}
                     <div className="min-w-0 flex-1 min-h-[38px]">
                       <p className={`text-[11.5px] leading-[16px] font-bold ${isAiMode ? 'text-primary' : 'text-neutral-900'}`}>
-                        {isAiMode ? AI_SEARCH_LABEL : '¿Qué quieres bailar?'}
+                        {isAiMode ? t('search.aiLabel') : t('search.classicStyleLabel')}
                       </p>
                       <p className="text-[13px] sm:text-[14px] leading-[19px] mt-0.5 truncate">
                         {query
@@ -798,9 +780,9 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     className={MOBILE_SEARCH_TRIGGER_CLASS}>
                     <MapPin className="w-[19px] h-[19px] text-primary shrink-0" />
                     <div className="min-w-0 flex-1 min-h-[38px]">
-                      <p className="text-[11.5px] leading-[16px] font-bold text-neutral-900">¿En qué ciudad?</p>
+                      <p className="text-[11.5px] leading-[16px] font-bold text-neutral-900">{t('search.classicCityLabel')}</p>
                       <p className="text-[15px] leading-[20px] text-neutral-900 mt-0.5 truncate">
-                        {city || '¿Dónde bailas?'}
+                        {city || t('search.classicCityPlaceholder')}
                       </p>
                     </div>
                   </button>
@@ -812,11 +794,11 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                   disabled={isLoading}
                   className="w-full font-black text-[15.5px] text-white rounded-full py-3.5 mt-1.5 cursor-pointer transition-[background-color,transform,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-75 disabled:cursor-wait flex items-center justify-center bg-primary hover:bg-primary-dark active:bg-primary-dark shadow-[0_6px_16px_rgba(138,17,188,.35)] active:shadow-[0_2px_6px_rgba(138,17,188,.3)]"
                 >
-                  <span>{isLoading ? AI_SUBMIT_LOADING_LABEL : AI_SUBMIT_LABEL}</span>
+                  <span>{isLoading ? t('search.submitting') : t('search.submit')}</span>
                 </button>
 
                 <Link href="/clases" prefetch={false} className="block text-center font-bold text-[13.5px] text-primary mt-1 py-1 active:opacity-60 transition-opacity">
-                  Explorar clases
+                  {t('hero.exploreShort')}
                 </Link>
               </div>
             </div>
@@ -869,9 +851,9 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
       <section className="bg-white py-8">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="flex items-end justify-between mb-4">
-            <h2 className="text-[22px] font-extrabold text-neutral-900 tracking-tight">Categorías</h2>
+            <h2 className="text-[22px] font-extrabold text-neutral-900 tracking-tight">{t('categories.title')}</h2>
             <Link href="/categorias" prefetch={false} className="flex items-center gap-1 text-[15px] text-primary font-semibold hover:text-primary-dark transition-colors whitespace-nowrap">
-              Ver todas <ArrowRight className="w-4 h-4" />
+              {t('categories.seeAll')} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
           <div
@@ -907,7 +889,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 {/* Content: name bottom-left */}
                 <div className="relative z-10 p-4 h-full flex flex-col justify-end">
                   <p className="text-[17px] font-black text-white tracking-tight leading-none drop-shadow-sm transition-transform duration-300 group-hover:-translate-y-0.5">
-                    {style.name}
+                    {translateStyleName(messages, style.name, style.slug)}
                   </p>
                 </div>
               </Link>
@@ -922,7 +904,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
           <div className="max-w-[1200px] mx-auto px-6">
             <div className="flex items-center gap-2 mb-4">
               <Clock className="w-4 h-4 text-neutral-400" />
-              <h2 className="text-[15px] font-bold text-neutral-700">Búsquedas recientes</h2>
+              <h2 className="text-[15px] font-bold text-neutral-700">{t('recentSearches.title')}</h2>
             </div>
             <div
               className="flex gap-3 overflow-x-auto pb-2"
@@ -956,27 +938,27 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         <div className="max-w-[1200px] mx-auto px-4 md:px-6">
           <div className="flex items-end justify-between mb-3 md:mb-6">
             <div>
-              <h2 className="text-[20px] md:text-[30px] font-extrabold text-neutral-900 tracking-snug">Clases de baile para ti</h2>
-              <p className="hidden md:block text-neutral-600 text-[15px] mt-1">Seleccionadas para ti</p>
+              <h2 className="text-[20px] md:text-[30px] font-extrabold text-neutral-900 tracking-snug">{t('recommended.title')}</h2>
+              <p className="hidden md:block text-neutral-600 text-[15px] mt-1">{t('recommended.subtitle')}</p>
             </div>
             <div className="flex items-center gap-3">
               <Link href="/clases" prefetch={false} className="flex items-center gap-1 text-[13.5px] md:text-[15px] text-primary font-semibold hover:text-primary-dark transition-colors whitespace-nowrap">
-                Ver todas <ArrowRight className="w-4 h-4" />
+                {t('recommended.seeAll')} <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
 
           {recommendedClasses.length === 0 ? (
             <div className="text-center py-16 text-neutral-400">
-              <p className="text-[15px]">No hay clases disponibles en este momento.</p>
-              <p className="text-[13px] mt-1">¡Pronto habrá más!</p>
+              <p className="text-[15px]">{t('recommended.emptyTitle')}</p>
+              <p className="text-[13px] mt-1">{t('recommended.emptySubtitle')}</p>
             </div>
           ) : (
             <div className="relative">
               <button
                 onClick={() => carouselRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
                 className="absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white border border-neutral-200 rounded-full shadow-sm items-center justify-center hover:bg-neutral-50 transition-colors duration-150 ease-out active:scale-90 hidden sm:flex"
-                aria-label="Anterior"
+                aria-label={t('recommended.prev')}
               >
                 <ChevronLeft className="w-5 h-5 text-neutral-600" />
               </button>
@@ -999,7 +981,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
               <button
                 onClick={() => carouselRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
                 className="absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white border border-neutral-200 rounded-full shadow-sm items-center justify-center hover:bg-neutral-50 transition-colors duration-150 ease-out active:scale-90 hidden sm:flex"
-                aria-label="Siguiente"
+                aria-label={t('recommended.next')}
               >
                 <ChevronRight className="w-5 h-5 text-neutral-600" />
               </button>
@@ -1025,8 +1007,8 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
           <div className="max-w-[1200px] mx-auto px-6">
             <div className="flex items-end justify-between gap-4 sm:gap-6 mb-7 sm:mb-8 flex-wrap">
               <div>
-                <h2 className="text-[27px] sm:text-[30px] font-extrabold text-white tracking-snug">Academias</h2>
-                <p className="text-white/60 text-[15px] mt-1">Espacios de danza en toda Latinoamérica</p>
+                <h2 className="text-[27px] sm:text-[30px] font-extrabold text-white tracking-snug">{t('academies.title')}</h2>
+                <p className="text-white/60 text-[15px] mt-1">{t('academies.subtitle')}</p>
               </div>
               <div className="flex items-center gap-3">
                 <Link
@@ -1034,20 +1016,20 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                   prefetch={false}
                   className="inline-flex items-center gap-1 text-[15px] font-semibold text-white hover:text-white/70 transition-colors whitespace-nowrap"
                 >
-                  Ver todas <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  {t('academies.seeAll')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <div className="hidden sm:flex items-center gap-2">
                   <button
                     onClick={() => academiasScrollRef.current?.scrollBy({ left: -300, behavior: 'smooth' })}
                     className="w-10 h-10 rounded-full border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/10 hover:border-white/25 transition-colors duration-150 ease-out active:scale-90"
-                    aria-label="Anterior"
+                    aria-label={t('recommended.prev')}
                   >
                     <ChevronLeft className="w-4.5 h-4.5 text-white" />
                   </button>
                   <button
                     onClick={() => academiasScrollRef.current?.scrollBy({ left: 300, behavior: 'smooth' })}
                     className="w-10 h-10 rounded-full border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/10 hover:border-white/25 transition-colors duration-150 ease-out active:scale-90"
-                    aria-label="Siguiente"
+                    aria-label={t('recommended.next')}
                   >
                     <ChevronRight className="w-4.5 h-4.5 text-white" />
                   </button>
@@ -1066,28 +1048,28 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
               className="flex gap-5 overflow-x-auto pb-3 pt-1 -mx-1 px-1"
               style={{ scrollbarWidth: 'none', scrollSnapType: 'x mandatory', msOverflowStyle: 'none' } as React.CSSProperties}
             >
-              {initialAcademias.map(t => (
+              {initialAcademias.map(academia => (
                 <Link
-                  key={t.id}
-                  href={`/academias/${t.slug}`}
+                  key={academia.id}
+                  href={`/academias/${academia.slug}`}
                   prefetch={false}
-                  onClick={() => trackSelectProfile({ role: 'academia', profileId: t.id, profileName: t.name, listName: 'home_academias' })}
+                  onClick={() => trackSelectProfile({ role: 'academia', profileId: academia.id, profileName: academia.name, listName: 'home_academias' })}
                   className="group relative shrink-0 w-[250px] sm:w-[280px] aspect-[3/4] rounded-2xl overflow-hidden transition-transform duration-300 ease-out hover:-translate-y-1"
                   style={{ scrollSnapAlign: 'start' }}
                 >
-                  {t.photo ? (
+                  {academia.photo ? (
                     <SmartImage
-                      src={t.photo}
-                      alt={t.name}
+                      src={academia.photo}
+                      alt={academia.name}
                       fill
                       sizes="(min-width: 640px) 280px, 250px"
                       className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
-                      style={{ objectPosition: t.photoPosition || '50% 50%', transform: `scale(${t.photoZoom || 1})` }}
+                      style={{ objectPosition: academia.photoPosition || '50% 50%', transform: `scale(${academia.photoZoom || 1})` }}
                     />
                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-neutral-800 to-neutral-900 flex items-center justify-center">
                       <span className="text-[96px] font-black text-white/10 select-none leading-none">
-                        {t.name.charAt(0).toUpperCase()}
+                        {academia.name.charAt(0).toUpperCase()}
                       </span>
                     </div>
                   )}
@@ -1100,36 +1082,36 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     style={{ backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 30%, rgba(0,0,0,0) 62%)' }}
                   />
 
-                  {t.rating && (
+                  {academia.rating && (
                     <div className="absolute top-3.5 right-3.5 flex items-center gap-1 bg-black/40 backdrop-blur-sm rounded-full pl-2 pr-2.5 py-1">
                       <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-                      <span className="text-[12px] font-bold text-white">{t.rating}</span>
+                      <span className="text-[12px] font-bold text-white">{academia.rating}</span>
                     </div>
                   )}
 
                   <div className="absolute inset-x-0 bottom-0 p-5">
-                    <h3 className="font-bold text-white text-[19px] leading-snug tracking-tight mb-1">{t.name}</h3>
-                    {t.nationality && (
+                    <h3 className="font-bold text-white text-[19px] leading-snug tracking-tight mb-1">{academia.name}</h3>
+                    {academia.nationality && (
                       <p className="flex items-center gap-1 text-[12.5px] text-white/70 mb-2.5">
                         <MapPin className="w-3 h-3 shrink-0" />
-                        {t.nationality}
+                        {academia.nationality}
                       </p>
                     )}
                     <div className="flex flex-wrap gap-1.5">
-                      {t.styles.slice(0, 3).map(s => (
+                      {academia.styles.slice(0, 3).map(s => (
                         <span
                           key={s}
                           className="text-[10.5px] font-semibold text-white/90 border border-white/25 bg-white/5 rounded-full px-2.5 py-0.5"
                         >
-                          {s}
+                          {translateStyleName(messages, s)}
                         </span>
                       ))}
-                      {t.styles.length > 3 && (
-                        <span className="text-[10.5px] text-white/50 px-1 py-0.5">+{t.styles.length - 3}</span>
+                      {academia.styles.length > 3 && (
+                        <span className="text-[10.5px] text-white/50 px-1 py-0.5">+{academia.styles.length - 3}</span>
                       )}
                     </div>
-                    {t.totalClasses && (
-                      <p className="text-[11.5px] text-white/40 mt-2.5">{t.totalClasses} clases publicadas</p>
+                    {academia.totalClasses && (
+                      <p className="text-[11.5px] text-white/40 mt-2.5">{t('academies.publishedClasses', { count: academia.totalClasses })}</p>
                     )}
                   </div>
                 </Link>
@@ -1145,25 +1127,25 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
           <div className="max-w-[1200px] mx-auto px-6">
             <div className="flex items-end justify-between gap-6 mb-7 flex-wrap">
               <div>
-                <h2 className="text-[27px] font-extrabold text-neutral-900 tracking-tight">Profesores destacados</h2>
-                <p className="text-neutral-600 text-[15px] mt-1">Los mejores instructores de Latinoamérica</p>
+                <h2 className="text-[27px] font-extrabold text-neutral-900 tracking-tight">{t('teachers.title')}</h2>
+                <p className="text-neutral-600 text-[15px] mt-1">{t('teachers.subtitle')}</p>
               </div>
               <div className="flex items-center gap-3">
                 <Link href="/profesores" prefetch={false} className="inline-flex items-center gap-1 text-[15px] font-semibold text-primary hover:text-primary-dark transition-colors whitespace-nowrap">
-                  Ver todos <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  {t('teachers.seeAll')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <div className="hidden sm:flex items-center gap-2">
                   <button
                     onClick={() => teachersScrollRef.current?.scrollBy({ left: -460, behavior: 'smooth' })}
                     className="w-10 h-10 rounded-full border border-neutral-200 bg-white flex items-center justify-center hover:bg-primary-bg hover:border-primary transition-colors duration-150 ease-out active:scale-90"
-                    aria-label="Anterior"
+                    aria-label={t('recommended.prev')}
                   >
                     <ChevronLeft className="w-4.5 h-4.5 text-neutral-700" />
                   </button>
                   <button
                     onClick={() => teachersScrollRef.current?.scrollBy({ left: 460, behavior: 'smooth' })}
                     className="w-10 h-10 rounded-full border border-neutral-200 bg-white flex items-center justify-center hover:bg-primary-bg hover:border-primary transition-colors duration-150 ease-out active:scale-90"
-                    aria-label="Siguiente"
+                    aria-label={t('recommended.next')}
                   >
                     <ChevronRight className="w-4.5 h-4.5 text-neutral-700" />
                   </button>
@@ -1176,47 +1158,51 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
               className="flex gap-5 overflow-x-auto pb-3 pt-1 -mx-1 px-1"
               style={{ scrollbarWidth: 'none', scrollSnapType: 'x mandatory', msOverflowStyle: 'none' } as React.CSSProperties}
             >
-              {initialTeachers.map((t, i) => {
+              {initialTeachers.map((teacher, i) => {
                 const avatar = AVATAR_PALETTE[i % AVATAR_PALETTE.length];
                 return (
                   <Link
-                    key={t.id}
-                    href={`/profesores/${t.slug}`}
+                    key={teacher.id}
+                    href={`/profesores/${teacher.slug}`}
                     prefetch={false}
-                    onClick={() => trackSelectProfile({ role: 'profesor', profileId: t.id, profileName: t.name, listName: 'home_profesores' })}
+                    onClick={() => trackSelectProfile({ role: 'profesor', profileId: teacher.id, profileName: teacher.name, listName: 'home_profesores' })}
                     className="shrink-0 w-[210px] rounded-2xl border border-neutral-200 bg-white overflow-hidden transition-[box-shadow,border-color,transform] duration-150 ease-out hover:border-neutral-300 hover:shadow-[0_12px_28px_rgba(17,17,17,0.08)] hover:-translate-y-0.5 active:scale-[0.98]"
                     style={{ scrollSnapAlign: 'start' }}
                   >
                     <div className={`relative w-full aspect-square overflow-hidden flex items-center justify-center ${avatar.bg}`}>
-                      {t.photo ? (
+                      {teacher.photo ? (
                         <SmartImage
-                          src={t.photo}
-                          alt={t.name}
+                          src={teacher.photo}
+                          alt={teacher.name}
                           fill
                           sizes="210px"
                           className="object-cover"
-                          style={{ objectPosition: t.photoPosition || '50% 50%', transform: `scale(${t.photoZoom || 1})` }}
+                          style={{ objectPosition: teacher.photoPosition || '50% 50%', transform: `scale(${teacher.photoZoom || 1})` }}
                         />
                       ) : (
                         <span className={`text-[56px] font-extrabold ${avatar.text} select-none`}>
-                          {t.name.charAt(0).toUpperCase()}
+                          {teacher.name.charAt(0).toUpperCase()}
                         </span>
                       )}
-                      {t.experience > 0 && (
+                      {teacher.experience > 0 && (
                         <span className="absolute top-2.5 left-2.5 bg-white/90 rounded-full px-2.5 py-1 text-[11px] font-semibold text-neutral-900 whitespace-nowrap">
-                          {formatExperience(t.experience)}
+                          {teacher.experience >= 10
+                            ? t('teachers.experienceTenPlus')
+                            : t('teachers.experienceYears', { count: teacher.experience })}
                         </span>
                       )}
                     </div>
                     <div className="px-4 pt-3.5 pb-4">
-                      <h3 className="font-bold text-neutral-900 text-[16px] leading-tight mb-0.5 truncate">{t.name}</h3>
-                      {t.nationality && <p className="text-[12.5px] text-neutral-500 font-medium mb-2.5 truncate">{t.nationality}</p>}
+                      <h3 className="font-bold text-neutral-900 text-[16px] leading-tight mb-0.5 truncate">{teacher.name}</h3>
+                      {teacher.nationality && <p className="text-[12.5px] text-neutral-500 font-medium mb-2.5 truncate">{teacher.nationality}</p>}
                       <div className="flex flex-wrap gap-1.5 mb-3 min-h-[26px]">
-                        {t.styles.slice(0, 2).map(s => (
-                          <span key={s} className="badge-pink text-[11.5px] px-2.5 py-1">{s}</span>
+                        {teacher.styles.slice(0, 2).map(s => (
+                          <span key={s} className="badge-pink text-[11.5px] px-2.5 py-1">{translateStyleName(messages, s)}</span>
                         ))}
                       </div>
-                      <span className="text-[13.5px] font-semibold text-primary">Ver perfil →</span>
+                      <span className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-primary">
+                        {t('teachers.viewProfile')} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
                     </div>
                   </Link>
                 );
@@ -1230,12 +1216,12 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
       <section className="bg-white py-20">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="text-center mb-14">
-            <h2 className="text-[30px] font-extrabold text-neutral-900 tracking-snug mb-2">¿Cómo funciona?</h2>
-            <p className="text-neutral-600 text-[15px]">Encuentra tu clase en tres pasos simples</p>
+            <h2 className="text-[30px] font-extrabold text-neutral-900 tracking-snug mb-2">{t('howItWorks.title')}</h2>
+            <p className="text-neutral-600 text-[15px]">{t('howItWorks.subtitle')}</p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 sm:gap-0">
-            {HOW_IT_WORKS.map((item) => {
+            {howItWorks.map((item) => {
               const { Icon } = item;
               return (
                 <div key={item.step} className="flex sm:flex-col items-start sm:items-center sm:text-center flex-1 gap-5 sm:gap-0 sm:px-8">
@@ -1257,7 +1243,9 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
           </div>
 
           <div className="flex justify-center mt-12">
-            <Link href="/clases" prefetch={false} className="btn-dark">Empezar a buscar →</Link>
+            <Link href="/clases" prefetch={false} className="btn-dark inline-flex items-center gap-2">
+              {t('howItWorks.cta')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>
@@ -1267,13 +1255,15 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         <section className="hero-section py-20">
           <div className="max-w-[880px] mx-auto px-6 text-center">
             <h2 className="text-[38px] font-black tracking-snug text-white mb-4">
-              ¿Eres profesor o academia?
+              {t('teacherCta.title')}
             </h2>
             <p className="text-[17px] text-white/80 mb-10 max-w-xl mx-auto leading-relaxed">
-              Publica tus clases gratis y llega a cientos de alumnos en toda Latinoamérica. Sin comisiones.
+              {t('teacherCta.subtitle')}
             </p>
             <div className="flex justify-center">
-              <Link href="/profesores/unete" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'home_teacher_cta' })} className="btn-hero">Publicar mi primera clase →</Link>
+              <Link href="/profesores/unete" prefetch={false} onClick={() => trackAuthCtaClick({ action: 'registro', location: 'home_teacher_cta' })} className="btn-hero inline-flex items-center gap-2">
+                {t('teacherCta.cta')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </section>

@@ -1,6 +1,12 @@
 {
   "brand": "Kynea",
   "tagline": "The first all-in-one dance platform in Latin America.",
+  "meta": {
+    "title": "Kynea – The first all-in-one dance platform in Latin America",
+    "description": "Find dance classes, auditions, shows, and verified academies across Latin America. Where passion for dance comes alive.",
+    "ogTitle": "Kynea – Dance classes platform in Latin America",
+    "ogDescription": "Find dance classes, auditions, and workshops with top dance teachers and academies in Latin America."
+  },
   "language": {
     "label": "Language",
     "switchTo": "Switch language to {language}",
@@ -20,6 +26,14 @@
     "popularStyles": "Popular styles",
     "forProfessionals": "For professionals",
     "legal": "Legal",
+    "styles": {
+      "salsa": "Salsa",
+      "bachata": "Bachata",
+      "heels": "Heels",
+      "reggaeton": "Reggaeton",
+      "hip-hop": "Hip Hop",
+      "contemporaneo": "Contemporary"
+    },
     "links": {
       "exploreClasses": "Explore classes",
       "blog": "Blog",
@@ -39,5 +53,53 @@
     "title": "This page doesn't exist",
     "description": "Looks like this class has already ended or was removed. There are plenty more waiting for you.",
     "cta": "Explore classes"
+  },
+  "classCard": {
+    "classInCountry": "Class in {country}",
+    "finished": "Ended",
+    "noSpots": "Sold out",
+    "lastSpots": "Last spots",
+    "saved": "Saved",
+    "saveClass": "Save class",
+    "endedOn": "Ended {date}",
+    "startedOn": "Started {date}",
+    "classEnded": "Class ended",
+    "startsOn": "Starts {date}",
+    "spotsAvailable": "{count} spots available",
+    "viewClass": "View class",
+    "moreInfo": "More info",
+    "opening": "Opening…",
+    "contact": "Contact",
+    "free": "Free",
+    "perMonth": "/mo",
+    "perClass": "/class",
+    "types": {
+      "taller": "Workshop",
+      "programa": "Program",
+      "workshop": "Workshop",
+      "masterclass": "Masterclass",
+      "evento": "Event",
+      "clase-suelta": "Drop-in"
+    },
+    "modalities": {
+      "Presencial": "In-person",
+      "Online": "Online"
+    },
+    "levels": {
+      "Principiante": "Beginner",
+      "Básico": "Basic",
+      "Intermedio": "Intermediate",
+      "Avanzado": "Advanced",
+      "Todos los niveles": "All levels"
+    },
+    "days": {
+      "Lunes": "Monday",
+      "Martes": "Tuesday",
+      "Miércoles": "Wednesday",
+      "Jueves": "Thursday",
+      "Viernes": "Friday",
+      "Sábado": "Saturday",
+      "Domingo": "Sunday"
+    }
   }
 }

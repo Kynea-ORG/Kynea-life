@@ -4,10 +4,11 @@ import { cleanup, render as rtlRender, screen, act } from '@testing-library/reac
 import { NextIntlClientProvider } from 'next-intl';
 import commonMessages from '@/messages/es/common.json';
 import headerMessages from '@/messages/es/header.json';
+import catalogMessages from '@/messages/es/catalog.json';
 import ClassBrowser from './ClassBrowser';
 import type { DanceClass } from '@/lib/types';
 
-const messages = { common: commonMessages, header: headerMessages };
+const messages = { common: commonMessages, header: headerMessages, catalog: catalogMessages };
 const render = (ui: React.ReactElement) =>
   rtlRender(
     <NextIntlClientProvider locale="es" messages={messages}>

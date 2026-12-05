@@ -1,9 +1,37 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import catalogMessages from '@/messages/es/catalog.json';
 import ClassCardMobile from './ClassCardMobile';
 import { formatFriendlyDate } from '@/lib/utils';
 import type { DanceClass } from '@/lib/types';
+
+const messages = { common: commonMessages, catalog: catalogMessages };
+function render(ui: React.ReactElement) {
+  const result = rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale="es" messages={messages}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
 
 vi.mock('@/lib/maps/staticMap', () => ({ generateAndCacheVenueMapImage: vi.fn(async () => null) }));
 vi.mock('@/components/SmartImage', () => ({

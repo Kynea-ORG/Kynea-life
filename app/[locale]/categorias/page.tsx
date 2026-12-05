@@ -1,5 +1,11 @@
-import Link from 'next/link';
 import Image from 'next/image';
+import type { Metadata } from 'next';
+import { hasLocale } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildAlternates } from '@/lib/i18n/metadata';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import Header from '@/components/Header';
 import { fetchDanceStyles, fetchStyleClassCounts } from '@/lib/catalog/queries';
 import { STYLE_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
@@ -9,15 +15,37 @@ import { STYLE_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
 // tiles stay scannable next to each other without needing a photo.
 const DOT_COLORS = ['bg-primary', 'bg-blue-pastel-dark', 'bg-green-dark', 'bg-yellow-dark'];
 
-function classCountLabel(count: number): string {
-  return `${count} ${count === 1 ? 'clase' : 'clases'}`;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'catalog' });
+  return {
+    title: t('meta.categoriesTitle'),
+    description: t('meta.categoriesDescription'),
+    alternates: buildAlternates('/categorias', locale),
+  };
 }
 
-export default async function CategoriasPage() {
-  const [danceStyles, classCounts] = await Promise.all([
+export default async function CategoriasPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
+  const [danceStyles, classCounts, t, allMessages] = await Promise.all([
     fetchDanceStyles(),
     fetchStyleClassCounts(),
+    getTranslations({ locale, namespace: 'catalog' }),
+    getMessages(),
   ]);
+  const messages = allMessages as Record<string, unknown>;
   // Only styles with a real curated photo get the photo-tile treatment —
   // the rest used to fall back to 1 of 2 generic stock photos repeated
   // across 50+ tiles, which read as near-duplicates. Text-only tiles below
@@ -30,19 +58,20 @@ export default async function CategoriasPage() {
       <Header />
 
       <div className="max-w-[1200px] mx-auto px-6 pt-10 pb-20">
-        <h1 className="text-[36px] font-black tracking-tight text-neutral-900 mb-2">Categorías</h1>
-        <p className="text-neutral-600 text-[15px] mb-10">Explora todos los estilos de baile disponibles en Kynea.</p>
+        <h1 className="text-[36px] font-black tracking-tight text-neutral-900 mb-2">{t('categories.title')}</h1>
+        <p className="text-neutral-600 text-[15px] mb-10">{t('categories.subtitle')}</p>
 
         {danceStyles.length === 0 ? (
-          <p className="text-neutral-600 text-sm">Todavía no hay categorías disponibles.</p>
+          <p className="text-neutral-600 text-sm">{t('categories.empty')}</p>
         ) : (
           <>
             {featured.length > 0 && (
               <div className="mb-12">
-                <h2 className="text-[15px] font-bold text-neutral-900 mb-4">Destacadas</h2>
+                <h2 className="text-[15px] font-bold text-neutral-900 mb-4">{t('categories.featured')}</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                   {featured.map((style, i) => {
                     const count = classCounts[style.id] ?? 0;
+                    const displayStyle = translateStyleName(messages, style.name, style.slug);
                     return (
                       <Link
                         key={style.id}
@@ -68,10 +97,10 @@ export default async function CategoriasPage() {
 
                         <div className="relative z-10 p-4 h-full flex flex-col justify-end">
                           <p className="text-[17px] font-black text-white tracking-tight leading-none drop-shadow-sm transition-transform duration-300 group-hover:-translate-y-0.5">
-                            {style.name}
+                            {displayStyle}
                           </p>
                           {count > 0 && (
-                            <p className="text-[12px] font-semibold text-white/75 mt-1">{classCountLabel(count)}</p>
+                            <p className="text-[12px] font-semibold text-white/75 mt-1">{t('categories.classCount', { count })}</p>
                           )}
                         </div>
                       </Link>
@@ -83,7 +112,7 @@ export default async function CategoriasPage() {
 
             {rest.length > 0 && (
               <div>
-                <h2 className="text-[15px] font-bold text-neutral-900 mb-4">Todos los estilos</h2>
+                <h2 className="text-[15px] font-bold text-neutral-900 mb-4">{t('categories.allStyles')}</h2>
                 {/* Bento rhythm: every 6th tile spans 2 cols/2 rows so the grid
                     doesn't read as one uniform stack of identical boxes — this
                     is what actually breaks the "crowded" feel on a narrow
@@ -93,6 +122,7 @@ export default async function CategoriasPage() {
                   {rest.map((style, i) => {
                     const isBig = i % 6 === 2;
                     const count = classCounts[style.id] ?? 0;
+                    const displayStyle = translateStyleName(messages, style.name, style.slug);
                     return (
                       <Link
                         key={style.id}
@@ -104,11 +134,11 @@ export default async function CategoriasPage() {
                         <span className={`shrink-0 rounded-full ${DOT_COLORS[i % DOT_COLORS.length]} ${isBig ? 'w-3 h-3' : 'w-2 h-2'}`} aria-hidden="true" />
                         <div>
                           <p className={`font-black text-neutral-900 tracking-tight leading-tight line-clamp-2 ${isBig ? 'text-[24px]' : 'text-[15px]'}`}>
-                            {style.name}
+                            {displayStyle}
                           </p>
                           {count > 0 && (
                             <p className={`text-neutral-400 font-medium mt-0.5 ${isBig ? 'text-[13px]' : 'text-[11px]'}`}>
-                              {classCountLabel(count)}
+                              {t('categories.classCount', { count })}
                             </p>
                           )}
                         </div>

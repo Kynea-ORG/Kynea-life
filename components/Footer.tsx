@@ -10,14 +10,14 @@ import { FooterLanguageLinks } from '@/components/LanguageSwitcher';
 // Server Components. Enlaza solo estilos con clases activas a propósito:
 // linkear una categoría vacía (noindex, ver app/[locale]/categorias/[slug]/page.tsx)
 // gastaría presupuesto de rastreo en una página que Google ya ignora.
-const FOOTER_STYLES = [
-  { name: 'Salsa', slug: 'salsa' },
-  { name: 'Bachata', slug: 'bachata' },
-  { name: 'Heels', slug: 'heels' },
-  { name: 'Reggaetón', slug: 'reggaeton' },
-  { name: 'Hip Hop', slug: 'hip-hop' },
-  { name: 'Contemporáneo', slug: 'contemporaneo' },
-];
+const FOOTER_STYLE_SLUGS = [
+  'salsa',
+  'bachata',
+  'heels',
+  'reggaeton',
+  'hip-hop',
+  'contemporaneo',
+] as const;
 
 // Redes oficiales de Kynea. Las que tengan href vacío no se renderizan
 // (ver SOCIAL_LINKS.filter abajo) para no publicar enlaces muertos.
@@ -97,7 +97,7 @@ export default function Footer() {
           <FooterColumn title={t('footer.explore')} links={exploreLinks} />
           <FooterColumn
             title={t('footer.popularStyles')}
-            links={FOOTER_STYLES.map(s => ({ label: s.name, href: `/categorias/${s.slug}` }))}
+            links={FOOTER_STYLE_SLUGS.map(slug => ({ label: t(`footer.styles.${slug}`), href: `/categorias/${slug}` }))}
           />
           <FooterColumn title={t('footer.forProfessionals')} links={professionalLinks} />
           <FooterColumn title={t('footer.legal')} links={legalLinks} />

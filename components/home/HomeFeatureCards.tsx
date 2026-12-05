@@ -1,3 +1,5 @@
+'use client';
+import { useTranslations } from 'next-intl';
 import WomenTeachersBanner from './WomenTeachersBanner';
 import BlogHighlightCard from './BlogHighlightCard';
 import type { BlogHighlight } from '@/lib/blog/highlight';
@@ -14,6 +16,7 @@ export default function HomeFeatureCards({
   /** null = sin tarjeta del blog. */
   blogHighlight?: BlogHighlight | null;
 }) {
+  const t = useTranslations('home');
   const showWomen = womenClassCount != null;
   const showBlog = Boolean(blogHighlight);
   if (!showWomen && !showBlog) return null;
@@ -28,7 +31,7 @@ export default function HomeFeatureCards({
   const item = both ? 'w-[86%] shrink-0 snap-start md:w-auto md:shrink' : '';
 
   return (
-    <section className="bg-white pb-8" aria-label="Destacados">
+    <section className="bg-white pb-8" aria-label={t('featureCards.sectionAria')}>
       <div className="max-w-[1200px] mx-auto px-6">
         <div className={track}>
           {showWomen && (

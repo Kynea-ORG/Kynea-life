@@ -1,6 +1,12 @@
 {
   "brand": "Kynea",
   "tagline": "A primeira plataforma completa de dança na América Latina.",
+  "meta": {
+    "title": "Kynea – A primeira plataforma completa de dança na América Latina",
+    "description": "Encontre aulas de dança, audições, shows e academias verificadas na América Latina. Onde a paixão pela dança ganha vida.",
+    "ogTitle": "Kynea – Plataforma de aulas de dança na América Latina",
+    "ogDescription": "Encontre aulas de dança, audições e workshops com os melhores professores e academias da América Latina."
+  },
   "language": {
     "label": "Idioma",
     "switchTo": "Mudar idioma para {language}",
@@ -20,6 +26,14 @@
     "popularStyles": "Estilos populares",
     "forProfessionals": "Para profissionais",
     "legal": "Legal",
+    "styles": {
+      "salsa": "Salsa",
+      "bachata": "Bachata",
+      "heels": "Heels",
+      "reggaeton": "Reggaeton",
+      "hip-hop": "Hip Hop",
+      "contemporaneo": "Contemporâneo"
+    },
     "links": {
       "exploreClasses": "Explorar aulas",
       "blog": "Blog",
@@ -39,5 +53,53 @@
     "title": "Esta página não existe",
     "description": "Parece que esta aula já terminou ou foi removida. Mas há muitas outras esperando por você.",
     "cta": "Explorar aulas"
+  },
+  "classCard": {
+    "classInCountry": "Aula em {country}",
+    "finished": "Encerrada",
+    "noSpots": "Esgotada",
+    "lastSpots": "Últimas vagas",
+    "saved": "Salvo",
+    "saveClass": "Salvar aula",
+    "endedOn": "Encerrou em {date}",
+    "startedOn": "Começou em {date}",
+    "classEnded": "Aula encerrada",
+    "startsOn": "Começa {date}",
+    "spotsAvailable": "{count} vagas disponíveis",
+    "viewClass": "Ver aula",
+    "moreInfo": "Mais info",
+    "opening": "Abrindo…",
+    "contact": "Contatar",
+    "free": "Grátis",
+    "perMonth": "/mês",
+    "perClass": "/aula",
+    "types": {
+      "taller": "Workshop",
+      "programa": "Programa",
+      "workshop": "Workshop",
+      "masterclass": "Masterclass",
+      "evento": "Evento",
+      "clase-suelta": "Aula avulsa"
+    },
+    "modalities": {
+      "Presencial": "Presencial",
+      "Online": "Online"
+    },
+    "levels": {
+      "Principiante": "Iniciante",
+      "Básico": "Básico",
+      "Intermedio": "Intermediário",
+      "Avanzado": "Avançado",
+      "Todos los niveles": "Todos os níveis"
+    },
+    "days": {
+      "Lunes": "Segunda",
+      "Martes": "Terça",
+      "Miércoles": "Quarta",
+      "Jueves": "Quinta",
+      "Viernes": "Sexta",
+      "Sábado": "Sábado",
+      "Domingo": "Domingo"
+    }
   }
 }

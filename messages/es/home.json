@@ -1,0 +1,124 @@
+{
+  "hero": {
+    "imageAlt": "Bailarina en movimiento",
+    "title": "Tu próxima clase de baile te está esperando.",
+    "titleMobileLine1": "Tu próxima clase",
+    "titleMobileLine2": "de baile te está",
+    "titleMobileLine3": "esperando.",
+    "subtitle": "Salsa, heels, bachata y más con profesores verificados en toda Latinoamérica.",
+    "exploreAll": "Explorar todas las clases",
+    "exploreShort": "Explorar clases"
+  },
+  "search": {
+    "aiLabel": "¿Qué tienes ganas de bailar?",
+    "classicStyleLabel": "¿Qué quieres bailar?",
+    "classicCityLabel": "¿En qué ciudad?",
+    "classicCityPlaceholder": "¿Dónde bailas?",
+    "classicPlaceholder": "Busca clases, academias, profesores…",
+    "submit": "Buscar",
+    "submitting": "Buscando…",
+    "clear": "Limpiar búsqueda",
+    "clearCity": "Limpiar ciudad",
+    "back": "Volver",
+    "ariaInput": "Buscar clases, profesores o academias",
+    "quickPromptsTitle": "Búsqueda inteligente, prueba sugerencias como:",
+    "aiPlaceholders": [
+      "Búsqueda inteligente: escribe con tus palabras…",
+      "Pídelo como hablas: salsa en Miraflores…",
+      "Pídelo como hablas: algo para soltar el estrés…",
+      "Pídelo como hablas: clases de heels desde cero…",
+      "Pídelo como hablas: bachata los fines de semana…"
+    ],
+    "classicPlaceholders": [
+      "Busca clases, academias, profesores…",
+      "Salsa en Miraflores…",
+      "Bachata los sábados…",
+      "Baile urbano para principiantes…",
+      "Nombre de tu academia…"
+    ],
+    "aiFallbackPrompts": [
+      "Desestresarme después del trabajo",
+      "Empezar a bailar desde cero",
+      "Subir la energía bailando",
+      "Clases para mis niños el fin de semana",
+      "Salsa o bachata este fin de semana"
+    ],
+    "mobileAiPlaceholder": "Cuéntame qué tienes en mente…",
+    "stylesHeading": "Estilos",
+    "classesHeading": "Clases",
+    "teachersHeading": "Profesores",
+    "citiesHeading": "Ciudades",
+    "citySearchPlaceholder": "Busca tu ciudad…",
+    "noResults": "Sin resultados para “{query}”",
+    "seeAllResults": "Ver todos los resultados para “{query}”"
+  },
+  "ribbons": {
+    "topWelcome": "¡Bienvenido de vuelta a Kynea! Descubre tu próxima clase de baile.",
+    "topCta": "Explorar clases",
+    "close": "Cerrar aviso",
+    "bottomTitle": "¿Listo para bailar?",
+    "bottomSubtitle": "Crea tu cuenta gratis para conectar con tu primera clase de baile.",
+    "bottomCta": "Registrarme gratis"
+  },
+  "categories": {
+    "title": "Categorías",
+    "seeAll": "Ver todas"
+  },
+  "recentSearches": {
+    "title": "Búsquedas recientes"
+  },
+  "featureCards": {
+    "sectionAria": "Destacados",
+    "womenTitle": "Clases con profesoras mujeres",
+    "womenSubtitle": "Aprende con instructoras de baile de toda Latinoamérica.",
+    "womenCta": "Ver clases",
+    "classCount": "{count, plural, one {# clase} other {# clases}}",
+    "blogTag": "Del blog de Kynea",
+    "blogReadCta": "Leer artículo",
+    "blogAllCta": "Ver todo el blog"
+  },
+  "recommended": {
+    "title": "Clases de baile para ti",
+    "subtitle": "Seleccionadas para ti",
+    "seeAll": "Ver todas",
+    "seeAllClasses": "Ver todas las clases",
+    "emptyTitle": "No hay clases disponibles en este momento.",
+    "emptySubtitle": "¡Pronto habrá más!",
+    "prev": "Anterior",
+    "next": "Siguiente"
+  },
+  "featuredRow": {
+    "subtitle": "Las clases de {style} más populares",
+    "seeAll": "Ver todas"
+  },
+  "academies": {
+    "title": "Academias",
+    "subtitle": "Espacios de danza en toda Latinoamérica",
+    "seeAll": "Ver todas",
+    "publishedClasses": "{count} clases publicadas"
+  },
+  "teachers": {
+    "title": "Profesores destacados",
+    "subtitle": "Los mejores instructores de Latinoamérica",
+    "seeAll": "Ver todos",
+    "viewProfile": "Ver perfil",
+    "experienceTenPlus": "+de 10 años",
+    "experienceYears": "{count, plural, one {# año} other {# años}}"
+  },
+  "howItWorks": {
+    "title": "¿Cómo funciona?",
+    "subtitle": "Encuentra tu clase en tres pasos simples",
+    "step1Title": "Busca tu estilo",
+    "step1Desc": "Filtra por ciudad, día, nivel y estilo de baile.",
+    "step2Title": "Elige tu clase",
+    "step2Desc": "Revisa el perfil del profesor, horarios y precio.",
+    "step3Title": "Contacta directo",
+    "step3Desc": "Escríbele por WhatsApp y reserva tu cupo.",
+    "cta": "Empezar a buscar"
+  },
+  "teacherCta": {
+    "title": "¿Eres profesor o academia?",
+    "subtitle": "Publica tus clases gratis y llega a cientos de alumnos en toda Latinoamérica. Sin comisiones.",
+    "cta": "Publicar mi primera clase"
+  }
+}

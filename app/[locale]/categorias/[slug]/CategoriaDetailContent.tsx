@@ -1,8 +1,10 @@
 'use client';
-import Link from 'next/link';
 import Image from 'next/image';
+import { useMessages, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { ChevronLeft } from 'lucide-react';
 import ClassBrowser from '@/components/ClassBrowser';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { STYLE_IMAGES, FALLBACK_CATEGORY_IMAGES } from '@/lib/catalog/styleImages';
 import type { DanceClass, DbDanceStyle } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
@@ -22,6 +24,9 @@ export default function CategoriaDetailContent({
   locationOptions?: LocationOption[];
   fallbackLocation?: { lat: number; lng: number } | null;
 }) {
+  const t = useTranslations('catalog');
+  const messages = useMessages() as Record<string, unknown>;
+  const displayStyle = translateStyleName(messages, style.name, style.slug);
   const heroImage = STYLE_IMAGES[style.slug] ?? FALLBACK_CATEGORY_IMAGES[0];
 
   return (
@@ -33,11 +38,11 @@ export default function CategoriaDetailContent({
       countries={countries}
       locationOptions={locationOptions}
       fallbackLocation={fallbackLocation}
-      searchPlaceholder={`Busca dentro de ${style.name}: clase o profesor…`}
+      searchPlaceholder={t('categories.detailSearchPlaceholder', { style: displayStyle })}
       renderResultsCount={count => (
-        <><span className="font-bold text-neutral-900">{count}</span> clase{count !== 1 ? 's' : ''} de {style.name}</>
+        <><span className="font-bold text-neutral-900">{count}</span> {t('categories.detailResultsCount', { count, style: displayStyle })}</>
       )}
-      emptyText={`No encontramos clases de ${style.name} con esos filtros. Prueba cambiando la ciudad, nivel o día.`}
+      emptyText={t('categories.detailEmpty', { style: displayStyle })}
       listName="categorias_grid"
       topSlot={
         <div className="relative h-48 sm:h-56 overflow-hidden">
@@ -45,9 +50,9 @@ export default function CategoriaDetailContent({
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
           <div className="relative z-10 h-full max-w-[1200px] mx-auto px-6 flex flex-col justify-end pb-6">
             <Link href="/categorias" className="inline-flex items-center gap-1 text-white/80 text-[13px] font-medium mb-2 hover:text-white transition-colors w-fit">
-              <ChevronLeft className="w-3.5 h-3.5" /> Categorías
+              <ChevronLeft className="w-3.5 h-3.5" /> {t('categories.backToCategories')}
             </Link>
-            <h1 className="text-[32px] sm:text-[40px] font-black tracking-tight text-white leading-none">{style.name}</h1>
+            <h1 className="text-[32px] sm:text-[40px] font-black tracking-tight text-white leading-none">{displayStyle}</h1>
           </div>
         </div>
       }

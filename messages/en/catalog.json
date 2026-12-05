@@ -1,0 +1,201 @@
+{
+  "types": {
+    "clase-suelta": "Drop-in",
+    "taller": "Workshop",
+    "programa": "Program",
+    "masterclass": "Masterclass",
+    "evento": "Event",
+    "workshop": "Workshop"
+  },
+  "modalities": {
+    "Presencial": "In-person",
+    "Online": "Online"
+  },
+  "priceTypes": {
+    "Gratis": "Free",
+    "Mensual": "Monthly",
+    "Por clase": "Per class",
+    "Por evento": "Per event",
+    "Paquete": "Package"
+  },
+  "days": {
+    "today": "Today",
+    "full": {
+      "Lunes": "Monday",
+      "Martes": "Tuesday",
+      "Miércoles": "Wednesday",
+      "Jueves": "Thursday",
+      "Viernes": "Friday",
+      "Sábado": "Saturday",
+      "Domingo": "Sunday"
+    },
+    "short": {
+      "Lunes": "Mon",
+      "Martes": "Tue",
+      "Miércoles": "Wed",
+      "Jueves": "Thu",
+      "Viernes": "Fri",
+      "Sábado": "Sat",
+      "Domingo": "Sun"
+    }
+  },
+  "timesOfDay": {
+    "Mañana (6–12)": "Morning (6–12)",
+    "Tarde (12–18)": "Afternoon (12–18)",
+    "Noche (18–23)": "Evening (18–23)"
+  },
+  "levels": {
+    "Principiante": "Beginner",
+    "Básico": "Basic",
+    "Intermedio": "Intermediate",
+    "Avanzado": "Advanced",
+    "Todos los niveles": "All levels"
+  },
+  "styles": {
+    "acroverticales": "Aerial Acrobatics",
+    "ballet": "Ballet",
+    "cha-cha-cha": "Cha-cha-cha",
+    "contemporaneo": "Contemporary",
+    "danzas-arabes": "Belly Dance",
+    "danzas-folkloricas": "Folk Dance",
+    "experimental": "Experimental",
+    "flexibilidad": "Flexibility",
+    "folklore": "Folklore",
+    "jazz-lirico": "Lyrical Jazz",
+    "preparacion-fisica": "Physical Conditioning",
+    "reggaeton": "Reggaeton",
+    "rock-and-roll": "Rock and Roll",
+    "urbano": "Urban",
+    "vals": "Waltz",
+    "salsa": "Salsa",
+    "bachata": "Bachata",
+    "heels": "Heels",
+    "hip-hop": "Hip Hop",
+    "jazz-funk": "Jazz Funk"
+  },
+  "meta": {
+    "clasesTitle": "Dance classes in Latin America — Kynea",
+    "clasesDescription": "Explore and filter dance classes by style, level, modality, and city. Find your next dance class on Kynea.",
+    "resultsTitle": "Results for \"{query}\" — Kynea",
+    "resultsDefaultTitle": "Search results — Kynea",
+    "categoryNotFound": "Category not found — Kynea",
+    "categoryTitle": "{style} classes — Kynea",
+    "categoryDescription": "Find {style} classes near you: schedules, levels, and verified teachers on Kynea.",
+    "categoriesTitle": "Dance categories — Kynea",
+    "categoriesDescription": "Explore all dance styles available on Kynea."
+  },
+  "browser": {
+    "searchPlaceholder": "Search by style, class, or teacher…",
+    "availableCount": "{count, plural, one {class available} other {classes available}}",
+    "emptyText": "We didn't find classes matching those filters. Try changing the style, city, or level.",
+    "backToList": "Back to list",
+    "clearSearch": "Clear text search",
+    "openFilters": "Open filters",
+    "filters": "Filters",
+    "list": "List",
+    "map": "Map",
+    "removeLocationFilter": "Remove location filter",
+    "viewResults": "{count, plural, one {View # result} other {View # results}}",
+    "filtering": "Filtering…",
+    "noResultsTitle": "No results",
+    "clearFilters": "Clear filters",
+    "loadingMore": "Loading more classes…",
+    "scrollToTop": "Back to top"
+  },
+  "filters": {
+    "todayTitle": "Today",
+    "todayNew": "New",
+    "todaySubtitle": "Classes happening today",
+    "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+    "clearAll": "Clear all",
+    "danceStyle": "Dance style",
+    "seeMore": "See more",
+    "country": "Country",
+    "searchCountry": "Search country…",
+    "removeCountryFilter": "Remove {country} filter",
+    "level": "Level",
+    "dayOfWeek": "Day of week",
+    "schedule": "Time of day",
+    "modality": "Modality",
+    "price": "Price",
+    "anyPrice": "Any price",
+    "upToPrice": "Up to PEN {price}",
+    "classType": "Class type",
+    "womenTeachers": "Taught by women",
+    "spotsOnly": "With available spots only"
+  },
+  "location": {
+    "placeholder": "Where do you dance?",
+    "clearLocation": "Clear location",
+    "useCurrentLocation": "Use my current location",
+    "typeAtLeastTwo": "Type at least 2 letters to search districts or cities…",
+    "typeTwoHint": "Type 2 letters of a district or city to see suggestions.",
+    "noClassesIn": "We didn't find available classes in “{query}”",
+    "classCount": "{count, plural, one {# class} other {# classes}}",
+    "noClasses": "(No classes)"
+  },
+  "results": {
+    "title": "Results for “{query}”",
+    "searchAgain": "Search again",
+    "newSearch": "New search",
+    "close": "Close",
+    "searchBarLabel": "What do you feel like dancing?",
+    "searchBarPlaceholder": "Tell us what you feel like dancing…",
+    "searchBarAria": "Search classes, teachers, or academies",
+    "clearSearch": "Clear search",
+    "submit": "Search",
+    "submitting": "Searching…",
+    "interpretingAria": "Interpreting search",
+    "smartSearch": "Smart search",
+    "searchingFor": "Searching classes for “{query}”…",
+    "searchingLive": "Finding the best live classes…",
+    "howWeInterpretedAria": "How we interpreted your search",
+    "smartSearchColon": "Smart search:",
+    "appliedFilters": "Applied filters:",
+    "removeFilter": "Remove {label} filter",
+    "clearAll": "Clear all",
+    "tabs": {
+      "classes": "Classes",
+      "teachers": "Teachers",
+      "academies": "Academies"
+    },
+    "totalResults": "{count, plural, one {# result total} other {# results total}}",
+    "classesByProfile": "Classes taught by {name}",
+    "otherRecommended": "Other recommended classes",
+    "exploreAllClasses": "Explore all classes",
+    "empty": {
+      "classesTitle": "We didn't find classes for “{query}”",
+      "classesOutOfDomain": "Kynea is a platform dedicated to dance. We didn't find results for this search. Explore our available dance styles:",
+      "classesSubtitle": "Try searching with broader terms, removing schedule restrictions, or exploring our most popular styles.",
+      "teachersTitle": "We didn't find teachers for “{query}”",
+      "teachersOutOfDomain": "We didn't find teachers for this search. You can search dance instructors by name or specialty.",
+      "teachersSubtitle": "No registered teachers directly match this search. Try searching by name or specialty.",
+      "academiesTitle": "We didn't find academies for “{query}”",
+      "academiesOutOfDomain": "We didn't find academies for this search. You can search dance studios by name or area.",
+      "academiesSubtitle": "No registered academies match that name or area.",
+      "relaxationHeading": "With a small tweak, you'll find matches",
+      "searchOutside": "Search outside",
+      "withoutFilter": "Without",
+      "classCount": "{count, plural, one {# class} other {# classes}}",
+      "stylesWithClassesNow": "Styles with classes now"
+    },
+    "profileRole": {
+      "academia": "Academy",
+      "profesor": "Teacher"
+    },
+    "aiProfileSummaryAcademy": "Results for the academy {name}.",
+    "aiProfileSummaryTeacher": "Results for teacher {name}."
+  },
+  "categories": {
+    "title": "Categories",
+    "subtitle": "Explore all dance styles available on Kynea.",
+    "empty": "No categories available yet.",
+    "featured": "Featured",
+    "allStyles": "All styles",
+    "classCount": "{count, plural, one {# class} other {# classes}}",
+    "backToCategories": "Categories",
+    "detailSearchPlaceholder": "Search inside {style}: class or teacher…",
+    "detailResultsCount": "{count, plural, one {{style} class} other {{style} classes}}",
+    "detailEmpty": "We didn't find {style} classes matching those filters. Try changing the city, level, or day."
+  }
+}

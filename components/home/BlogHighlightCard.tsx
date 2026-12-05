@@ -1,4 +1,6 @@
-import Link from 'next/link';
+'use client';
+import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import FeatureCard, { FEATURE_CARD_CTA, FEATURE_CARD_TEXT, FEATURE_CARD_TITLE } from './FeatureCard';
 import type { BlogHighlight } from '@/lib/blog/highlight';
@@ -7,6 +9,7 @@ import type { BlogHighlight } from '@/lib/blog/highlight';
 // El título es un enlace "estirado" al artículo (toda la tarjeta es clicable); el botón y
 // "Ver todo el blog" quedan por encima (z-10) como enlaces propios.
 export default function BlogHighlightCard({ post }: { post: BlogHighlight }) {
+  const t = useTranslations('home');
   const href = `/blog/${post.slug}`;
   // La portada va primero; el degradado de marca se ve si no hay portada o falla la carga.
   const fallback = 'linear-gradient(135deg, #6d0d97 0%, #8a11bc 100%)';
@@ -17,7 +20,7 @@ export default function BlogHighlightCard({ post }: { post: BlogHighlight }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-white/90">
           <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-          Del blog de Kynea
+          {t('featureCards.blogTag')}
         </span>
         {post.category && (
           <span className="text-[11px] font-semibold text-white bg-white/20 backdrop-blur-sm border border-white/30 rounded-full px-2.5 py-0.5">
@@ -42,10 +45,10 @@ export default function BlogHighlightCard({ post }: { post: BlogHighlight }) {
 
       <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2">
         <Link href={href} prefetch={false} className={FEATURE_CARD_CTA}>
-          Leer artículo <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          {t('featureCards.blogReadCta')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
         <Link href="/blog" prefetch={false} className="relative z-10 inline-flex items-center gap-1 text-[14px] font-semibold text-white/90 hover:text-white underline-offset-4 hover:underline">
-          Ver todo el blog <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          {t('featureCards.blogAllCta')} <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
       </div>
     </FeatureCard>

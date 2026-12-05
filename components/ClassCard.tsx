@@ -1,10 +1,19 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { MapPin, Clock, Calendar, MessageCircle, Bookmark, Users, Check, Sparkles, ExternalLink } from 'lucide-react';
 import { DanceClass } from '@/lib/types';
-import { getTypeLabel, formatPrice, formatFriendlyDate, formatTimeSlots, buildWhatsAppMessage, buildInstagramUrl } from '@/lib/utils';
+import { buildWhatsAppMessage, buildInstagramUrl } from '@/lib/utils';
+import {
+  formatLocalizedFriendlyDate,
+  formatLocalizedPrice,
+  formatLocalizedTimeSlots,
+  translateClassType,
+  translateLevel,
+  translateStyleName,
+} from '@/lib/i18n/catalog';
 import { findCountryByCode } from '@/lib/countries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import dynamic from 'next/dynamic';
@@ -38,6 +47,9 @@ export default function ClassCard({
   mobileLayout,
   mobileVariant,
 }: ClassCardProps) {
+  const t = useTranslations('common');
+  const locale = useLocale();
+  const messages = useMessages() as Record<string, unknown>;
   const isExpired = isClassExpired(cls);
   const [showContact, setShowContact] = useState(false);
   const { saved, toggleSave } = useSavedClass({ cls });
@@ -47,6 +59,9 @@ export default function ClassCard({
   const spotsLeft = cls.availableSpots;
   const isFullyBooked = spotsLeft === 0;
   const isAlmostFull = spotsLeft !== undefined && spotsLeft <= 3 && spotsLeft > 0;
+  const displayStyle = translateStyleName(messages, cls.style, cls.styleSlug);
+  const displayLevel = translateLevel(messages, cls.level);
+  const displayType = translateClassType(messages, cls.type);
 
   // Inferido de la dirección real de la clase (venues.country_code), no de la
   // nacionalidad del profesor/academia — un profesor extranjero puede dictar
@@ -126,26 +141,26 @@ export default function ClassCard({
             {classCountry && (
               <span
                 className="w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm shadow flex items-center justify-center text-[14px]"
-                title={`Clase en ${classCountry.name}`}
-                aria-label={`Clase en ${classCountry.name}`}
+                title={t('classCard.classInCountry', { country: classCountry.name })}
+                aria-label={t('classCard.classInCountry', { country: classCountry.name })}
               >
                 {classCountry.flag}
               </span>
             )}
             {isExpired && (
               <span className="badge-gray text-[11px] shadow-xs">
-                Finalizada
+                {t('classCard.finished')}
               </span>
             )}
             {!isExpired && isFullyBooked && (
-              <span className="badge-gray text-[11px]">Sin cupos</span>
+              <span className="badge-gray text-[11px]">{t('classCard.noSpots')}</span>
             )}
             {!isExpired && isAlmostFull && (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-yellow text-neutral-900 whitespace-nowrap">Últimos cupos</span>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-yellow text-neutral-900 whitespace-nowrap">{t('classCard.lastSpots')}</span>
             )}
           </div>
           <div className="absolute top-3 right-3 pointer-events-none">
-            <span className="badge-black text-[11px]">{getTypeLabel(cls.type)}</span>
+            <span className="badge-black text-[11px]">{displayType}</span>
           </div>
           {!isExpired && (
             <button
@@ -154,8 +169,8 @@ export default function ClassCard({
               className={`absolute bottom-3 right-3 p-2 rounded-full shadow transition-[background-color,color] active:scale-90 ${
                 saved ? 'bg-neutral-900 text-white' : 'bg-white/90 text-neutral-600 hover:text-neutral-900 backdrop-blur-sm'
               }`}
-              title={saved ? 'Guardado' : 'Guardar clase'}
-              aria-label={saved ? 'Guardado' : 'Guardar clase'}
+              title={saved ? t('classCard.saved') : t('classCard.saveClass')}
+              aria-label={saved ? t('classCard.saved') : t('classCard.saveClass')}
             >
               <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-white animate-pop' : ''}`} />
             </button>
@@ -167,22 +182,22 @@ export default function ClassCard({
           <div className="flex items-center justify-between gap-2 min-w-0">
             <span
               className="text-[11px] font-semibold bg-pink-50 text-pink-600 border border-pink-100 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0 max-w-[130px] sm:max-w-[160px] truncate"
-              title={cls.style}
+              title={displayStyle}
             >
-              {cls.style}
+              {displayStyle}
             </span>
             {cls.offerPrice ? (
               <span className="flex items-baseline gap-1.5 shrink-0 whitespace-nowrap ml-auto">
                 <span className="text-[12px] text-neutral-500 line-through font-medium whitespace-nowrap">
-                  {formatPrice(cls.priceType, cls.price, cls.currency)}
+                  {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
                 </span>
                 <span className="text-[15px] font-bold text-primary whitespace-nowrap">
-                  {formatPrice(cls.priceType, cls.offerPrice, cls.currency)}
+                  {formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}
                 </span>
               </span>
             ) : (
               <span className="text-[15px] font-bold text-neutral-900 shrink-0 whitespace-nowrap ml-auto">
-                {formatPrice(cls.priceType, cls.price, cls.currency)}
+                {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
               </span>
             )}
           </div>
@@ -190,7 +205,7 @@ export default function ClassCard({
           <div>
             <h3 className="font-bold text-neutral-900 text-[15px] leading-snug">{cls.title}</h3>
             <p className="text-[13px] text-neutral-600 mt-0.5">
-              {cls.teacher.name} · <span className="text-neutral-500 font-medium">{cls.level}</span>
+              {cls.teacher.name} · <span className="text-neutral-500 font-medium">{displayLevel}</span>
             </p>
             {matchBadges && matchBadges.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -218,17 +233,17 @@ export default function ClassCard({
                 <Calendar className="w-3.5 h-3.5 shrink-0 text-neutral-400 mt-0.5" />
                 <span>
                   {cls.endDate
-                    ? `Finalizó el ${formatFriendlyDate(cls.endDate)}`
+                    ? t('classCard.endedOn', { date: formatLocalizedFriendlyDate(cls.endDate, locale) })
                     : cls.startDate
-                      ? `Inició el ${formatFriendlyDate(cls.startDate)}`
-                      : 'Clase finalizada'}
+                      ? t('classCard.startedOn', { date: formatLocalizedFriendlyDate(cls.startDate, locale) })
+                      : t('classCard.classEnded')}
                 </span>
               </span>
             ) : (
               cls.startDate && (
                 <span className="flex items-start gap-1.5 text-[13px] font-semibold text-neutral-900">
                   <Calendar className="w-3.5 h-3.5 shrink-0 text-primary mt-0.5" />
-                  <span>Inicia {formatFriendlyDate(cls.startDate)}</span>
+                  <span>{t('classCard.startsOn', { date: formatLocalizedFriendlyDate(cls.startDate, locale) })}</span>
                 </span>
               )
             )}
@@ -240,12 +255,12 @@ export default function ClassCard({
             </span>
             <span className="flex items-start gap-1.5 text-[13px] text-neutral-600">
               <Clock className="w-3.5 h-3.5 shrink-0 text-neutral-400 mt-0.5" />
-              <span>{formatTimeSlots(cls.timeSlots).split(' | ')[0]}</span>
+              <span>{formatLocalizedTimeSlots(cls.timeSlots, messages).split(' | ')[0]}</span>
             </span>
             {!compact && !isExpired && cls.teacher.showSpots && spotsLeft !== undefined && spotsLeft > 0 && (
               <span className="flex items-start gap-1.5 text-[13px] text-neutral-600">
                 <Users className="w-3.5 h-3.5 shrink-0 text-neutral-400 mt-0.5" />
-                <span>{spotsLeft} cupos disponibles</span>
+                <span>{t('classCard.spotsAvailable', { count: spotsLeft })}</span>
               </span>
             )}
           </div>
@@ -258,7 +273,7 @@ export default function ClassCard({
               onClick={handleSelectItem}
               className="flex-1 text-center text-[13px] font-semibold py-2.5 rounded-btn border border-neutral-900 text-neutral-900 hover:bg-neutral-100 active:bg-neutral-200 transition-[background-color] active:scale-[0.97]"
             >
-              Ver clase
+              {t('classCard.viewClass')}
             </Link>
             {cls.externalOrganizer?.infoUrl ? (
               <a
@@ -268,7 +283,7 @@ export default function ClassCard({
                 className="flex-1 text-[13px] font-semibold py-2.5 rounded-btn transition-[background-color,border-color] flex items-center justify-center gap-1.5 border bg-primary border-neutral-900 hover:bg-primary-dark active:bg-neutral-900 text-white active:scale-[0.97]"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                Más info
+                {t('classCard.moreInfo')}
               </a>
             ) : (
               <button
@@ -281,7 +296,7 @@ export default function ClassCard({
                 }`}
               >
                 {justContacted ? <Check className="w-3.5 h-3.5 animate-fade-in" /> : <MessageCircle className="w-3.5 h-3.5" />}
-                {!isExpired && isFullyBooked ? 'Sin cupos' : justContacted ? 'Abriendo…' : 'Contactar'}
+                {!isExpired && isFullyBooked ? t('classCard.noSpots') : justContacted ? t('classCard.opening') : t('classCard.contact')}
               </button>
             )}
           </div>

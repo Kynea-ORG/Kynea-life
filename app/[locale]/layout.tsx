@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import Script from "next/script";
 import localFont from "next/font/local";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
-import { getMessages, setRequestLocale } from "next-intl/server";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import ImageProviderHealthCheck from "@/components/ImageProviderHealthCheck";
 import LoginSuccessListener from "@/components/LoginSuccessListener";
 import RouteProgressBar from "@/components/RouteProgressBar";
@@ -47,9 +47,9 @@ export async function generateMetadata({
     ? rawLocale
     : DEFAULT_LOCALE;
 
-  const title = "Kynea – La primera plataforma integral de danza en Latinoamérica";
-  const description =
-    "Encuentra clases de baile, audiciones, shows y academias verificadas en Latinoamérica. Donde la pasión por la danza cobra vida.";
+  const t = await getTranslations({ locale, namespace: "common" });
+  const title = t("meta.title");
+  const description = t("meta.description");
 
   return {
     metadataBase: new URL(SITE_URL),
@@ -62,9 +62,8 @@ export async function generateMetadata({
     openGraph: buildOpenGraph({
       locale,
       pathname: "/",
-      title: "Kynea – Plataforma de clases de baile en Latinoamérica",
-      description:
-        "Encuentra clases de baile, audiciones y talleres con los mejores profesores y academias de danza en Latinoamérica.",
+      title: t("meta.ogTitle"),
+      description: t("meta.ogDescription"),
       type: "website",
     }),
     other: {

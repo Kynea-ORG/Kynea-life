@@ -1,12 +1,20 @@
 'use client';
-import Link from 'next/link';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { Bookmark, Calendar, MapPin, Sparkles } from 'lucide-react';
 import type { DanceClass } from '@/lib/types';
-import { formatPrice, getTypeLabel } from '@/lib/utils';
+import {
+  formatLocalizedFriendlyDate,
+  formatLocalizedPrice,
+  translateClassType,
+  translateLevel,
+  translateModality,
+  translateStyleName,
+} from '@/lib/i18n/catalog';
 import { findCountryByCode } from '@/lib/countries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
-import { cardPlaceLabel, cardWhenLabel } from '@/lib/classes/cardInfo';
+import { cardPlaceLabel } from '@/lib/classes/cardInfo';
 import { trackSelectItem } from '@/lib/analytics';
 import { useSavedClass } from '@/lib/hooks/useSavedClass';
 
@@ -30,14 +38,36 @@ export default function ClassCardMobile({
   matchBadges?: string[];
   variant?: 'default' | 'card';
 }) {
+  const t = useTranslations('common');
+  const locale = useLocale();
+  const messages = useMessages() as Record<string, unknown>;
   const { saved, toggleSave } = useSavedClass({ cls });
   const isExpired = isClassExpired(cls);
   // País de la dirección real de la clase (venues.country_code), no la nacionalidad del profesor.
   const country = findCountryByCode(cls.countryCode);
 
-  const when = cardWhenLabel(cls, isExpired);
-  const place = cardPlaceLabel(cls);
-  const typeLabel = getTypeLabel(cls.type);
+  const when = (() => {
+    if (isExpired) {
+      if (cls.endDate) return t('classCard.endedOn', { date: formatLocalizedFriendlyDate(cls.endDate, locale) });
+      if (cls.startDate) return t('classCard.startedOn', { date: formatLocalizedFriendlyDate(cls.startDate, locale) });
+      return t('classCard.classEnded');
+    }
+    const slots = cls.timeSlots ?? [];
+    const first = slots[0];
+    const time = first
+      ? `${first.startTime.slice(0, 5)}–${first.endTime.slice(0, 5)}${slots.length > 1 ? ` +${slots.length - 1}` : ''}`
+      : '';
+    const start = cls.startDate
+      ? t('classCard.startsOn', { date: formatLocalizedFriendlyDate(cls.startDate, locale) })
+      : '';
+    return [start, time].filter(Boolean).join(' · ');
+  })();
+  const place = cls.modality === 'Online'
+    ? translateModality(messages, 'Online')
+    : cardPlaceLabel(cls);
+  const typeLabel = translateClassType(messages, cls.type);
+  const displayStyle = translateStyleName(messages, cls.style, cls.styleSlug);
+  const displayLevel = cls.level ? translateLevel(messages, cls.level) : '';
 
   const handleOpen = () =>
     trackSelectItem({
@@ -61,8 +91,8 @@ export default function ClassCardMobile({
       className={`absolute rounded-full bg-white/90 backdrop-blur-sm shadow-xs flex items-center justify-center ${
         layout === 'carousel' ? 'top-2 left-2 w-7 h-7 text-[14px]' : 'top-1.5 left-1.5 w-6 h-6 text-[12px]'
       }`}
-      title={`Clase en ${country.name}`}
-      aria-label={`Clase en ${country.name}`}
+      title={t('classCard.classInCountry', { country: country.name })}
+      aria-label={t('classCard.classInCountry', { country: country.name })}
     >
       {country.flag}
     </span>
@@ -72,7 +102,7 @@ export default function ClassCardMobile({
     <button
       type="button"
       onClick={toggleSave}
-      aria-label={saved ? 'Guardado' : 'Guardar clase'}
+      aria-label={saved ? t('classCard.saved') : t('classCard.saveClass')}
       className={`z-10 absolute w-8 h-8 rounded-full flex items-center justify-center transition-[background-color,color] active:scale-90 ${
         layout === 'carousel'
           ? `top-2 right-2 ${saved ? 'bg-neutral-900 text-white' : 'bg-black/30 text-white backdrop-blur-sm'}`
@@ -85,11 +115,11 @@ export default function ClassCardMobile({
 
   const price = cls.offerPrice ? (
     <span className="flex items-baseline gap-1.5 shrink-0 whitespace-nowrap">
-      <span className="text-[15px] font-extrabold text-primary whitespace-nowrap">{formatPrice(cls.priceType, cls.offerPrice, cls.currency)}</span>
-      <span className="text-[12px] text-neutral-400 line-through whitespace-nowrap">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+      <span className="text-[15px] font-extrabold text-primary whitespace-nowrap">{formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}</span>
+      <span className="text-[12px] text-neutral-400 line-through whitespace-nowrap">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
     </span>
   ) : (
-    <span className="text-[15px] font-extrabold text-neutral-900 shrink-0 whitespace-nowrap">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+    <span className="text-[15px] font-extrabold text-neutral-900 shrink-0 whitespace-nowrap">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
   );
 
   const titleLink = (
@@ -120,11 +150,11 @@ export default function ClassCardMobile({
   // "Flamenco · Básico": el estilo es la categoría; el tipo (Taller, Evento…) va sobre la foto.
   const styleLevel = (
     <div className={`flex items-center gap-1.5 text-[12.5px] text-neutral-500 min-w-0 ${layout === 'row' ? 'pr-8' : ''}`}>
-      <span className="font-bold text-primary-dark shrink-0">{cls.style}</span>
-      {cls.level && (
+      <span className="font-bold text-primary-dark shrink-0">{displayStyle}</span>
+      {displayLevel && (
         <>
           <span aria-hidden="true">·</span>
-          <span className="truncate">{cls.level}</span>
+          <span className="truncate">{displayLevel}</span>
         </>
       )}
     </div>
@@ -137,7 +167,7 @@ export default function ClassCardMobile({
           {image}
           {isExpired && <div className="absolute inset-0 bg-black/20 pointer-events-none" />}
           {flag}
-          {isExpired && <span className="badge-gray text-[11px] absolute top-2 left-11">Finalizada</span>}
+          {isExpired && <span className="badge-gray text-[11px] absolute top-2 left-11">{t('classCard.finished')}</span>}
           <span className="absolute left-2.5 bottom-2.5 text-[11px] font-bold bg-white/95 text-neutral-900 px-2.5 py-1 rounded-full">
             {typeLabel}
           </span>
@@ -184,18 +214,18 @@ export default function ClassCardMobile({
         {/* Grupo 1: Categoría, tipo, nivel y título */}
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-1.5 text-[12px] text-neutral-500 pr-8 min-w-0">
-            <span className="font-bold text-primary-dark shrink-0">{cls.style}</span>
+            <span className="font-bold text-primary-dark shrink-0">{displayStyle}</span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-neutral-700 shrink-0">{typeLabel}</span>
-            {cls.level && (
+            {displayLevel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="truncate">{cls.level}</span>
+                <span className="truncate">{displayLevel}</span>
               </>
             )}
           </div>
           <h3 className="font-bold text-neutral-900 text-[15px] leading-snug line-clamp-2 pr-8">{titleLink}</h3>
-          {isExpired && <span className="badge-gray text-[11px] self-start mt-0.5">Finalizada</span>}
+          {isExpired && <span className="badge-gray text-[11px] self-start mt-0.5">{t('classCard.finished')}</span>}
         </div>
 
         {/* Grupo 2: Ubicación con fecha */}

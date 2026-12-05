@@ -1,26 +1,43 @@
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import type { Metadata } from 'next';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { fetchPublishedClasses, fetchClassCountries } from '@/lib/classes/queries';
 import type { ClassFilters } from '@/lib/classes/types';
 import { fetchDanceStyles, fetchClassLevels, fetchLocationOptions } from '@/lib/catalog/queries';
-import { SITE_URL } from '@/lib/constants';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
+import { buildAlternates, buildOpenGraph } from '@/lib/i18n/metadata';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import CategoriaDetailContent from './CategoriaDetailContent';
+
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
 
 function asArray(v: string | string[] | undefined): string[] {
   if (!v) return [];
   return Array.isArray(v) ? v : [v];
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
-  const danceStyles = await fetchDanceStyles();
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const [danceStyles, t, allMessages] = await Promise.all([
+    fetchDanceStyles(),
+    getTranslations({ locale, namespace: 'catalog' }),
+    getMessages(),
+  ]);
   const style = danceStyles.find(s => s.slug === slug);
-  if (!style) return { title: 'Categoría no encontrada — Kynea' };
+  if (!style) return { title: t('meta.categoryNotFound') };
 
-  const title = `Clases de ${style.name} — Kynea`;
-  const description = `Encuentra clases de ${style.name} cerca de ti: horarios, niveles y profesores verificados en Kynea.`;
-  const canonical = `${SITE_URL}/categorias/${slug}`;
+  const displayStyle = translateStyleName(allMessages as Record<string, unknown>, style.name, style.slug);
+  const title = t('meta.categoryTitle', { style: displayStyle });
+  const description = t('meta.categoryDescription', { style: displayStyle });
+  const pathname = `/categorias/${slug}`;
   // Categoría sin ninguna clase publicada: contenido vacío, no vale la pena
   // indexarlo — Google ya lo estaba marcando como delgado sin que lo supiéramos.
   const classes = await fetchPublishedClasses({ styles: [style.name] });
@@ -29,9 +46,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title,
     description,
-    alternates: { canonical },
+    alternates: buildAlternates(pathname, locale),
     ...(isEmpty && { robots: { index: false, follow: true } }),
-    openGraph: { title, description, url: canonical, type: 'website' },
+    openGraph: buildOpenGraph({ locale, pathname, title, description, type: 'website' }),
   };
 }
 
@@ -39,10 +56,12 @@ export default async function CategoriaDetailPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ locale: string; slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
   const sp = await searchParams;
 
   const danceStyles = await fetchDanceStyles();
@@ -79,21 +98,26 @@ export default async function CategoriaDetailPage({
     // Ignore fallback header errors if headers are unavailable
   }
 
-  const [classes, levels, countries, locationOptions] = await Promise.all([
+  const [classes, levels, countries, locationOptions, allMessages] = await Promise.all([
     fetchPublishedClasses(filters),
     fetchClassLevels(),
     fetchClassCountries(),
     fetchLocationOptions(),
+    getMessages(),
   ]);
 
+  const catalogMessages = pickNamespaces(allMessages, CATALOG_CLIENT_NAMESPACES);
+
   return (
-    <CategoriaDetailContent
-      style={style}
-      initialClasses={classes}
-      levels={levels.map(l => l.name)}
-      countries={countries}
-      locationOptions={locationOptions}
-      fallbackLocation={fallbackLocation}
-    />
+    <NextIntlClientProvider locale={locale} messages={catalogMessages}>
+      <CategoriaDetailContent
+        style={style}
+        initialClasses={classes}
+        levels={levels.map(l => l.name)}
+        countries={countries}
+        locationOptions={locationOptions}
+        fallbackLocation={fallbackLocation}
+      />
+    </NextIntlClientProvider>
   );
 }

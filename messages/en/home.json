@@ -1,0 +1,124 @@
+{
+  "hero": {
+    "imageAlt": "Dancer in motion",
+    "title": "Your next dance class is waiting for you.",
+    "titleMobileLine1": "Your next dance",
+    "titleMobileLine2": "class is waiting",
+    "titleMobileLine3": "for you.",
+    "subtitle": "Salsa, heels, bachata, and more with verified teachers across Latin America.",
+    "exploreAll": "Explore all classes",
+    "exploreShort": "Explore classes"
+  },
+  "search": {
+    "aiLabel": "What do you feel like dancing?",
+    "classicStyleLabel": "What do you want to dance?",
+    "classicCityLabel": "Which city?",
+    "classicCityPlaceholder": "Where do you dance?",
+    "classicPlaceholder": "Search classes, academies, teachers…",
+    "submit": "Search",
+    "submitting": "Searching…",
+    "clear": "Clear search",
+    "clearCity": "Clear city",
+    "back": "Back",
+    "ariaInput": "Search classes, teachers, or academies",
+    "quickPromptsTitle": "Smart search, try prompts like:",
+    "aiPlaceholders": [
+      "Smart search: describe what you want…",
+      "Ask naturally: salsa in Miraflores…",
+      "Ask naturally: something to relieve stress…",
+      "Ask naturally: heels classes from scratch…",
+      "Ask naturally: bachata on weekends…"
+    ],
+    "classicPlaceholders": [
+      "Search classes, academies, teachers…",
+      "Salsa in Miraflores…",
+      "Bachata on Saturdays…",
+      "Urban dance for beginners…",
+      "Your academy's name…"
+    ],
+    "aiFallbackPrompts": [
+      "De-stress after work",
+      "Start dancing from scratch",
+      "Boost my energy dancing",
+      "Weekend dance classes for kids",
+      "Salsa or bachata this weekend"
+    ],
+    "mobileAiPlaceholder": "Tell me what you have in mind…",
+    "stylesHeading": "Styles",
+    "classesHeading": "Classes",
+    "teachersHeading": "Teachers",
+    "citiesHeading": "Cities",
+    "citySearchPlaceholder": "Search your city…",
+    "noResults": "No results for “{query}”",
+    "seeAllResults": "View all results for “{query}”"
+  },
+  "ribbons": {
+    "topWelcome": "Welcome back to Kynea! Discover your next dance class.",
+    "topCta": "Explore classes",
+    "close": "Dismiss banner",
+    "bottomTitle": "Ready to dance?",
+    "bottomSubtitle": "Create your free account to connect with your first dance class.",
+    "bottomCta": "Sign up free"
+  },
+  "categories": {
+    "title": "Categories",
+    "seeAll": "See all"
+  },
+  "recentSearches": {
+    "title": "Recent searches"
+  },
+  "featureCards": {
+    "sectionAria": "Featured",
+    "womenTitle": "Classes with women teachers",
+    "womenSubtitle": "Learn with female dance instructors across Latin America.",
+    "womenCta": "View classes",
+    "classCount": "{count, plural, one {# class} other {# classes}}",
+    "blogTag": "From the Kynea blog",
+    "blogReadCta": "Read article",
+    "blogAllCta": "View all posts"
+  },
+  "recommended": {
+    "title": "Dance classes for you",
+    "subtitle": "Picked for you",
+    "seeAll": "See all",
+    "seeAllClasses": "View all classes",
+    "emptyTitle": "No classes available right now.",
+    "emptySubtitle": "More coming soon!",
+    "prev": "Previous",
+    "next": "Next"
+  },
+  "featuredRow": {
+    "subtitle": "Most popular {style} classes",
+    "seeAll": "See all"
+  },
+  "academies": {
+    "title": "Academies",
+    "subtitle": "Dance studios across Latin America",
+    "seeAll": "See all",
+    "publishedClasses": "{count} published classes"
+  },
+  "teachers": {
+    "title": "Featured teachers",
+    "subtitle": "Top instructors across Latin America",
+    "seeAll": "See all",
+    "viewProfile": "View profile",
+    "experienceTenPlus": "10+ years",
+    "experienceYears": "{count, plural, one {# year} other {# years}}"
+  },
+  "howItWorks": {
+    "title": "How does it work?",
+    "subtitle": "Find your class in three simple steps",
+    "step1Title": "Find your style",
+    "step1Desc": "Filter by city, day, level, and dance style.",
+    "step2Title": "Choose your class",
+    "step2Desc": "Check the teacher's profile, schedule, and price.",
+    "step3Title": "Contact directly",
+    "step3Desc": "Message them on WhatsApp and reserve your spot.",
+    "cta": "Start searching"
+  },
+  "teacherCta": {
+    "title": "Are you a teacher or academy?",
+    "subtitle": "Publish your classes for free and reach hundreds of students across Latin America. Zero commissions.",
+    "cta": "Publish my first class"
+  }
+}

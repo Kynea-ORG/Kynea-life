@@ -1,0 +1,124 @@
+{
+  "hero": {
+    "imageAlt": "Dançarina em movimento",
+    "title": "Sua próxima aula de dança está esperando por você.",
+    "titleMobileLine1": "Sua próxima aula",
+    "titleMobileLine2": "de dança está",
+    "titleMobileLine3": "esperando.",
+    "subtitle": "Salsa, heels, bachata e muito mais com professores verificados em toda a América Latina.",
+    "exploreAll": "Explorar todas as aulas",
+    "exploreShort": "Explorar aulas"
+  },
+  "search": {
+    "aiLabel": "O que você tem vontade de dançar?",
+    "classicStyleLabel": "O que você quer dançar?",
+    "classicCityLabel": "Em qual cidade?",
+    "classicCityPlaceholder": "Onde você dança?",
+    "classicPlaceholder": "Buscar aulas, academias, professores…",
+    "submit": "Buscar",
+    "submitting": "Buscando…",
+    "clear": "Limpar busca",
+    "clearCity": "Limpar cidade",
+    "back": "Voltar",
+    "ariaInput": "Buscar aulas, professores ou academias",
+    "quickPromptsTitle": "Busca inteligente, experimente sugestões como:",
+    "aiPlaceholders": [
+      "Busca inteligente: escreva com suas palavras…",
+      "Peça do seu jeito: salsa em Miraflores…",
+      "Peça do seu jeito: algo para aliviar o estresse…",
+      "Peça do seu jeito: aulas de heels do zero…",
+      "Peça do seu jeito: bachata nos fins de semana…"
+    ],
+    "classicPlaceholders": [
+      "Buscar aulas, academias, professores…",
+      "Salsa em Miraflores…",
+      "Bachata aos sábados…",
+      "Dança urbana para iniciantes…",
+      "Nome da sua academia…"
+    ],
+    "aiFallbackPrompts": [
+      "Aliviar o estresse depois do trabalho",
+      "Começar a dançar do zero",
+      "Aumentar a energia dançando",
+      "Aulas para crianças no fim de semana",
+      "Salsa ou bachata neste fim de semana"
+    ],
+    "mobileAiPlaceholder": "Conte o que você tem em mente…",
+    "stylesHeading": "Estilos",
+    "classesHeading": "Aulas",
+    "teachersHeading": "Professores",
+    "citiesHeading": "Cidades",
+    "citySearchPlaceholder": "Busque sua cidade…",
+    "noResults": "Sem resultados para “{query}”",
+    "seeAllResults": "Ver todos os resultados para “{query}”"
+  },
+  "ribbons": {
+    "topWelcome": "Bem-vindo de volta à Kynea! Descubra sua próxima aula de dança.",
+    "topCta": "Explorar aulas",
+    "close": "Fechar aviso",
+    "bottomTitle": "Pronto para dançar?",
+    "bottomSubtitle": "Crie sua conta grátis para conectar com sua primeira aula de dança.",
+    "bottomCta": "Cadastrar grátis"
+  },
+  "categories": {
+    "title": "Categorias",
+    "seeAll": "Ver todas"
+  },
+  "recentSearches": {
+    "title": "Buscas recentes"
+  },
+  "featureCards": {
+    "sectionAria": "Destaques",
+    "womenTitle": "Aulas com professoras mulheres",
+    "womenSubtitle": "Aprenda com instrutoras de dança de toda a América Latina.",
+    "womenCta": "Ver aulas",
+    "classCount": "{count, plural, one {# aula} other {# aulas}}",
+    "blogTag": "Do blog da Kynea",
+    "blogReadCta": "Ler artigo",
+    "blogAllCta": "Ver todo o blog"
+  },
+  "recommended": {
+    "title": "Aulas de dança para você",
+    "subtitle": "Selecionadas para você",
+    "seeAll": "Ver todas",
+    "seeAllClasses": "Ver todas as aulas",
+    "emptyTitle": "Não há aulas disponíveis no momento.",
+    "emptySubtitle": "Em breve haverá mais!",
+    "prev": "Anterior",
+    "next": "Próximo"
+  },
+  "featuredRow": {
+    "subtitle": "As aulas de {style} mais populares",
+    "seeAll": "Ver todas"
+  },
+  "academies": {
+    "title": "Academias",
+    "subtitle": "Espaços de dança em toda a América Latina",
+    "seeAll": "Ver todas",
+    "publishedClasses": "{count} aulas publicadas"
+  },
+  "teachers": {
+    "title": "Professores em destaque",
+    "subtitle": "Os melhores instrutores da América Latina",
+    "seeAll": "Ver todos",
+    "viewProfile": "Ver perfil",
+    "experienceTenPlus": "+ de 10 anos",
+    "experienceYears": "{count, plural, one {# ano} other {# anos}}"
+  },
+  "howItWorks": {
+    "title": "Como funciona?",
+    "subtitle": "Encontre sua aula em três passos simples",
+    "step1Title": "Busque seu estilo",
+    "step1Desc": "Filtre por cidade, dia, nível e estilo de dança.",
+    "step2Title": "Escolha sua aula",
+    "step2Desc": "Veja o perfil do professor, horários e preço.",
+    "step3Title": "Contato direto",
+    "step3Desc": "Fale pelo WhatsApp e garanta sua vaga.",
+    "cta": "Começar a buscar"
+  },
+  "teacherCta": {
+    "title": "Você é professor ou academia?",
+    "subtitle": "Publique suas aulas grátis e alcance centenas de alunos em toda a América Latina. Sem comissões.",
+    "cta": "Publicar minha primeira aula"
+  }
+}

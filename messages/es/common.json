@@ -1,6 +1,12 @@
 {
   "brand": "Kynea",
   "tagline": "La primera plataforma integral de danza en Latinoamérica.",
+  "meta": {
+    "title": "Kynea – La primera plataforma integral de danza en Latinoamérica",
+    "description": "Encuentra clases de baile, audiciones, shows y academias verificadas en Latinoamérica. Donde la pasión por la danza cobra vida.",
+    "ogTitle": "Kynea – Plataforma de clases de baile en Latinoamérica",
+    "ogDescription": "Encuentra clases de baile, audiciones y talleres con los mejores profesores y academias de danza en Latinoamérica."
+  },
   "language": {
     "label": "Idioma",
     "switchTo": "Cambiar idioma a {language}",
@@ -20,6 +26,14 @@
     "popularStyles": "Estilos populares",
     "forProfessionals": "Para profesionales",
     "legal": "Legal",
+    "styles": {
+      "salsa": "Salsa",
+      "bachata": "Bachata",
+      "heels": "Heels",
+      "reggaeton": "Reggaetón",
+      "hip-hop": "Hip Hop",
+      "contemporaneo": "Contemporáneo"
+    },
     "links": {
       "exploreClasses": "Explorar clases",
       "blog": "Blog",
@@ -39,5 +53,53 @@
     "title": "Esta página no existe",
     "description": "Parece que esta clase ya terminó o fue removida. Pero hay muchas más esperándote.",
     "cta": "Explorar clases"
+  },
+  "classCard": {
+    "classInCountry": "Clase en {country}",
+    "finished": "Finalizada",
+    "noSpots": "Sin cupos",
+    "lastSpots": "Últimos cupos",
+    "saved": "Guardado",
+    "saveClass": "Guardar clase",
+    "endedOn": "Finalizó el {date}",
+    "startedOn": "Inició el {date}",
+    "classEnded": "Clase finalizada",
+    "startsOn": "Inicia {date}",
+    "spotsAvailable": "{count} cupos disponibles",
+    "viewClass": "Ver clase",
+    "moreInfo": "Más info",
+    "opening": "Abriendo…",
+    "contact": "Contactar",
+    "free": "Gratis",
+    "perMonth": "/mes",
+    "perClass": "/clase",
+    "types": {
+      "taller": "Taller",
+      "programa": "Programa",
+      "workshop": "Workshop",
+      "masterclass": "Masterclass",
+      "evento": "Evento",
+      "clase-suelta": "Clase suelta"
+    },
+    "modalities": {
+      "Presencial": "Presencial",
+      "Online": "Online"
+    },
+    "levels": {
+      "Principiante": "Principiante",
+      "Básico": "Básico",
+      "Intermedio": "Intermedio",
+      "Avanzado": "Avanzado",
+      "Todos los niveles": "Todos los niveles"
+    },
+    "days": {
+      "Lunes": "Lunes",
+      "Martes": "Martes",
+      "Miércoles": "Miércoles",
+      "Jueves": "Jueves",
+      "Viernes": "Viernes",
+      "Sábado": "Sábado",
+      "Domingo": "Domingo"
+    }
   }
 }

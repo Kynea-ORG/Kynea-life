@@ -1,8 +1,8 @@
 'use client';
 import { useState, useTransition, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { useRouter } from '@/i18n/navigation';
 import { Search, Loader2, X } from 'lucide-react';
-import { AI_SEARCH_LABEL, AI_SUBMIT_LABEL, AI_SUBMIT_LOADING_LABEL } from '@/lib/search/aiSearchCopy';
 
 interface ResultadosSearchBarProps {
   query?: string;
@@ -20,6 +20,7 @@ export default function ResultadosSearchBar({
   autoFocus,
   onSearch,
 }: ResultadosSearchBarProps) {
+  const t = useTranslations('catalog');
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [internalSearching, startTransition] = useTransition();
@@ -67,7 +68,7 @@ export default function ResultadosSearchBar({
           {/* Bloque central de texto con altura y espaciado proporcional */}
           <div className="flex-1 min-w-0 text-left py-0.5 sm:py-1">
             <p className="text-[11.5px] leading-[15px] font-bold text-primary select-none truncate">
-              {AI_SEARCH_LABEL}
+              {t('results.searchBarLabel')}
             </p>
             <input
               ref={inputRef}
@@ -76,8 +77,8 @@ export default function ResultadosSearchBar({
               onChange={e => setValue(e.target.value)}
               disabled={isSearching}
               maxLength={200}
-              placeholder="Cuéntanos qué tienes ganas de bailar…"
-              aria-label="Buscar clases, profesores o academias"
+              placeholder={t('results.searchBarPlaceholder')}
+              aria-label={t('results.searchBarAria')}
               className="w-full text-[15px] sm:text-[16px] leading-[22px] font-normal text-neutral-900 placeholder:text-neutral-400 outline-none bg-transparent mt-0.5 truncate disabled:cursor-wait"
             />
           </div>
@@ -87,7 +88,7 @@ export default function ResultadosSearchBar({
             <button
               type="button"
               onClick={() => setValue('')}
-              aria-label="Limpiar búsqueda"
+              aria-label={t('results.clearSearch')}
               className="text-neutral-400 hover:text-neutral-600 p-1.5 rounded-full transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
@@ -101,7 +102,7 @@ export default function ResultadosSearchBar({
             className="shrink-0 font-black text-[14px] sm:text-[15px] px-5 sm:px-8 py-3 sm:py-3.5 rounded-2xl cursor-pointer transition-all active:scale-[0.98] disabled:opacity-75 disabled:cursor-wait text-white bg-primary hover:bg-primary-dark shadow-xs inline-flex items-center gap-2"
           >
             {isSearching && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-            <span>{isSearching ? AI_SUBMIT_LOADING_LABEL : AI_SUBMIT_LABEL}</span>
+            <span>{isSearching ? t('results.submitting') : t('results.submit')}</span>
           </button>
         </form>
       </div>
