@@ -1,19 +1,11 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { GraduationCap } from 'lucide-react';
 import BecomeTeacherModal from '@/components/BecomeTeacherModal';
 
-// Alumno equivalent of AcademiaConversionCard (profesor -> academia) — mismo
-// lugar (dashboard home) por la misma razón: un alumno solo entra a
-// Configuración buscando algo puntual, así que la oportunidad de
-// convertirse en profesor pasaba desapercibida ahí.
-//
-// Sin estado "pending": a diferencia de academia (requiere revisión de
-// admin), el cambio de rol acá es inmediato — ver upgradeToProfesor() en
-// lib/profiles/actions.ts — así que no hay nada intermedio que mostrar.
-// Reusa el mismo BecomeTeacherModal que components/Header.tsx, para que la
-// confirmación sea idéntica sin importar desde dónde se entra al flujo.
 export default function ProfesorConversionCard() {
+  const t = useTranslations('dashboard.profesorConversion');
   const [open, setOpen] = useState(false);
 
   return (
@@ -24,12 +16,12 @@ export default function ProfesorConversionCard() {
             <GraduationCap className="w-4 h-4 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="font-bold text-[15px] text-neutral-900">¿Quieres enseñar en Kynea?</p>
+            <p className="font-bold text-[15px] text-neutral-900">{t('title')}</p>
             <p className="text-[13px] text-neutral-600 mt-0.5">
-              Publica tus propias clases y gestiona tus alumnos. Conservas tu perfil y tus clases guardadas.
+              {t('description')}
             </p>
             <button type="button" onClick={() => setOpen(true)} className="btn-outline btn-sm mt-3 inline-flex">
-              Convertirme en profesor
+              {t('cta')}
             </button>
           </div>
         </div>

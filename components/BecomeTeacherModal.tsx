@@ -1,6 +1,7 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { GraduationCap, X } from 'lucide-react';
+import { useRouter } from '@/i18n/navigation';
 import { trackAuthCtaClick } from '@/lib/analytics';
 
 // Upsell propio para un alumno logueado que quiere pasar a profesor —
@@ -10,6 +11,7 @@ import { trackAuthCtaClick } from '@/lib/analytics';
 // antes de mandarlo al wizard de onboarding porque el cambio de rol no
 // tiene vuelta atrás una vez completado (protect_profile_role, migración 45).
 export default function BecomeTeacherModal({ onClose }: { onClose: () => void }) {
+  const t = useTranslations('common.becomeTeacherModal');
   const router = useRouter();
 
   function handleConfirm() {
@@ -23,7 +25,7 @@ export default function BecomeTeacherModal({ onClose }: { onClose: () => void })
       <div className="bg-white rounded-[24px] border border-neutral-900 shadow-2xl max-w-md w-full p-8 relative">
         <button
           onClick={onClose}
-          aria-label="Cerrar"
+          aria-label={t('closeAria')}
           className="absolute top-5 right-5 w-9 h-9 rounded-full bg-neutral-100 flex items-center justify-center hover:bg-neutral-200 transition-colors active:scale-90"
         >
           <X className="w-4 h-4 text-neutral-900" />
@@ -34,11 +36,10 @@ export default function BecomeTeacherModal({ onClose }: { onClose: () => void })
         </div>
 
         <h2 className="text-2xl font-black text-neutral-900 tracking-tight mb-2">
-          ¿Quieres enseñar en Kynea?
+          {t('title')}
         </h2>
         <p className="text-[15px] text-neutral-600 leading-relaxed mb-6">
-          Vas a completar un registro corto de profesor y vas a poder publicar tus propias clases.
-          Tu cuenta de alumno pasa a ser de profesor — este cambio no se puede deshacer después.
+          {t('description')}
         </p>
 
         <div className="flex gap-3">
@@ -46,13 +47,13 @@ export default function BecomeTeacherModal({ onClose }: { onClose: () => void })
             onClick={onClose}
             className="flex-1 py-3.5 rounded-btn border border-neutral-200 text-neutral-700 font-semibold text-[15px] hover:bg-neutral-50 transition-colors active:scale-[0.97]"
           >
-            Ahora no
+            {t('notNow')}
           </button>
           <button
             onClick={handleConfirm}
             className="flex-1 py-3.5 rounded-btn bg-neutral-900 text-white font-bold text-[15px] hover:bg-neutral-800 transition-colors active:scale-[0.97]"
           >
-            Sí, quiero enseñar
+            {t('confirm')}
           </button>
         </div>
       </div>

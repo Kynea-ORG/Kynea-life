@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "title": "Blog de danza — Kynea",
+    "description": "Guías, historias y tendencias sobre clases de baile, academias y bienestar en Latinoamérica.",
+    "blogName": "Blog de Kynea",
+    "postNotFoundTitle": "Post no encontrado — Kynea"
+  },
+  "breadcrumbs": {
+    "home": "Inicio",
+    "blog": "Blog"
+  },
+  "hero": {
+    "eyebrow": "El blog de Kynea",
+    "title": "Historias y guías para vivir la danza en Latinoamérica.",
+    "subtitle": "Estilos, academias, bienestar y las historias de quienes se animaron a bailar."
+  },
+  "filters": {
+    "all": "Todas",
+    "rss": "RSS"
+  },
+  "empty": {
+    "inCategory": "Todavía no hay posts en \"{category}\".",
+    "general": "Todavía no hay posts publicados."
+  },
+  "localeFallback": {
+    "title": "Próximamente artículos en este idioma",
+    "description": "Por ahora nuestros artículos editoriales están publicados en español. Puedes leer todo el archivo en su idioma original.",
+    "cta": "Ver artículos en español"
+  },
+  "article": {
+    "featured": "Destacado",
+    "minShort": "{minutes} min",
+    "readingTime": "{minutes} min de lectura",
+    "readArticle": "Leer artículo",
+    "previewBanner": "Vista previa — este post todavía es un borrador, no está publicado.",
+    "authorTeam": "Equipo Kynea",
+    "inThisArticle": "En este artículo",
+    "filedUnder": "Archivado en",
+    "readAlso": "Leé también",
+    "originalLanguageNotice": "Este artículo fue publicado originalmente en español.",
+    "viewInSpanish": "Ver en español",
+    "share": {
+      "whatsapp": "Compartir por WhatsApp",
+      "facebook": "Compartir en Facebook",
+      "x": "Compartir en X",
+      "telegram": "Compartir por Telegram",
+      "email": "Compartir por correo",
+      "copyLink": "Copiar enlace",
+      "copied": "Copiado",
+      "copiedAria": "Enlace copiado"
+    }
+  }
+}

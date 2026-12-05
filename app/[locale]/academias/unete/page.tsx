@@ -1,21 +1,38 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { fetchHomeStats } from '@/lib/stats/queries';
-import { SITE_URL } from '@/lib/constants';
 import AcademiasClient from './AcademiasClient';
 
-const title = 'Registra tu academia — Kynea';
-const description = 'Publica todas las clases de tu academia en un solo lugar y llega a cientos de alumnos en toda Latinoamérica. Sin comisiones.';
-const canonical = `${SITE_URL}/academias/unete`;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'legal.marketingMeta' });
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical },
-  openGraph: { title, description, url: canonical, type: 'website' },
-};
+  return buildLocalizedMetadata({
+    locale,
+    pathname: '/academias/unete',
+    title: t('academiasUneteTitle'),
+    description: t('academiasUneteDescription'),
+  });
+}
 
-export default async function AcademiasUnetePage() {
+export default async function AcademiasUnetePage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const stats = await fetchHomeStats();
   return (
     <Suspense>

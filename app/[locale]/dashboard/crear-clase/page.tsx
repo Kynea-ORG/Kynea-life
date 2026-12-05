@@ -1,19 +1,27 @@
+import { hasLocale } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { redirect } from '@/i18n/navigation';
 import { fetchClassById, fetchAssignableProfiles } from '@/lib/classes/queries';
 import { fetchDanceStyles, fetchClassLevels } from '@/lib/catalog/queries';
 import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
-import { redirect } from 'next/navigation';
 import CrearClaseForm from './CrearClaseForm';
 import type { DanceClass } from '@/lib/types';
 
 interface PageProps {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<{ edit?: string }>;
 }
 
-export default async function CrearClasePage({ searchParams }: PageProps) {
+export default async function CrearClasePage({ params: routeParams, searchParams }: PageProps) {
+  const { locale: rawLocale } = await routeParams;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const user = await getUser();
-  if (!user) redirect('/login');
+  if (!user) redirect({ href: '/login', locale });
 
   const [profile, isSuperuser] = await Promise.all([
     getCurrentProfile(),
@@ -21,7 +29,7 @@ export default async function CrearClasePage({ searchParams }: PageProps) {
   ]);
 
   if (!isSuperuser && (!profile?.role || !['profesor', 'academia'].includes(profile.role))) {
-    redirect('/dashboard/alumno');
+    redirect({ href: '/dashboard/alumno', locale });
   }
 
   const isAcademiaPending = !isSuperuser && profile?.role === 'academia' && !profile?.academia_approved_at;

@@ -1,0 +1,296 @@
+{
+  "layout": {
+    "academiaPendingBanner": "Your academy is under review — you'll be able to publish classes as soon as we approve it. In the meantime, you can set up your profile and save drafts."
+  },
+  "sidebar": {
+    "badges": {
+      "alumno": "Student",
+      "profesor": "Teacher",
+      "academia": "Academy",
+      "superuser": "Superuser"
+    },
+    "nav": {
+      "home": "Home",
+      "myClasses": "My classes",
+      "createClass": "Create class",
+      "bulkUpload": "Bulk upload classes",
+      "profile": "Profile",
+      "settings": "Settings",
+      "admin": "Admin"
+    },
+    "operatingFrom": "Operating from:",
+    "switchToSuperuser": "Switch to Superuser",
+    "backToMyAccount": "Back to my account",
+    "switching": "Switching…",
+    "logout": "Log out",
+    "loggingOut": "Logging out…",
+    "profileAlt": "Profile"
+  },
+  "noticeBar": {
+    "cuenta_existente": {
+      "title": "You already have an account",
+      "body": "We found an existing account with this email. You signed in with your current profile."
+    },
+    "understood": "Got it"
+  },
+  "academiaWelcome": {
+    "fallbackName": "academy",
+    "title": "Congratulations, {name}!",
+    "subtitle": "Your academy has been approved — you are now part of Kynea as an academy.",
+    "benefits": {
+      "unlimited": "Publish all your classes without limits",
+      "featured": "Appear in the featured \"Academies\" section on the homepage",
+      "badge": "Distinctive Academy badge on your public profile",
+      "profile": "Cover photo, team, and locations on your profile — more professional"
+    },
+    "cta": "Start publishing"
+  },
+  "academiaConversion": {
+    "pendingNotice": "Your request to become an academy is under review. You can keep using your teacher account without any restrictions.",
+    "title": "Do you run an academy?",
+    "description": "Upgrade your account and manage everything from one place. You won't lose your classes or your current profile.",
+    "retrySuffix": "You can try again.",
+    "cta": "Request upgrade"
+  },
+  "profesorConversion": {
+    "title": "Want to teach on Kynea?",
+    "description": "Publish your own classes and manage your students. You keep your profile and saved classes.",
+    "cta": "Become a teacher"
+  },
+  "becomeTeacherModal": {
+    "closeAria": "Close",
+    "title": "Want to teach on Kynea?",
+    "description": "You'll complete a short teacher setup and be able to publish your own classes. Your student account will become a teacher account — this change cannot be undone later.",
+    "notNow": "Not now",
+    "confirm": "Yes, I want to teach"
+  },
+  "home": {
+    "greeting": "Hi, {name}",
+    "fallbackName": "teacher",
+    "superuserName": "Superuser",
+    "subtitle": "Here's a summary of your activity",
+    "superuserSubtitle": "Manage classes assigned to registered accounts and external organizers",
+    "bulkUpload": "Bulk upload classes",
+    "createClass": "Create class",
+    "metrics": {
+      "managedTotal": "Total managed",
+      "classViews": "Class views",
+      "yourClassViews": "Your class views",
+      "profileViews": "Profile visits",
+      "published": "Published"
+    },
+    "draftAlert": "{count, plural, one {You have # unpublished draft} other {You have # unpublished drafts}}",
+    "viewDrafts": "View drafts",
+    "publishedClasses": "Published classes",
+    "viewAll": "View all",
+    "noPublished": "You don't have any published classes yet",
+    "viewsCount": "{count} views",
+    "contactsCount": "{count} contacts",
+    "view": "View",
+    "quickActions": {
+      "createTitle": "Create new class",
+      "createSubtitle": "Publish in minutes",
+      "bulkTitle": "Bulk upload classes",
+      "bulkSubtitle": "From a CSV file"
+    }
+  },
+  "alumno": {
+    "greeting": "Hi, {name}",
+    "fallbackName": "welcome",
+    "subtitle": "Discover and save your favorite classes",
+    "savedBadge": "{count, plural, one {# saved} other {# saved}}",
+    "exploreClasses": "Explore classes",
+    "savedClassesTitle": "Saved classes",
+    "emptyTitle": "No saved classes yet",
+    "emptyDescription": "Explore classes and click \"Save class\" to find them here.",
+    "exploreCtaTitle": "Discover more classes",
+    "exploreCtaSubtitle": "Salsa, bachata, heels, and more styles near you"
+  },
+  "contactos": {
+    "title": "Contacts & interactions",
+    "subtitle": "{count, plural, one {Real metrics from your # published class} other {Real metrics from your # published classes}}",
+    "totalContacts": "Total contacts",
+    "totalViews": "Total views",
+    "totalSaved": "Saved",
+    "emptyTitle": "You don't have any published classes yet",
+    "emptySubtitle": "Publish your first class to see metrics here",
+    "table": {
+      "class": "Class",
+      "contacts": "Contacts",
+      "views": "Views",
+      "saved": "Saved"
+    },
+    "footnote": "Contacts are recorded when a student clicks WhatsApp or Instagram from your class detail page."
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your preferences and security",
+    "language": {
+      "title": "Language",
+      "subtitle": "Choose your preferred language for the Kynea interface",
+      "label": "Preferred language",
+      "saving": "Updating language…",
+      "saved": "Language updated.",
+      "error": "Could not update language."
+    },
+    "visibility": {
+      "title": "Visibility",
+      "subtitle": "Control how you appear in search results",
+      "showWhatsapp": "Show my WhatsApp number",
+      "showSpots": "Show available spots count",
+      "whatsappVisible": "Your WhatsApp is now visible on your public profile.",
+      "whatsappHidden": "Your WhatsApp is no longer shown on your public profile.",
+      "spotsVisible": "Available spots are now visible on your classes.",
+      "spotsHidden": "Available spots are no longer shown on your classes.",
+      "saveError": "Could not save change."
+    },
+    "security": {
+      "title": "Privacy & security",
+      "subtitle": "Manage your password and personal data",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "newPasswordPlaceholder": "At least 8 characters",
+      "confirmPassword": "Confirm new password",
+      "passwordMismatch": "Passwords do not match",
+      "savePassword": "Change password",
+      "saving": "Saving…",
+      "updated": "Password updated.",
+      "twoFactor": "Two-factor authentication",
+      "comingSoon": "Coming soon",
+      "errors": {
+        "samePassword": "Your new password must be different from the previous one.",
+        "weakPassword": "Password is too weak. Use at least 8 characters.",
+        "invalidCredentials": "Current password is incorrect.",
+        "generic": "Could not update password. Please try again.",
+        "minLength": "New password must be at least 8 characters.",
+        "mismatch": "New passwords do not match.",
+        "session": "Could not verify your session. Please sign in again."
+      }
+    },
+    "dangerZone": {
+      "title": "Danger zone",
+      "subtitle": "This action is irreversible. Proceed with caution.",
+      "confirmPrompt": "Are you sure you want to delete your account? All your content will be removed.",
+      "confirmCta": "Yes, delete my account",
+      "deleting": "Deleting…",
+      "cancel": "Cancel",
+      "deleteCta": "Delete my account",
+      "deleteError": "Could not delete account."
+    }
+  },
+  "misClases": {
+    "title": "My classes",
+    "totalClasses": "{count, plural, one {# class total} other {# classes total}}",
+    "tableAria": "My classes",
+    "createClass": "Create class",
+    "newClass": "New class",
+    "academiaPendingTitle": "Academy under review",
+    "academiaPendingBody": "Your academy account is being reviewed by the Kynea team. In the meantime you can create and save all your classes as drafts. As soon as your account is approved, you'll be able to publish them right away.",
+    "tabs": {
+      "all": "All",
+      "published": "Published",
+      "draft": "Drafts",
+      "finished": "Ended",
+      "paused": "Paused",
+      "archived": "Archived"
+    },
+    "columns": {
+      "class": "Class",
+      "type": "Type",
+      "schedule": "Schedule",
+      "spots": "Spots",
+      "price": "Price",
+      "views": "Views",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "viewsCount": "{count, plural, one {# view} other {# views}}",
+    "externalOrganizer": "External organizer: {name}",
+    "assignedTo": "Assigned to: {name}",
+    "deleteConfirm": "Delete?",
+    "yesDelete": "Yes, delete",
+    "cancel": "Cancel",
+    "series": {
+      "badge": "Series",
+      "completeProfile": "Complete profile"
+    },
+    "actions": {
+      "edit": "Edit",
+      "view": "View class",
+      "duplicate": "Duplicate",
+      "publish": "Publish",
+      "hide": "Hide",
+      "pause": "Pause",
+      "archive": "Archive",
+      "restore": "Restore",
+      "delete": "Delete",
+      "cancelAutoPublish": "Cancel auto-publish"
+    },
+    "status": {
+      "published": "Published",
+      "draft": "Draft",
+      "finished": "Ended",
+      "paused": "Paused",
+      "archived": "Archived"
+    },
+    "empty": {
+      "title": "No classes in this category",
+      "allSubtitle": "You don't have any classes here yet.",
+      "filteredSubtitle": "You don't have any classes here yet."
+    }
+  },
+  "wizard": {
+    "stepProgress": "Step {current} of {total}",
+    "cancelAndExit": "Cancel and exit",
+    "progressAria": "Progress",
+    "createTitle": "Create class",
+    "editTitle": "Edit class"
+  },
+  "yearMonthPicker": {
+    "title": "Repeat this class in other months",
+    "groupAria": "Months of the year",
+    "startMonthSuffix": "(start month)",
+    "months": {
+      "0": "January",
+      "1": "February",
+      "2": "March",
+      "3": "April",
+      "4": "May",
+      "5": "June",
+      "6": "July",
+      "7": "August",
+      "8": "September",
+      "9": "October",
+      "10": "November",
+      "11": "December"
+    },
+    "shortMonths": {
+      "0": "Jan",
+      "1": "Feb",
+      "2": "Mar",
+      "3": "Apr",
+      "4": "May",
+      "5": "Jun",
+      "6": "Jul",
+      "7": "Aug",
+      "8": "Sep",
+      "9": "Oct",
+      "10": "Nov",
+      "11": "Dec"
+    },
+    "helperEmpty": "Select the months when you repeat this class: we'll create a copy for each month with the same days and schedule.",
+    "helperWithCount": "{count, plural, one {# draft copy · auto-published 14 days before each start (or publish earlier from My classes).} other {# draft copies · auto-published 14 days before each start (or publish earlier from My classes).}}"
+  },
+  "perfil": {
+    "title": "My profile",
+    "subtitle": "This information appears on your public profile and classes",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Profile updated.",
+    "viewPublic": "View public profile"
+  },
+  "importarCsv": {
+    "title": "Bulk upload classes",
+    "subtitle": "Import multiple classes from a CSV or Excel file"
+  }
+}

@@ -54,6 +54,13 @@
     "description": "Parece que esta aula já terminou ou foi removida. Mas há muitas outras esperando por você.",
     "cta": "Explorar aulas"
   },
+  "becomeTeacherModal": {
+    "closeAria": "Fechar",
+    "title": "Quer ensinar na Kynea?",
+    "description": "Você vai completar um cadastro rápido de professor e poderá publicar suas próprias aulas. Sua conta de aluno passará a ser de professor — essa alteração não pode ser desfeita depois.",
+    "notNow": "Agora não",
+    "confirm": "Sim, quero ensinar"
+  },
   "classCard": {
     "classInCountry": "Aula em {country}",
     "finished": "Encerrada",

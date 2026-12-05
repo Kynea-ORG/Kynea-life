@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowRight, Clock, Rss } from 'lucide-react';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { ArrowRight, Clock, Globe, Rss } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import SmartImage from '@/components/SmartImage';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { Link } from '@/i18n/navigation';
+import { buildAlternates, buildLocalizedUrl, buildOpenGraph } from '@/lib/i18n/metadata';
+import { getIntlLocale } from '@/lib/i18n/format';
 import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
 import { fetchPublishedPosts, fetchBlogCategories } from '@/lib/blog/queries';
@@ -12,98 +17,109 @@ import {
   estimateReadingTime,
   pickFeaturedPost,
   publishedDateIso,
-  BLOG_TITLE,
-  BLOG_DESCRIPTION,
   BLOG_FALLBACK_IMAGE,
 } from '@/lib/blog/helpers';
 
-// generateMetadata (no un objeto estático) porque la imagen de og:image usa
-// la portada del post destacado — necesita la misma consulta que ya hace el
-// componente de la página (fetchPublishedPosts está cacheada, así que no es
-// una segunda llamada real a la base de datos).
-export async function generateMetadata(): Promise<Metadata> {
-  const posts = await fetchPublishedPosts();
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'blog.meta' });
+
+  const posts = locale === 'es' ? await fetchPublishedPosts() : [];
   const featured = pickFeaturedPost(posts);
-  // Mismo criterio que app/blog/[slug]/page.tsx: coverImage puede guardarse
-  // como ruta relativa (subida directa a Supabase Storage sin dominio) o ya
-  // absoluta — normalizar acá evita un og:image roto en el primer caso.
   const featuredImage = featured?.coverImage
     ? (featured.coverImage.startsWith('http') ? featured.coverImage : `${SITE_URL}${featured.coverImage}`)
     : undefined;
   const image = featuredImage || BLOG_FALLBACK_IMAGE;
 
+  const title = t('title');
+  const description = t('description');
+  const alternates = buildAlternates('/blog', locale);
+
   return {
-    title: BLOG_TITLE,
-    description: BLOG_DESCRIPTION,
+    title,
+    description,
     alternates: {
-      canonical: `${SITE_URL}/blog`,
+      ...alternates,
       types: { 'application/rss+xml': `${SITE_URL}/blog/rss.xml` },
     },
-    openGraph: {
-      title: BLOG_TITLE,
-      description: BLOG_DESCRIPTION,
-      url: `${SITE_URL}/blog`,
-      siteName: 'Kynea',
-      locale: 'es_PE',
+    openGraph: buildOpenGraph({
+      locale,
+      pathname: '/blog',
+      title,
+      description,
       type: 'website',
       images: [{ url: image }],
-    },
+    }),
     twitter: {
       card: 'summary_large_image',
-      title: BLOG_TITLE,
-      description: BLOG_DESCRIPTION,
+      title,
+      description,
       images: [image],
     },
   };
 }
 
-// Fecha + hora — antes solo se mostraba la fecha, y ni eso si publishedAt
-// era null (posts creados directo en 'published' vía admin sin pasar por un
-// flujo que setee published_at). displayDate() abajo cubre ese caso con
-// fallback a createdAt, que sí es NOT NULL siempre.
-function formatDate(iso: string): string {
+function formatBlogDate(iso: string, locale: AppLocale): string {
   const date = new Date(iso);
-  const datePart = date.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
-  const timePart = date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  const intlLocale = getIntlLocale(locale);
+  const datePart = date.toLocaleDateString(intlLocale, { day: '2-digit', month: 'long', year: 'numeric' });
+  const timePart = date.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' });
   return `${datePart} · ${timePart}`;
 }
 
-function displayDate(post: { publishedAt?: string; createdAt: string }): string {
-  return formatDate(publishedDateIso(post));
+function displayDate(post: { publishedAt?: string; createdAt: string }, locale: AppLocale): string {
+  return formatBlogDate(publishedDateIso(post), locale);
 }
 
 export default async function BlogIndexPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  const rawCategory = (params.categoria as string | undefined) || undefined;
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
+  const query = await searchParams;
+  const rawCategory = (query.categoria as string | undefined) || undefined;
   const category = rawCategory && rawCategory.toLowerCase() !== 'todas' ? rawCategory : undefined;
 
-  const [posts, categories] = await Promise.all([
-    fetchPublishedPosts(category),
-    fetchBlogCategories(),
+  // Actualmente todos los artículos en BD están redactados en español.
+  // Para evitar contenido duplicado en /en/blog y /pt/blog, solo consultamos
+  // artículos nativos en 'es' y en otros idiomas mostramos un estado claro
+  // con enlace directo al archivo en español (/blog).
+  const hasNativeArticles = locale === 'es';
+
+  const [posts, categories, t] = await Promise.all([
+    hasNativeArticles ? fetchPublishedPosts(category) : Promise.resolve([]),
+    hasNativeArticles ? fetchBlogCategories() : Promise.resolve([]),
+    getTranslations({ locale, namespace: 'blog' }),
   ]);
 
-  // El destacado prioriza el/los posts marcados is_featured=true (el más
-  // reciente entre ellos, por el mismo orden de fetchPublishedPosts) — antes
-  // era siempre implícitamente el más reciente, sin ningún control
-  // editorial. Sin ningún post marcado, cae al comportamiento de siempre.
   const featured = pickFeaturedPost(posts);
   const rest = posts.filter(p => p.id !== featured?.id);
-  // Mismo criterio de normalización que generateMetadata() más abajo.
   const featuredImage = featured?.coverImage
     ? (featured.coverImage.startsWith('http') ? featured.coverImage : `${SITE_URL}${featured.coverImage}`)
     : undefined;
 
+  const blogUrl = buildLocalizedUrl('/blog', locale);
+  const homeUrl = buildLocalizedUrl('/', locale);
+  const inLanguage = getIntlLocale(locale);
+
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Blog',
-    name: 'Blog de Kynea',
-    url: `${SITE_URL}/blog`,
-    description: BLOG_DESCRIPTION,
-    inLanguage: 'es-PE',
+    name: t('meta.blogName'),
+    url: blogUrl,
+    description: t('meta.description'),
+    inLanguage,
     ...(featuredImage && { image: featuredImage }),
     publisher: { '@type': 'Organization', name: 'Kynea', url: SITE_URL, logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.png` } },
   };
@@ -111,19 +127,17 @@ export default async function BlogIndexPage({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Inicio', item: SITE_URL },
-      { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_URL}/blog` },
+      { '@type': 'ListItem', position: 1, name: t('breadcrumbs.home'), item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: t('breadcrumbs.blog'), item: blogUrl },
     ],
   };
-  // ItemList de los posts visibles — le da a Google una lista explícita de
-  // URLs del blog más allá del sitemap, con el orden real que ve un lector.
   const itemListJsonLd = posts.length > 0 && {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     itemListElement: posts.map((post, i) => ({
       '@type': 'ListItem',
       position: i + 1,
-      url: `${SITE_URL}/blog/${post.slug}`,
+      url: buildLocalizedUrl(`/blog/${post.slug}`, locale),
       name: post.title,
     })),
   };
@@ -137,176 +151,177 @@ export default async function BlogIndexPage({
       )}
       <Header />
 
-      {/* Portada tipográfica: título + intro sobre el fondo blanco del
-          resto del sitio, sin foto de stock — un blog editorial se lee
-          bien sin una imagen genérica de portada, y evita el problema de
-          fondo (banner que a veces queda casi negro según qué tan oscura
-          sea la foto de turno detrás del degradado). Mismo tratamiento
-          tipográfico que un h1 normal de Kynea (font-black, tracking-tight),
-          no un one-off "modo revista". */}
       <div className="border-b border-neutral-100 bg-neutral-50">
         <div className="max-w-[1200px] mx-auto px-6 pt-14 pb-10 sm:pt-20 sm:pb-14">
-          <span className="text-[12px] font-bold uppercase tracking-widest text-primary">El blog de Kynea</span>
+          <span className="text-[12px] font-bold uppercase tracking-widest text-primary">{t('hero.eyebrow')}</span>
           <h1 className="text-[34px] sm:text-[48px] font-black text-neutral-900 tracking-tight leading-[1.08] mt-3 max-w-[18ch]">
-            Historias y guías para vivir la danza en Latinoamérica.
+            {t('hero.title')}
           </h1>
           <p className="text-neutral-600 text-[15px] sm:text-[17px] mt-4 max-w-[56ch] leading-relaxed">
-            Estilos, academias, bienestar y las historias de quienes se animaron a bailar.
+            {t('hero.subtitle')}
           </p>
         </div>
       </div>
 
       <div className="max-w-[1200px] mx-auto px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 mt-8 mb-10">
-          {categories.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/blog"
-                className={`text-[13px] font-semibold px-3.5 py-1.5 rounded-full border shadow-sm transition-colors ${
-                  !category ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-200 text-neutral-600 hover:border-primary hover:text-primary'
-                }`}
-              >
-                Todas
-              </Link>
-              {categories.map(c => (
-                <TrackedCategoryLink
-                  key={c}
-                  category={c}
-                  href={`/blog?categoria=${encodeURIComponent(c)}`}
-                  className={`text-[13px] font-semibold px-3.5 py-1.5 rounded-full border shadow-sm transition-colors ${
-                    category === c ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-200 text-neutral-600 hover:border-primary hover:text-primary'
-                  }`}
-                >
-                  {c}
-                </TrackedCategoryLink>
-              ))}
+        {!hasNativeArticles ? (
+          <div className="max-w-xl mx-auto text-center py-20 sm:py-28">
+            <div className="w-14 h-14 rounded-2xl bg-primary-bg flex items-center justify-center mx-auto mb-5">
+              <Globe className="w-7 h-7 text-primary" aria-hidden="true" />
             </div>
-          )}
-          <a
-            href="/blog/rss.xml"
-            className="flex items-center gap-1.5 text-[12.5px] font-semibold text-neutral-400 hover:text-primary transition-colors shrink-0"
-          >
-            <Rss className="w-3.5 h-3.5" /> RSS
-          </a>
-        </div>
-
-        {posts.length === 0 ? (
-          <div className="text-center py-24 text-neutral-400">
-            <p className="text-[15px]">
-              {category ? `Todavía no hay posts en "${category}".` : 'Todavía no hay posts publicados.'}
+            <h2 className="text-[22px] sm:text-[26px] font-black text-neutral-900 tracking-tight mb-3">
+              {t('localeFallback.title')}
+            </h2>
+            <p className="text-[15px] text-neutral-600 leading-relaxed mb-7">
+              {t('localeFallback.description')}
             </p>
+            <Link
+              href="/blog"
+              locale="es"
+              prefetch={false}
+              className="btn-dark inline-flex items-center gap-2"
+            >
+              {t('localeFallback.cta')}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         ) : (
-          <div className="pb-16">
-            {/* Destacado — el más reciente, como card partida en dos
-                (foto | texto) en vez de texto sobre la propia foto: el
-                título siempre queda sobre fondo blanco, legible pase lo
-                que pase con la foto, y la card usa el mismo lenguaje
-                (borde, radius, tags) que el resto de la grilla en vez de
-                un tratamiento "portada de revista" aparte. */}
-            <TrackedPostLink
-              href={`/blog/${featured.slug}`}
-              postSlug={featured.slug}
-              postTitle={featured.title}
-              category={featured.category}
-              listName="blog_home_featured"
-              className="group grid sm:grid-cols-2 rounded-lg border border-neutral-200 overflow-hidden mb-14 transition-[box-shadow,border-color] duration-150 ease-out hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(17,17,17,0.08)]"
-            >
-              <div className="relative aspect-[16/10] sm:aspect-auto bg-neutral-100 overflow-hidden">
-                {featured.coverImage ? (
-                  <SmartImage
-                    src={featured.coverImage}
-                    alt={featured.title}
-                    fill
-                    sizes="(min-width: 640px) 600px, 100vw"
-                    priority
-                    className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                    style={{ objectPosition: featured.coverImagePosition }}
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-primary-bg to-neutral-100" />
-                )}
-              </div>
-              <div className="flex flex-col justify-center p-6 sm:p-10">
-                <div className="flex items-center gap-2 mb-4">
-                  <span className="badge-black text-[11px]">Destacado</span>
-                  {featured.category && <span className="badge-purple-soft text-[11px]">{featured.category}</span>}
-                </div>
-                <h2 className="text-[22px] sm:text-[28px] font-black text-neutral-900 leading-[1.15] tracking-tight mb-3 group-hover:text-primary transition-colors">
-                  {featured.title}
-                </h2>
-                {featured.excerpt && (
-                  <p className="text-[14.5px] text-neutral-600 leading-relaxed line-clamp-3 mb-5">
-                    {featured.excerpt}
-                  </p>
-                )}
-                {/* flex-wrap + whitespace-nowrap por elemento (no en toda la
-                    fila): sin esto, en pantallas angostas la fecha larga
-                    ("18 de setiembre de 2026 · 12:57 a. m.") se partía a la
-                    mitad de la palabra dentro de su propio <span> mientras
-                    "2 min" y "Leer artículo" quedaban centrados verticalmente
-                    al lado — la fila entera se veía descuadrada. Ahora cada
-                    elemento se mantiene en una sola línea y, si no entran
-                    todos, la fila entera salta de línea antes de partir texto. */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-neutral-500 mt-auto">
-                  <span className="whitespace-nowrap">{displayDate(featured)}</span>
-                  <span className="flex items-center gap-1 whitespace-nowrap"><Clock className="w-3 h-3" /> {estimateReadingTime(featured.content)} min</span>
-                  {/* Acción en morado (no negro) — el color de marca marca
-                      qué es clickeable en la card, en vez de una card entera
-                      teñida. */}
-                  <span className="flex items-center gap-1.5 text-primary font-bold whitespace-nowrap group-hover:gap-2.5 transition-[gap]">
-                    Leer artículo <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            </TrackedPostLink>
-
-            {rest.length > 0 && (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {rest.map(post => (
-                  <TrackedPostLink
-                    key={post.id}
-                    href={`/blog/${post.slug}`}
-                    postSlug={post.slug}
-                    postTitle={post.title}
-                    category={post.category}
-                    listName="blog_home_grid"
-                    className="group flex flex-col rounded-lg border border-neutral-200 overflow-hidden transition-[box-shadow,border-color,transform] duration-150 ease-out hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(17,17,17,0.08)] hover:-translate-y-0.5"
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-4 mt-8 mb-10">
+              {categories.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/blog"
+                    className={`text-[13px] font-semibold px-3.5 py-1.5 rounded-full border shadow-sm transition-colors ${
+                      !category ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-200 text-neutral-600 hover:border-primary hover:text-primary'
+                    }`}
                   >
-                    <div className="relative w-full aspect-[16/10] overflow-hidden bg-neutral-100">
-                      {post.coverImage ? (
-                        <SmartImage
-                          src={post.coverImage}
-                          alt={post.title}
-                          fill
-                          sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 90vw"
-                          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                          style={{ objectPosition: post.coverImagePosition }}
-                        />
-                      ) : (
-                        <div className="absolute inset-0 bg-gradient-to-br from-primary-bg to-neutral-100" />
-                      )}
-                      <span className="absolute top-3 right-3 badge-black text-[11px] gap-1">
-                        <Clock className="w-3 h-3" /> {estimateReadingTime(post.content)} min
+                    {t('filters.all')}
+                  </Link>
+                  {categories.map(c => (
+                    <TrackedCategoryLink
+                      key={c}
+                      category={c}
+                      href={`/blog?categoria=${encodeURIComponent(c)}`}
+                      className={`text-[13px] font-semibold px-3.5 py-1.5 rounded-full border shadow-sm transition-colors ${
+                        category === c ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-200 text-neutral-600 hover:border-primary hover:text-primary'
+                      }`}
+                    >
+                      {c}
+                    </TrackedCategoryLink>
+                  ))}
+                </div>
+              )}
+              <a
+                href="/blog/rss.xml"
+                className="flex items-center gap-1.5 text-[12.5px] font-semibold text-neutral-400 hover:text-primary transition-colors shrink-0"
+              >
+                <Rss className="w-3.5 h-3.5" /> {t('filters.rss')}
+              </a>
+            </div>
+
+            {posts.length === 0 ? (
+              <div className="text-center py-24 text-neutral-400">
+                <p className="text-[15px]">
+                  {category ? t('empty.inCategory', { category }) : t('empty.general')}
+                </p>
+              </div>
+            ) : (
+              <div className="pb-16">
+                <TrackedPostLink
+                  href={`/blog/${featured.slug}`}
+                  postSlug={featured.slug}
+                  postTitle={featured.title}
+                  category={featured.category}
+                  listName="blog_home_featured"
+                  className="group grid sm:grid-cols-2 rounded-lg border border-neutral-200 overflow-hidden mb-14 transition-[box-shadow,border-color] duration-150 ease-out hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(17,17,17,0.08)]"
+                >
+                  <div className="relative aspect-[16/10] sm:aspect-auto bg-neutral-100 overflow-hidden">
+                    {featured.coverImage ? (
+                      <SmartImage
+                        src={featured.coverImage}
+                        alt={featured.title}
+                        fill
+                        sizes="(min-width: 640px) 600px, 100vw"
+                        priority
+                        className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                        style={{ objectPosition: featured.coverImagePosition }}
+                      />
+                    ) : (
+                      <div className="absolute inset-0 bg-gradient-to-br from-primary-bg to-neutral-100" />
+                    )}
+                  </div>
+                  <div className="flex flex-col justify-center p-6 sm:p-10">
+                    <div className="flex items-center gap-2 mb-4">
+                      <span className="badge-black text-[11px]">{t('article.featured')}</span>
+                      {featured.category && <span className="badge-purple-soft text-[11px]">{featured.category}</span>}
+                    </div>
+                    <h2 className="text-[22px] sm:text-[28px] font-black text-neutral-900 leading-[1.15] tracking-tight mb-3 group-hover:text-primary transition-colors">
+                      {featured.title}
+                    </h2>
+                    {featured.excerpt && (
+                      <p className="text-[14.5px] text-neutral-600 leading-relaxed line-clamp-3 mb-5">
+                        {featured.excerpt}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-neutral-500 mt-auto">
+                      <span className="whitespace-nowrap">{displayDate(featured, locale)}</span>
+                      <span className="flex items-center gap-1 whitespace-nowrap">
+                        <Clock className="w-3 h-3" /> {t('article.minShort', { minutes: estimateReadingTime(featured.content) })}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-primary font-bold whitespace-nowrap group-hover:gap-2.5 transition-[gap]">
+                        {t('article.readArticle')} <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <div className="p-5 flex-1 flex flex-col">
-                      {post.category && (
-                        <span className="badge-purple-soft text-[11px] self-start mb-2.5">{post.category}</span>
-                      )}
-                      {/* Título vira a morado en hover — la señal de "esto es
-                          un link" es de marca, no una card entera teñida. */}
-                      <h2 className="text-[17px] font-bold text-neutral-900 group-hover:text-primary leading-snug mb-2 transition-colors">{post.title}</h2>
-                      {post.excerpt && (
-                        <p className="text-[13.5px] text-neutral-600 leading-relaxed line-clamp-3 mb-3">{post.excerpt}</p>
-                      )}
-                      <p className="text-[12px] text-neutral-400 mt-auto">{displayDate(post)}</p>
-                    </div>
-                  </TrackedPostLink>
-                ))}
+                  </div>
+                </TrackedPostLink>
+
+                {rest.length > 0 && (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {rest.map(post => (
+                      <TrackedPostLink
+                        key={post.id}
+                        href={`/blog/${post.slug}`}
+                        postSlug={post.slug}
+                        postTitle={post.title}
+                        category={post.category}
+                        listName="blog_home_grid"
+                        className="group flex flex-col rounded-lg border border-neutral-200 overflow-hidden transition-[box-shadow,border-color,transform] duration-150 ease-out hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(17,17,17,0.08)] hover:-translate-y-0.5"
+                      >
+                        <div className="relative w-full aspect-[16/10] overflow-hidden bg-neutral-100">
+                          {post.coverImage ? (
+                            <SmartImage
+                              src={post.coverImage}
+                              alt={post.title}
+                              fill
+                              sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 90vw"
+                              className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                              style={{ objectPosition: post.coverImagePosition }}
+                            />
+                          ) : (
+                            <div className="absolute inset-0 bg-gradient-to-br from-primary-bg to-neutral-100" />
+                          )}
+                          <span className="absolute top-3 right-3 badge-black text-[11px] gap-1">
+                            <Clock className="w-3 h-3" /> {t('article.minShort', { minutes: estimateReadingTime(post.content) })}
+                          </span>
+                        </div>
+                        <div className="p-5 flex-1 flex flex-col">
+                          {post.category && (
+                            <span className="badge-purple-soft text-[11px] self-start mb-2.5">{post.category}</span>
+                          )}
+                          <h2 className="text-[17px] font-bold text-neutral-900 group-hover:text-primary leading-snug mb-2 transition-colors">{post.title}</h2>
+                          {post.excerpt && (
+                            <p className="text-[13.5px] text-neutral-600 leading-relaxed line-clamp-3 mb-3">{post.excerpt}</p>
+                          )}
+                          <p className="text-[12px] text-neutral-400 mt-auto">{displayDate(post, locale)}</p>
+                        </div>
+                      </TrackedPostLink>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
 

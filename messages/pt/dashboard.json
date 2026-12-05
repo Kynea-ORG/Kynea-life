@@ -1,0 +1,296 @@
+{
+  "layout": {
+    "academiaPendingBanner": "Sua academia está em análise — você poderá publicar aulas assim que a aprovarmos. Enquanto isso, pode configurar seu perfil e salvar rascunhos."
+  },
+  "sidebar": {
+    "badges": {
+      "alumno": "Aluno",
+      "profesor": "Professor",
+      "academia": "Academia",
+      "superuser": "Superusuário"
+    },
+    "nav": {
+      "home": "Início",
+      "myClasses": "Minhas aulas",
+      "createClass": "Criar aula",
+      "bulkUpload": "Enviar aulas em massa",
+      "profile": "Perfil",
+      "settings": "Configurações",
+      "admin": "Admin"
+    },
+    "operatingFrom": "Operando de:",
+    "switchToSuperuser": "Mudar para Superusuário",
+    "backToMyAccount": "Voltar à minha conta",
+    "switching": "Trocando…",
+    "logout": "Sair",
+    "loggingOut": "Saindo…",
+    "profileAlt": "Perfil"
+  },
+  "noticeBar": {
+    "cuenta_existente": {
+      "title": "Você já tem uma conta",
+      "body": "Encontramos uma conta existente com este e-mail. Você entrou com o seu perfil atual."
+    },
+    "understood": "Entendi"
+  },
+  "academiaWelcome": {
+    "fallbackName": "academia",
+    "title": "Parabéns, {name}!",
+    "subtitle": "Sua academia foi aprovada — agora você faz parte da Kynea como academia.",
+    "benefits": {
+      "unlimited": "Publique todas as suas aulas sem restrições",
+      "featured": "Apareça na seção em destaque \"Academias\" na página inicial",
+      "badge": "Selo exclusivo de Academia no seu perfil público",
+      "profile": "Capa, equipe e unidades no seu perfil — mais profissional"
+    },
+    "cta": "Começar a publicar"
+  },
+  "academiaConversion": {
+    "pendingNotice": "Sua solicitação para se tornar academia está em análise. Você continua operando como professor, sem restrições.",
+    "title": "Você dirige uma academia?",
+    "description": "Converta sua conta e gerencie tudo em um só lugar. Você não perde suas aulas nem seu perfil atual.",
+    "retrySuffix": "Você pode tentar novamente.",
+    "cta": "Solicitar mudança"
+  },
+  "profesorConversion": {
+    "title": "Quer ensinar na Kynea?",
+    "description": "Publique suas próprias aulas e gerencie seus alunos. Você mantém seu perfil e suas aulas salvas.",
+    "cta": "Tornar-me professor"
+  },
+  "becomeTeacherModal": {
+    "closeAria": "Fechar",
+    "title": "Quer ensinar na Kynea?",
+    "description": "Você vai completar um cadastro rápido de professor e poderá publicar suas próprias aulas. Sua conta de aluno passará a ser de professor — essa alteração não pode ser desfeita depois.",
+    "notNow": "Agora não",
+    "confirm": "Sim, quero ensinar"
+  },
+  "home": {
+    "greeting": "Olá, {name}",
+    "fallbackName": "professor",
+    "superuserName": "Superusuário",
+    "subtitle": "Aqui está o resumo da sua atividade",
+    "superuserSubtitle": "Gerencie as aulas atribuídas a contas registradas e organizadores externos",
+    "bulkUpload": "Enviar aulas em massa",
+    "createClass": "Criar aula",
+    "metrics": {
+      "managedTotal": "Total gerenciadas",
+      "classViews": "Visualizações das aulas",
+      "yourClassViews": "Visualizações das suas aulas",
+      "profileViews": "Visitas ao seu perfil",
+      "published": "Publicadas"
+    },
+    "draftAlert": "{count, plural, one {Você tem # rascunho não publicado} other {Você tem # rascunhos não publicados}}",
+    "viewDrafts": "Ver rascunhos",
+    "publishedClasses": "Aulas publicadas",
+    "viewAll": "Ver todas",
+    "noPublished": "Você ainda não tem aulas publicadas",
+    "viewsCount": "{count} visualizações",
+    "contactsCount": "{count} contatos",
+    "view": "Ver",
+    "quickActions": {
+      "createTitle": "Criar nova aula",
+      "createSubtitle": "Publique em minutos",
+      "bulkTitle": "Enviar aulas em massa",
+      "bulkSubtitle": "A partir de um arquivo CSV"
+    }
+  },
+  "alumno": {
+    "greeting": "Olá, {name}",
+    "fallbackName": "bem-vindo",
+    "subtitle": "Descubra e salve suas aulas favoritas",
+    "savedBadge": "{count, plural, one {# salva} other {# salvas}}",
+    "exploreClasses": "Explorar aulas",
+    "savedClassesTitle": "Aulas salvas",
+    "emptyTitle": "Nenhuma aula salva ainda",
+    "emptyDescription": "Explore aulas e clique em \"Salvar aula\" para encontrá-las aqui.",
+    "exploreCtaTitle": "Descubra mais aulas",
+    "exploreCtaSubtitle": "Salsa, bachata, heels e mais estilos perto de você"
+  },
+  "contactos": {
+    "title": "Contatos e interações",
+    "subtitle": "{count, plural, one {Métricas reais da sua # aula publicada} other {Métricas reais das suas # aulas publicadas}}",
+    "totalContacts": "Contatos totais",
+    "totalViews": "Visualizações totais",
+    "totalSaved": "Salvos",
+    "emptyTitle": "Você ainda não tem aulas publicadas",
+    "emptySubtitle": "Publique sua primeira aula para ver as métricas aqui",
+    "table": {
+      "class": "Aula",
+      "contacts": "Contatos",
+      "views": "Visualizações",
+      "saved": "Salvos"
+    },
+    "footnote": "Os contatos são registrados quando um aluno clica no WhatsApp ou Instagram na página da sua aula."
+  },
+  "settings": {
+    "title": "Configurações",
+    "subtitle": "Gerencie suas preferências e segurança",
+    "language": {
+      "title": "Idioma",
+      "subtitle": "Escolha o idioma da interface da Kynea",
+      "label": "Idioma preferido",
+      "saving": "Atualizando idioma…",
+      "saved": "Idioma atualizado.",
+      "error": "Não foi possível atualizar o idioma."
+    },
+    "visibility": {
+      "title": "Visibilidade",
+      "subtitle": "Controle como você aparece nas buscas",
+      "showWhatsapp": "Mostrar meu número de WhatsApp",
+      "showSpots": "Mostrar número de vagas disponíveis",
+      "whatsappVisible": "Seu WhatsApp agora está visível no seu perfil público.",
+      "whatsappHidden": "Seu WhatsApp não aparece mais no seu perfil público.",
+      "spotsVisible": "O número de vagas agora está visível nas suas aulas.",
+      "spotsHidden": "O número de vagas não aparece mais nas suas aulas.",
+      "saveError": "Não foi possível salvar a alteração."
+    },
+    "security": {
+      "title": "Privacidade e segurança",
+      "subtitle": "Gerencie sua senha e dados pessoais",
+      "currentPassword": "Senha atual",
+      "newPassword": "Nova senha",
+      "newPasswordPlaceholder": "Mínimo de 8 caracteres",
+      "confirmPassword": "Confirmar nova senha",
+      "passwordMismatch": "As senhas não coincidem",
+      "savePassword": "Alterar senha",
+      "saving": "Salvando…",
+      "updated": "Senha atualizada.",
+      "twoFactor": "Autenticação em dois fatores",
+      "comingSoon": "Em breve",
+      "errors": {
+        "samePassword": "A nova senha deve ser diferente da anterior.",
+        "weakPassword": "A senha é muito fraca. Use pelo menos 8 caracteres.",
+        "invalidCredentials": "A senha atual está incorreta.",
+        "generic": "Não foi possível atualizar a senha. Tente novamente.",
+        "minLength": "A nova senha deve ter pelo menos 8 caracteres.",
+        "mismatch": "As novas senhas não coincidem.",
+        "session": "Não foi possível verificar sua sessão. Faça login novamente."
+      }
+    },
+    "dangerZone": {
+      "title": "Zona de perigo",
+      "subtitle": "Esta ação é irreversível. Proceda com cuidado.",
+      "confirmPrompt": "Tem certeza de que deseja excluir sua conta? Todo o seu conteúdo será removido.",
+      "confirmCta": "Sim, excluir minha conta",
+      "deleting": "Excluindo…",
+      "cancel": "Cancelar",
+      "deleteCta": "Excluir minha conta",
+      "deleteError": "Não foi possível excluir a conta."
+    }
+  },
+  "misClases": {
+    "title": "Minhas aulas",
+    "totalClasses": "{count, plural, one {# aula no total} other {# aulas no total}}",
+    "tableAria": "Minhas aulas",
+    "createClass": "Criar aula",
+    "newClass": "Nova aula",
+    "academiaPendingTitle": "Academia em análise",
+    "academiaPendingBody": "Sua conta de academia está sendo analisada pela equipe da Kynea. Durante este período você pode criar e salvar todas as suas aulas como rascunho. Assim que sua conta for aprovada, poderá publicá-las imediatamente.",
+    "tabs": {
+      "all": "Todas",
+      "published": "Publicadas",
+      "draft": "Rascunhos",
+      "finished": "Encerradas",
+      "paused": "Pausadas",
+      "archived": "Arquivadas"
+    },
+    "columns": {
+      "class": "Aula",
+      "type": "Tipo",
+      "schedule": "Horário",
+      "spots": "Vagas",
+      "price": "Preço",
+      "views": "Visualizações",
+      "status": "Status",
+      "actions": "Ações"
+    },
+    "viewsCount": "{count, plural, one {# visualização} other {# visualizações}}",
+    "externalOrganizer": "Organizador externo: {name}",
+    "assignedTo": "Atribuída a: {name}",
+    "deleteConfirm": "Excluir?",
+    "yesDelete": "Sim, excluir",
+    "cancel": "Cancelar",
+    "series": {
+      "badge": "Série",
+      "completeProfile": "Completar perfil"
+    },
+    "actions": {
+      "edit": "Editar",
+      "view": "Ver aula",
+      "duplicate": "Duplicar",
+      "publish": "Publicar",
+      "hide": "Ocultar",
+      "pause": "Pausar",
+      "archive": "Arquivar",
+      "restore": "Restaurar",
+      "delete": "Excluir",
+      "cancelAutoPublish": "Cancelar publicação automática"
+    },
+    "status": {
+      "published": "Publicada",
+      "draft": "Rascunho",
+      "finished": "Encerrada",
+      "paused": "Pausada",
+      "archived": "Arquivada"
+    },
+    "empty": {
+      "title": "Sem aulas nesta categoria",
+      "allSubtitle": "Você ainda não tem aulas aqui.",
+      "filteredSubtitle": "Você ainda não tem aulas aqui."
+    }
+  },
+  "wizard": {
+    "stepProgress": "Passo {current} de {total}",
+    "cancelAndExit": "Cancelar e sair",
+    "progressAria": "Progresso",
+    "createTitle": "Criar aula",
+    "editTitle": "Editar aula"
+  },
+  "yearMonthPicker": {
+    "title": "Repetir esta aula em outros meses",
+    "groupAria": "Meses do ano",
+    "startMonthSuffix": "(mês inicial)",
+    "months": {
+      "0": "Janeiro",
+      "1": "Fevereiro",
+      "2": "Março",
+      "3": "Abril",
+      "4": "Maio",
+      "5": "Junho",
+      "6": "Julho",
+      "7": "Agosto",
+      "8": "Setembro",
+      "9": "Outubro",
+      "10": "Novembro",
+      "11": "Dezembro"
+    },
+    "shortMonths": {
+      "0": "Jan",
+      "1": "Fev",
+      "2": "Mar",
+      "3": "Abr",
+      "4": "Mai",
+      "5": "Jun",
+      "6": "Jul",
+      "7": "Ago",
+      "8": "Set",
+      "9": "Out",
+      "10": "Nov",
+      "11": "Dez"
+    },
+    "helperEmpty": "Selecione os meses em que você repete esta aula: criamos uma cópia para cada mês com os mesmos dias e horários.",
+    "helperWithCount": "{count, plural, one {# cópia em rascunho · publicada automaticamente 14 dias antes do início (ou publique antes em Minhas aulas).} other {# cópias em rascunho · publicadas automaticamente 14 dias antes do início (ou publique antes em Minhas aulas).}}"
+  },
+  "perfil": {
+    "title": "Meu perfil",
+    "subtitle": "Estas informações aparecem no seu perfil público e nas suas aulas",
+    "save": "Salvar alterações",
+    "saving": "Salvando…",
+    "saved": "Perfil atualizado.",
+    "viewPublic": "Ver perfil público"
+  },
+  "importarCsv": {
+    "title": "Enviar aulas em massa",
+    "subtitle": "Importe várias aulas de um arquivo CSV ou Excel"
+  }
+}

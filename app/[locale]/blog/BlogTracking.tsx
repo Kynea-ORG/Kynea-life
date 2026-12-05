@@ -1,13 +1,8 @@
 'use client';
-import Link from 'next/link';
 import type { ComponentProps } from 'react';
+import { Link } from '@/i18n/navigation';
 import { trackSelectPost, trackBlogCategoryFilter } from '@/lib/analytics';
 
-// app/blog/page.tsx es un Server Component (necesita await fetchPublishedPosts
-// antes de renderizar) — estos dos wrappers son los únicos pedazos que
-// necesitan ser 'use client', para poder engancharle un onClick de tracking
-// a un <Link> sin convertir toda la página. Mismo patrón que ClassCard.tsx
-// (trackSelectItem) para las clases.
 export function TrackedPostLink({
   postSlug, postTitle, category, listName, ...linkProps
 }: {

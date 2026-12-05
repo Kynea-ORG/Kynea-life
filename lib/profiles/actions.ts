@@ -1,7 +1,10 @@
 'use server';
+import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
+import { isAppLocale } from '@/lib/i18n/paths';
+import type { AppLocale } from '@/i18n/routing';
 import { extractSocialHandle, buildWebsiteUrl } from '@/lib/utils';
 
 export async function updateProfile(updates: {
@@ -275,6 +278,56 @@ export async function dismissAcademiaWelcome() {
     .update({ academia_welcome_seen_at: new Date().toISOString() })
     .eq('id', user.id);
   if (error) throw new Error(error.message);
+
+  revalidatePath('/dashboard', 'layout');
+}
+
+/**
+ * Actualiza el idioma preferido del usuario:
+ * 1) Cookie NEXT_LOCALE (usada por next-intl middleware)
+ * 2) user_metadata.locale en Supabase Auth
+ * 3) profiles.preferred_locale (best-effort; ignora si la columna aún no existe en BD)
+ */
+export async function updatePreferredLocale(locale: AppLocale) {
+  if (!isAppLocale(locale)) {
+    throw new Error('Invalid locale');
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('No autenticado');
+
+  const cookieStore = await cookies();
+  cookieStore.set('NEXT_LOCALE', locale, {
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
+  });
+
+  const { error: authError } = await supabase.auth.updateUser({
+    data: { locale },
+  });
+  if (authError) throw new Error(authError.message);
+
+  // Best-effort: no romper si la columna preferred_locale aún no existe en BD.
+  try {
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update({ preferred_locale: locale })
+      .eq('id', user.id);
+
+    if (
+      profileError &&
+      profileError.code !== '42703' &&
+      profileError.code !== 'PGRST204' &&
+      !profileError.message.toLowerCase().includes('preferred_locale')
+    ) {
+      // Log non-schema errors without breaking the user's locale switch
+      console.warn('updatePreferredLocale profile sync warning:', profileError.message);
+    }
+  } catch {
+    // Ignore when column does not exist yet
+  }
 
   revalidatePath('/dashboard', 'layout');
 }

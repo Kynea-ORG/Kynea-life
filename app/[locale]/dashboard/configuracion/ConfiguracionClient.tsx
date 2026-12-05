@@ -1,27 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Shield, Globe, Eye, EyeOff, Loader2, Check } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { Shield, Globe, Languages, Eye, EyeOff, Loader2, Check } from 'lucide-react';
+import { LOCALES, type AppLocale } from '@/i18n/routing';
+import { useRouter } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { updateProfile } from '@/lib/profiles/actions';
+import { updateProfile, updatePreferredLocale } from '@/lib/profiles/actions';
 import { deleteAccount } from '@/lib/auth/actions';
 import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
 import ErrorBanner from '@/components/ErrorBanner';
 
 type Role = 'alumno' | 'profesor' | 'academia';
 
-function getPasswordErrorMessage(msg: string): string {
-  const m = msg.toLowerCase();
-  if (m.includes('same password') || m.includes('different from the old'))
-    return 'La nueva contraseña debe ser diferente a la anterior.';
-  if (m.includes('weak') || m.includes('too short'))
-    return 'La contraseña es muy débil. Usa al menos 8 caracteres.';
-  if (m.includes('invalid login credentials'))
-    return 'La contraseña actual no es correcta.';
-  return 'No se pudo actualizar la contraseña. Intenta de nuevo.';
-}
-
 function ChangePasswordForm() {
+  const t = useTranslations('dashboard.settings.security');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -34,14 +26,25 @@ function ChangePasswordForm() {
 
   const confirmMismatch = confirm.length > 0 && password !== confirm;
 
+  function getPasswordErrorMessage(msg: string): string {
+    const m = msg.toLowerCase();
+    if (m.includes('same password') || m.includes('different from the old'))
+      return t('errors.samePassword');
+    if (m.includes('weak') || m.includes('too short'))
+      return t('errors.weakPassword');
+    if (m.includes('invalid login credentials'))
+      return t('errors.invalidCredentials');
+    return t('errors.generic');
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (password.length < 8) {
-      setError('La nueva contraseña debe tener al menos 8 caracteres.');
+      setError(t('errors.minLength'));
       return;
     }
     if (password !== confirm) {
-      setError('Las contraseñas nuevas no coinciden.');
+      setError(t('errors.mismatch'));
       return;
     }
     setError('');
@@ -51,15 +54,11 @@ function ChangePasswordForm() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user?.email) {
-      setError('No se pudo verificar tu sesión. Vuelve a iniciar sesión.');
+      setError(t('errors.session'));
       setLoading(false);
       return;
     }
 
-    // supabase-js has no "verify current password" call — re-authenticate
-    // with it instead, so a shared/left-open session can't be used to lock
-    // the real owner out (relevant here: every teacher account we created
-    // for them currently shares the same starter password).
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: user.email,
       password: current,
@@ -89,11 +88,11 @@ function ChangePasswordForm() {
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {success && (
         <div className="flex items-center gap-2 bg-green-bg border-l-4 border-green text-[13px] font-medium px-4 py-3 rounded-lg text-green-text animate-fade-in">
-          <Check className="w-4 h-4 shrink-0" /> Contraseña actualizada.
+          <Check className="w-4 h-4 shrink-0" /> {t('updated')}
         </div>
       )}
       <div>
-        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Contraseña actual</label>
+        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('currentPassword')}</label>
         <div className="relative">
           <input
             type={showCurrent ? 'text' : 'password'}
@@ -112,13 +111,13 @@ function ChangePasswordForm() {
         </div>
       </div>
       <div>
-        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Nueva contraseña</label>
+        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('newPassword')}</label>
         <div className="relative">
           <input
             type={showPass ? 'text' : 'password'}
             value={password}
             onChange={e => setPassword(e.target.value)}
-            placeholder="Mínimo 8 caracteres"
+            placeholder={t('newPasswordPlaceholder')}
             minLength={8}
             required
             className="input pr-11"
@@ -133,7 +132,7 @@ function ChangePasswordForm() {
         </div>
       </div>
       <div>
-        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Confirmar nueva contraseña</label>
+        <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('confirmPassword')}</label>
         <div className="relative">
           <input
             type={showConfirm ? 'text' : 'password'}
@@ -151,7 +150,7 @@ function ChangePasswordForm() {
           </button>
         </div>
         {confirmMismatch && (
-          <p className="text-xs text-red mt-1 animate-fade-in">Las contraseñas no coinciden</p>
+          <p className="text-xs text-red mt-1 animate-fade-in">{t('passwordMismatch')}</p>
         )}
       </div>
       <button
@@ -160,7 +159,7 @@ function ChangePasswordForm() {
         className="btn-primary flex items-center justify-center gap-2"
       >
         {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-        {loading ? 'Guardando…' : 'Cambiar contraseña'}
+        {loading ? t('saving') : t('savePassword')}
       </button>
     </form>
   );
@@ -175,8 +174,17 @@ export default function ConfiguracionClient({
   showWhatsapp: boolean;
   showSpots: boolean;
 }) {
+  const t = useTranslations('dashboard.settings');
+  const tLang = useTranslations('common.language');
+  const rawLocale = useLocale();
+  const activeLocale: AppLocale = (LOCALES as readonly string[]).includes(rawLocale)
+    ? (rawLocale as AppLocale)
+    : 'es';
   const router = useRouter();
   const isTeacher = role !== 'alumno';
+  const [pendingLocale, setPendingLocale] = useState<AppLocale | null>(null);
+  const selectedLocale = pendingLocale ?? activeLocale;
+  const savingLocale = pendingLocale !== null;
   const [showWhatsapp, setShowWhatsapp] = useState(initialShowWhatsapp);
   const [savingWhatsapp, setSavingWhatsapp] = useState(false);
   const [showSpots, setShowSpots] = useState(initialShowSpots);
@@ -200,6 +208,22 @@ export default function ConfiguracionClient({
     setToastOpen(true);
   };
 
+  async function handleLocaleChange(nextLocale: AppLocale) {
+    if (nextLocale === selectedLocale || savingLocale) return;
+    setPendingLocale(nextLocale);
+    try {
+      await updatePreferredLocale(nextLocale);
+      showToast(t('language.saved'), 'success');
+      router.replace('/dashboard/configuracion', { locale: nextLocale });
+      router.refresh();
+    } catch (err) {
+      setPendingLocale(null);
+      showToast(err instanceof Error ? err.message : t('language.error'), 'error');
+    } finally {
+      setPendingLocale(null);
+    }
+  }
+
   async function handleToggleWhatsapp(checked: boolean) {
     const previous = showWhatsapp;
     setShowWhatsapp(checked);
@@ -207,12 +231,12 @@ export default function ConfiguracionClient({
     try {
       await updateProfile({ show_whatsapp: checked });
       showToast(
-        checked ? 'Tu WhatsApp ahora es visible en tu perfil público.' : 'Tu WhatsApp ya no aparece en tu perfil público.',
+        checked ? t('visibility.whatsappVisible') : t('visibility.whatsappHidden'),
         'success'
       );
     } catch (err) {
       setShowWhatsapp(previous);
-      showToast(err instanceof Error ? err.message : 'No se pudo guardar el cambio.', 'error');
+      showToast(err instanceof Error ? err.message : t('visibility.saveError'), 'error');
     } finally {
       setSavingWhatsapp(false);
     }
@@ -225,12 +249,12 @@ export default function ConfiguracionClient({
     try {
       await updateProfile({ show_spots: checked });
       showToast(
-        checked ? 'El número de cupos ahora es visible en tus clases.' : 'El número de cupos ya no aparece en tus clases.',
+        checked ? t('visibility.spotsVisible') : t('visibility.spotsHidden'),
         'success'
       );
     } catch (err) {
       setShowSpots(previous);
-      showToast(err instanceof Error ? err.message : 'No se pudo guardar el cambio.', 'error');
+      showToast(err instanceof Error ? err.message : t('visibility.saveError'), 'error');
     } finally {
       setSavingSpots(false);
     }
@@ -245,7 +269,7 @@ export default function ConfiguracionClient({
     } catch (err) {
       setDeletingAccount(false);
       setConfirmDeleteAccount(false);
-      showToast(err instanceof Error ? err.message : 'No se pudo eliminar la cuenta.', 'error');
+      showToast(err instanceof Error ? err.message : t('dangerZone.deleteError'), 'error');
     }
   }
 
@@ -262,11 +286,53 @@ export default function ConfiguracionClient({
       )}
 
       <div className="mb-6">
-        <h1 className="text-2xl font-black text-neutral-900">Configuración</h1>
-        <p className="text-neutral-600 text-sm mt-1">Administra tus preferencias y seguridad</p>
+        <h1 className="text-2xl font-black text-neutral-900">{t('title')}</h1>
+        <p className="text-neutral-600 text-sm mt-1">{t('subtitle')}</p>
       </div>
 
       <div className="space-y-6">
+        {/* Language preference */}
+        <div className="bg-white card-dash p-6">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="w-10 h-10 bg-neutral-100 rounded-xl flex items-center justify-center">
+              <Languages className="w-5 h-5 text-neutral-900" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-neutral-900">{t('language.title')}</h2>
+              <p className="text-xs text-neutral-600">{t('language.subtitle')}</p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <label htmlFor="preferred-locale-group" className="text-sm text-neutral-700 font-medium">
+              {t('language.label')}
+            </label>
+            <div id="preferred-locale-group" role="radiogroup" aria-label={t('language.label')} className="inline-flex items-center gap-2">
+              {LOCALES.map(loc => {
+                const isSelected = loc === selectedLocale;
+                return (
+                  <button
+                    key={loc}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={savingLocale}
+                    onClick={() => handleLocaleChange(loc)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors active:scale-[0.98] disabled:opacity-60 ${
+                      isSelected
+                        ? 'bg-neutral-900 text-white border-neutral-900'
+                        : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50 hover:text-neutral-900'
+                    }`}
+                  >
+                    {savingLocale && isSelected && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {!savingLocale && isSelected && <Check className="w-3.5 h-3.5" />}
+                    <span>{tLang(`names.${loc}`)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {isTeacher && (
           <div className="bg-white card-dash p-6">
             <div className="flex items-center gap-3 mb-5">
@@ -274,13 +340,13 @@ export default function ConfiguracionClient({
                 <Globe className="w-5 h-5 text-neutral-900" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-neutral-900">Visibilidad</h2>
-                <p className="text-xs text-neutral-600">Controla cómo apareces en el buscador</p>
+                <h2 className="text-lg font-bold text-neutral-900">{t('visibility.title')}</h2>
+                <p className="text-xs text-neutral-600">{t('visibility.subtitle')}</p>
               </div>
             </div>
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-neutral-700">Mostrar mi número de WhatsApp</span>
+                <span className="text-sm text-neutral-700">{t('visibility.showWhatsapp')}</span>
                 <label className={`relative inline-flex items-center ${savingWhatsapp ? 'cursor-wait' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
@@ -293,7 +359,7 @@ export default function ConfiguracionClient({
                 </label>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-neutral-700">Mostrar número de cupos disponibles</span>
+                <span className="text-sm text-neutral-700">{t('visibility.showSpots')}</span>
                 <label className={`relative inline-flex items-center ${savingSpots ? 'cursor-wait' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
@@ -315,16 +381,16 @@ export default function ConfiguracionClient({
               <Shield className="w-5 h-5 text-neutral-900" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-neutral-900">Privacidad y seguridad</h2>
-              <p className="text-xs text-neutral-600">Gestiona tu contraseña y datos personales</p>
+              <h2 className="text-lg font-bold text-neutral-900">{t('security.title')}</h2>
+              <p className="text-xs text-neutral-600">{t('security.subtitle')}</p>
             </div>
           </div>
           <ChangePasswordForm />
           <div className="flex items-center justify-between mt-6 pt-6 border-t border-neutral-100">
             <div className="flex items-center gap-2">
-              <span className="text-sm text-neutral-400">Autenticación en dos pasos</span>
+              <span className="text-sm text-neutral-400">{t('security.twoFactor')}</span>
               <span className="text-[10px] font-bold uppercase tracking-wide bg-neutral-100 text-neutral-400 rounded-full px-1.5 py-0.5">
-                Próximamente
+                {t('security.comingSoon')}
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-not-allowed">
@@ -336,11 +402,11 @@ export default function ConfiguracionClient({
 
         {/* Danger zone */}
         <div className="bg-red-bg rounded-xl border border-red p-6">
-          <h2 className="text-lg font-bold text-red-text mb-2">Zona de peligro</h2>
-          <p className="text-sm text-red mb-4">Esta acción es irreversible. Procede con cuidado.</p>
+          <h2 className="text-lg font-bold text-red-text mb-2">{t('dangerZone.title')}</h2>
+          <p className="text-sm text-red mb-4">{t('dangerZone.subtitle')}</p>
           {confirmDeleteAccount ? (
             <div className="flex items-center gap-3 flex-wrap animate-fade-in">
-              <span className="text-sm font-semibold text-red-text">¿Seguro que quieres eliminar tu cuenta? Se borrará todo tu contenido.</span>
+              <span className="text-sm font-semibold text-red-text">{t('dangerZone.confirmPrompt')}</span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleDeleteAccount}
@@ -348,14 +414,14 @@ export default function ConfiguracionClient({
                   className="text-sm font-semibold text-white bg-red hover:bg-red-dark px-4 py-2 rounded-xl transition-colors active:scale-[0.97] disabled:opacity-60 flex items-center gap-2"
                 >
                   {deletingAccount && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {deletingAccount ? 'Eliminando…' : 'Sí, eliminar mi cuenta'}
+                  {deletingAccount ? t('dangerZone.deleting') : t('dangerZone.confirmCta')}
                 </button>
                 <button
                   onClick={() => setConfirmDeleteAccount(false)}
                   disabled={deletingAccount}
                   className="text-sm font-semibold text-neutral-600 hover:text-neutral-900 px-4 py-2 rounded-xl transition-colors active:scale-[0.97] disabled:opacity-60"
                 >
-                  Cancelar
+                  {t('dangerZone.cancel')}
                 </button>
               </div>
             </div>
@@ -364,7 +430,7 @@ export default function ConfiguracionClient({
               onClick={() => setConfirmDeleteAccount(true)}
               className="text-sm font-semibold text-white bg-red hover:bg-red-dark px-4 py-2 rounded-xl transition-colors active:scale-[0.97]"
             >
-              Eliminar mi cuenta
+              {t('dangerZone.deleteCta')}
             </button>
           )}
         </div>

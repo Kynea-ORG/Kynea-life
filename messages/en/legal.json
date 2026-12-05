@@ -1,0 +1,230 @@
+{
+  "nav": {
+    "ariaLabel": "Legal documents",
+    "terminos": "Terms & Conditions",
+    "terminosPublicacion": "Publishing Rules",
+    "privacidad": "Privacy Policy"
+  },
+  "common": {
+    "tocTitle": "Table of contents",
+    "version": "KYNEA · Version 2.0 – October 2026",
+    "contactBoxTitle": "Contact for inquiries or reports",
+    "contactBoxLead": "You can write to us directly at:",
+    "emailLabel": "Email:",
+    "locationLima": "Lima, Peru",
+    "translationNotice": "This English translation is provided for convenience. In the event of any discrepancy, the Spanish version governs under Peruvian law."
+  },
+  "comingSoon": {
+    "metaTitle": "Kynea – Coming Soon",
+    "metaDescription": "The first comprehensive dance platform in Peru. Coming very soon.",
+    "eyebrow": "COMING SOON",
+    "quote": "The first comprehensive platform for dance in Peru",
+    "launchLabel": "LAUNCH",
+    "launchValue": "Coming very soon"
+  },
+  "buscar": {
+    "redirecting": "Redirecting…"
+  },
+  "marketingMeta": {
+    "profesoresUneteTitle": "Join as a Teacher — Kynea",
+    "profesoresUneteDescription": "Publish your dance classes for free and reach hundreds of students across Latin America. Zero commissions.",
+    "academiasUneteTitle": "Register your Academy — Kynea",
+    "academiasUneteDescription": "Publish all of your academy's classes in one place and reach hundreds of students across Latin America. Zero commissions.",
+    "beneficiosTitle": "Benefits of Teaching on Kynea — Kynea",
+    "beneficiosDescription": "Discover why hundreds of dance teachers across Latin America already publish their classes on Kynea.",
+    "convertirAcademiaTitle": "Upgrade your account to an Academy — Kynea",
+    "convertirAcademiaDescription": "Request to upgrade your teacher account to an academy on Kynea without losing your classes or profile."
+  },
+  "terminosPublicacion": {
+    "metaTitle": "Publishing Rules – Kynea",
+    "metaDescription": "Rules and guidelines for publishing classes and profiles on KYNEA · Version 2.0 (October 2026).",
+    "title": "Publishing Rules",
+    "rules": [
+      {
+        "title": "1. Truthful information",
+        "body": "Publish accurate and up-to-date information about your classes, schedules, prices, location, experience, and services."
+      },
+      {
+        "title": "2. Authentic content",
+        "body": "Use photos, videos, text, and other materials that you have the legal right to publish."
+      },
+      {
+        "title": "3. Keep your profile updated",
+        "body": "If your schedules, prices, location, or availability change, update your listings promptly."
+      },
+      {
+        "title": "4. Respond to students",
+        "body": "Make sure to respond in a timely manner to inquiries received through your published contact channels."
+      },
+      {
+        "title": "5. No spam",
+        "body": "Do not use KYNEA to send unsolicited advertising, misleading content, or mass promotional messages."
+      },
+      {
+        "title": "6. Respect the community",
+        "body": "Using KYNEA for violence, sexual harassment, non-consensual sexual conduct, threats, intimidation, discrimination, abuse, coercion, retaliation, or illegal activities is strictly prohibited."
+      },
+      {
+        "title": "7. Do not use KYNEA to deliberately harm others",
+        "body": "Personal conflicts, relationship disputes, or private disagreements must not be used to run harassment campaigns, deliberately false listings, or actions meant to harm another person on the Platform."
+      },
+      {
+        "title": "8. Violations",
+        "body": "Violating these rules may result in a warning, a request for changes, restriction, temporary suspension, or permanent removal of the profile, depending on the nature and severity of the case."
+      }
+    ]
+  },
+  "terminos": {
+    "metaTitle": "Terms and Conditions of Use – Kynea",
+    "metaDescription": "Terms and conditions of use for the KYNEA digital platform · Version 2.0 (October 2026).",
+    "title": "Terms and Conditions of Use",
+    "sections": {
+      "identificacion": {
+        "title": "1. Identification",
+        "p1": "KYNEA (hereinafter \"KYNEA\", the \"Platform\", or the \"Service\") is a digital platform designed to facilitate the discovery of dance classes, teachers, academies, and related activities.",
+        "p2": "While KYNEA is operated directly by an individual, the person responsible for the Platform is:",
+        "p3": "If KYNEA transitions to operating under a legally incorporated entity, these Terms will be updated with its corporate name and tax ID."
+      },
+      "naturaleza-del-servicio": {
+        "title": "2. Nature of the service",
+        "p1": "KYNEA acts exclusively as a technology platform for visibility, discovery, and connection between students, teachers, and dance academies.",
+        "p2": "KYNEA does not teach classes, organize third-party events, collect tuition payments, or act as a representative or employer of teachers or academies."
+      },
+      "registro-y-cuentas": {
+        "title": "3. Registration and accounts",
+        "p1": "To access certain features, you must create an account by selecting a role (student, teacher, or academy) and providing accurate, up-to-date information.",
+        "p2": "Each user is responsible for keeping their credentials confidential and for all activity conducted through their account."
+      },
+      "publicacion": {
+        "title": "4. Publishing by teachers and academies",
+        "p1": "Teachers and academies publishing classes on KYNEA represent that they hold the necessary rights and capacity for all published information, schedules, prices, and images.",
+        "p2": "All listings are subject to our Publishing Rules."
+      },
+      "perfil-verificado": {
+        "title": "5. Verified profile",
+        "p1": "KYNEA may grant verification badges to profiles that meet internal identity or track-record criteria. Verification does not constitute a commercial guarantee or employment relationship with KYNEA."
+      },
+      "normas-comunidad": {
+        "title": "6. Community, conduct, and safety guidelines",
+        "p1": "It is strictly forbidden to use the Platform for illegal activities, harassment, discrimination, fraud, impersonation, or any behavior that threatens community safety and integrity."
+      },
+      "medidas-moderacion": {
+        "title": "7. Moderation and safety measures",
+        "p1": "KYNEA reserves the right to review, restrict, suspend, or remove content and accounts that violate these Terms or the Publishing Rules, either preventively or permanently."
+      },
+      "informacion-publica": {
+        "title": "8. Public information and reported situations",
+        "p1": "KYNEA may evaluate community reports or relevant public information to protect user safety while striving for fair and proportionate decisions."
+      },
+      "contenido-usuarios": {
+        "title": "9. User content",
+        "p1": "Each user retains ownership of the content they publish, while granting KYNEA a non-exclusive, royalty-free license to display and promote it within the Platform and its promotional channels."
+      },
+      "contacto-usuarios": {
+        "title": "10. Contact between users",
+        "p1": "Contact, booking coordination, payments, and class terms take place directly between students and teachers or academies through external channels (WhatsApp, Instagram, website, etc.)."
+      },
+      "limitaciones": {
+        "title": "11. Service limitations",
+        "p1": "KYNEA provides the Service \"as is\" and \"as available\". It does not guarantee uninterrupted availability and assumes no liability for agreements made between users outside the Platform."
+      },
+      "suspension-cuentas": {
+        "title": "12. Account suspension or cancellation",
+        "p1": "You may delete your account at any time from Settings. KYNEA may also suspend or terminate accounts for serious breaches of these Terms."
+      },
+      "datos-personales": {
+        "title": "13. Personal data protection",
+        "p1": "The processing of personal data is governed by our Privacy Policy in accordance with Peruvian Law No. 29733 and its Regulation."
+      },
+      "propiedad-intelectual": {
+        "title": "14. Intellectual property",
+        "p1": "The KYNEA brand, design, source code, and proprietary content are protected by applicable intellectual property laws."
+      },
+      "modificaciones": {
+        "title": "15. Modifications",
+        "p1": "KYNEA may update these Terms as needed. Changes take effect upon publication on the Platform."
+      },
+      "legislacion": {
+        "title": "16. Governing law",
+        "p1": "These Terms are governed by the laws of the Republic of Peru. Any dispute shall be submitted to the competent courts of Lima, Peru."
+      }
+    },
+    "links": {
+      "publishingRules": "Publishing Rules",
+      "privacyPolicy": "Privacy Policy"
+    }
+  },
+  "privacidad": {
+    "metaTitle": "Privacy Policy and Personal Data Processing – Kynea",
+    "metaDescription": "KYNEA Privacy Policy and Personal Data Processing · Version 2.0 (October 2026) under Peruvian Law No. 29733 and Supreme Decree No. 016-2024-JUS.",
+    "title": "Privacy Policy and Personal Data Processing",
+    "sections": {
+      "introduccion": {
+        "title": "1. Introduction",
+        "p1": "At KYNEA we respect our users' privacy and are committed to the responsible processing of personal data.",
+        "p2": "This Policy explains how we collect, use, store, protect, and process personal data from those who access or use the Platform available at https://kynea.dance/.",
+        "p3": "Data processing complies with applicable Peruvian legislation, including Law No. 29733 (Personal Data Protection Law), its Regulation approved by Supreme Decree No. 016-2024-JUS, and supplementary rules issued by the National Personal Data Protection Authority."
+      },
+      "responsable": {
+        "title": "2. Data controller",
+        "p1": "While KYNEA is operated directly by an individual, the data controller is:"
+      },
+      "consentimiento": {
+        "title": "3. Consent and legal bases",
+        "p1": "By registering or using KYNEA, you grant your free, prior, express, informed, and unequivocal consent to process your data in accordance with this Policy and to deliver the Service."
+      },
+      "datos-recopilados": {
+        "title": "4. Personal data we collect",
+        "p1": "We may collect identification and contact data (name, email, phone/WhatsApp, social links), professional or academy profile data (bio, styles, photos, venue locations), and technical browsing data."
+      },
+      "perfil-publico": {
+        "title": "5. Public profile information",
+        "p1": "Teacher and academy profiles, as well as published classes, are publicly visible to help students discover them. You can control whether your WhatsApp is shown from Settings."
+      },
+      "finalidades": {
+        "title": "6. Purposes of processing",
+        "p1": "We use your data to operate and personalize the Platform, manage your account, display your classes, facilitate student inquiries, improve search, and protect community safety."
+      },
+      "seguridad-moderacion": {
+        "title": "7. Safety and moderation",
+        "p1": "We may process data related to reports, fraud prevention, abuse, or rule violations to protect community members."
+      },
+      "compartimos-datos": {
+        "title": "8. Sharing data",
+        "p1": "We do not sell your personal data. We only share it with technology providers required to operate the Service (hosting, database, email, and analytics) or when required by competent authorities."
+      },
+      "transferencias": {
+        "title": "9. International transfers",
+        "p1": "Some infrastructure providers (such as Vercel and Supabase) operate servers outside Peru. We take reasonable safeguards to protect cross-border data flows under Law No. 29733."
+      },
+      "conservacion": {
+        "title": "10. Retention",
+        "p1": "We retain your personal data while your account remains active or for as long as necessary to fulfill the stated purposes and legal obligations."
+      },
+      "seguridad": {
+        "title": "11. Security",
+        "p1": "We implement reasonable technical, organizational, and legal safeguards to protect your personal data against unauthorized access, loss, or alteration."
+      },
+      "derechos-titular": {
+        "title": "12. Data subject rights",
+        "p1": "You may exercise your rights of Access, Rectification, Cancellation, and Opposition (ARCO), or revoke consent, by writing to kynea.life@gmail.com."
+      },
+      "cookies": {
+        "title": "13. Cookies and tracking technologies",
+        "p1": "We use essential cookies to keep you signed in, remember your language preference (NEXT_LOCALE), and analytics tools to improve the user experience."
+      },
+      "mayores-edad": {
+        "title": "14. Age requirements",
+        "p1": "KYNEA is intended for individuals aged 18 and over, or minors with authorization from their parents or legal guardians."
+      },
+      "modificaciones": {
+        "title": "15. Modifications",
+        "p1": "We may update this Policy periodically. The current version will always be available on this page."
+      },
+      "contacto": {
+        "title": "16. Contact",
+        "p1": "For privacy inquiries or ARCO rights requests, email us at kynea.life@gmail.com."
+      }
+    }
+  }
+}

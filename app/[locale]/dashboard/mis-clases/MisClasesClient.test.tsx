@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import esDashboard from '@/messages/es/dashboard.json';
 import MisClasesClient from './MisClasesClient';
 import type { DanceClass } from '@/lib/types';
 
@@ -10,6 +12,19 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>{children}</a>
+  ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+const renderMisClases = (ui: React.ReactElement) =>
+  render(
+    <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 vi.mock('@/lib/classes/actions', () => ({
   updateClass: vi.fn(),
@@ -73,7 +88,7 @@ describe('MisClasesClient · vistas en modo superusuario', () => {
       makeClass({ id: 'c3', title: 'Marinera Norteña', status: 'archived', metrics: { views: 0, contacts: 0, saved: 0 } }),
     ];
 
-    render(<MisClasesClient initialClasses={classes} isSuperuser />);
+    renderMisClases(<MisClasesClient initialClasses={classes} isSuperuser />);
 
     const table = screen.getByRole('table', { name: 'Mis clases' });
     expect(within(table).getByRole('columnheader', { name: 'Vistas' })).toBeInTheDocument();
@@ -95,7 +110,7 @@ describe('MisClasesClient · vistas en modo superusuario', () => {
       makeClass({ id: 'c2', title: 'Clase Borrador', status: 'draft', metrics: { views: 0, contacts: 0, saved: 0 } }),
     ];
 
-    render(<MisClasesClient initialClasses={classes} isSuperuser />);
+    renderMisClases(<MisClasesClient initialClasses={classes} isSuperuser />);
 
     fireEvent.click(screen.getByRole('button', { name: /Publicadas/ }));
 
@@ -110,7 +125,7 @@ describe('MisClasesClient · vistas en modo superusuario', () => {
       makeClass({ id: 'c1', title: 'Salsa Casino', metrics: { views: 128, contacts: 4, saved: 2 } }),
     ];
 
-    render(<MisClasesClient initialClasses={classes} isSuperuser={false} />);
+    renderMisClases(<MisClasesClient initialClasses={classes} isSuperuser={false} />);
 
     const table = screen.getByRole('table', { name: 'Mis clases' });
     expect(within(table).queryByRole('columnheader', { name: 'Vistas' })).not.toBeInTheDocument();

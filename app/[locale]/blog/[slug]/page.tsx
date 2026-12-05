@@ -1,18 +1,19 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import { hasLocale } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildAlternates, buildLocalizedUrl, OG_LOCALE_MAP } from '@/lib/i18n/metadata';
+import { getIntlLocale } from '@/lib/i18n/format';
 import { fetchPostBySlug, fetchPostBySlugAny, fetchRelatedPosts } from '@/lib/blog/queries';
 import { extractHeadings, extractFaqs, estimateReadingTime, publishedDateIso, BLOG_FALLBACK_IMAGE } from '@/lib/blog/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, safeJsonLd } from '@/lib/utils';
 import BlogPostClient from './BlogPostClient';
 
-type PageParams = { slug: string };
+type PageParams = { locale: string; slug: string };
 type PageSearchParams = Record<string, string | string[] | undefined>;
 
-// Vista previa de borrador: /blog/mi-post?preview=1 — fetchPostBySlugAny()
-// se apoya en RLS (no en un chequeo propio de is_admin) para que un
-// no-admin reciba exactamente lo mismo que si el post no existiera. Sin el
-// flag, un post en borrador sigue dando 404 como siempre.
 async function resolvePost(slug: string, searchParams: PageSearchParams) {
   const post = await fetchPostBySlug(slug);
   if (post) return post;
@@ -26,13 +27,17 @@ export async function generateMetadata({
   params: Promise<PageParams>;
   searchParams: Promise<PageSearchParams>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'blog.meta' });
+
   const post = await resolvePost(slug, await searchParams);
-  if (!post) return { title: 'Post no encontrado — Kynea' };
+  if (!post) return { title: t('postNotFoundTitle') };
 
   const title = post.metaTitle || `${post.title} — Kynea`;
   const description = post.metaDescription || (post.excerpt ? truncateForMeta(post.excerpt) : undefined);
-  const canonical = `${SITE_URL}/blog/${post.slug}`;
+  const pathname = `/blog/${post.slug}`;
+  const canonical = buildLocalizedUrl(pathname, locale);
   const imageUrl = post.coverImage
     ? (post.coverImage.startsWith('http') ? post.coverImage : `${SITE_URL}${post.coverImage}`)
     : undefined;
@@ -41,16 +46,14 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical },
-    // Un borrador visto en modo vista previa nunca debe indexarse — a
-    // diferencia del post publicado normal, que no trae este campo.
+    alternates: buildAlternates(pathname, locale),
     ...(post.status !== 'published' && { robots: { index: false, follow: false } }),
     openGraph: {
       title,
       description,
       url: canonical,
       siteName: 'Kynea',
-      locale: 'es_PE',
+      locale: OG_LOCALE_MAP[locale],
       type: 'article',
       publishedTime: publishedDateIso(post),
       modifiedTime: post.updatedAt,
@@ -72,19 +75,27 @@ export default async function BlogPostPage({
   params: Promise<PageParams>;
   searchParams: Promise<PageSearchParams>;
 }) {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const post = await resolvePost(slug, await searchParams);
   if (!post) notFound();
 
-  const relatedPosts = await fetchRelatedPosts(post);
+  const [relatedPosts, t] = await Promise.all([
+    fetchRelatedPosts(post),
+    getTranslations({ locale, namespace: 'blog' }),
+  ]);
   const headings = extractHeadings(post.content);
   const faqs = extractFaqs(post.content);
   const wordCount = post.content.trim().split(/\s+/).filter(Boolean).length;
 
-  const canonical = `${SITE_URL}/blog/${post.slug}`;
-  // Mismo criterio de normalización que generateMetadata() más arriba —
-  // sin esto, un coverImage guardado como ruta relativa quedaba roto acá
-  // y si no hay portada, Google Search Console emite advertencias para Article.
+  const pathname = `/blog/${post.slug}`;
+  const canonical = buildLocalizedUrl(pathname, locale);
+  const homeUrl = buildLocalizedUrl('/', locale);
+  const blogUrl = buildLocalizedUrl('/blog', locale);
+  const inLanguage = getIntlLocale(locale);
+
   const jsonLdImage = post.coverImage
     ? (post.coverImage.startsWith('http') ? post.coverImage : `${SITE_URL}${post.coverImage}`)
     : BLOG_FALLBACK_IMAGE;
@@ -96,7 +107,7 @@ export default async function BlogPostPage({
     image: jsonLdImage,
     datePublished: publishedDateIso(post),
     dateModified: post.updatedAt,
-    inLanguage: 'es-PE',
+    inLanguage,
     articleSection: post.category || undefined,
     wordCount,
     timeRequired: `PT${estimateReadingTime(post.content)}M`,
@@ -108,8 +119,8 @@ export default async function BlogPostPage({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Inicio', item: SITE_URL },
-      { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_URL}/blog` },
+      { '@type': 'ListItem', position: 1, name: t('breadcrumbs.home'), item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: t('breadcrumbs.blog'), item: blogUrl },
       { '@type': 'ListItem', position: 3, name: post.title, item: canonical },
     ],
   };

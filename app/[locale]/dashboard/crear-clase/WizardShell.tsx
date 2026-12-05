@@ -1,15 +1,9 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import Link from 'next/link';
-import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { Check, X } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
 
-// Armazón del wizard de crear/editar clase: header compacto + cuerpo con scroll
-// interno + footer fijo, de alto = viewport. Así el profesor siempre ve los
-// campos del paso Y los botones de avanzar, sin importar el tamaño de pantalla.
-//
-// Mobile: `fixed inset-0` cubre el shell del dashboard (su menú superior e
-// inferior se ocultan en esta ruta, ver DashboardSidebar). Desktop: sticky con
-// alto dvh, a la derecha del sidebar.
 export default function WizardShell({
   title,
   steps,
@@ -24,17 +18,14 @@ export default function WizardShell({
   steps: { label: string }[];
   step: number;
   cancelHref: string;
-  /** El layout del dashboard muestra un banner amarillo (~44 px) sobre el wizard
-   * cuando la academia está en revisión: en desktop hay que restarlo del alto. */
   bannerOffset?: boolean;
-  /** Mensajes de error compactos, encima de los botones y dentro del footer. */
   footerNotice?: React.ReactNode;
   footer: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const t = useTranslations('dashboard.wizard');
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // El scroll vive en el cuerpo, no en la ventana: al cambiar de paso vuelve arriba.
   useEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
   }, [step]);
@@ -52,7 +43,7 @@ export default function WizardShell({
           <div className="flex items-center gap-3">
             <Link
               href={cancelHref}
-              aria-label="Cancelar y salir"
+              aria-label={t('cancelAndExit')}
               className="shrink-0 -ml-1 p-1.5 rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 active:scale-90 transition-[background-color,color,transform]"
             >
               <X className="w-5 h-5" />
@@ -60,11 +51,10 @@ export default function WizardShell({
             <div className="min-w-0 flex-1 flex items-baseline gap-x-3 gap-y-0 flex-wrap">
               <h1 className="text-[17px] sm:text-xl font-black leading-tight text-neutral-900">{title}</h1>
               <p className="text-[13px] text-neutral-500 truncate">
-                <span className="font-semibold text-neutral-700">Paso {step + 1} de {total}</span>
+                <span className="font-semibold text-neutral-700">{t('stepProgress', { current: step + 1, total })}</span>
                 <span className="sm:hidden"> · {steps[step]?.label}</span>
               </p>
             </div>
-            {/* Pasos en línea (sm+): mismo estilo que el stepper anterior */}
             <ol className="hidden sm:flex items-center gap-x-3 text-[13px] font-semibold">
               {steps.map((s, i) => (
                 <li
@@ -79,7 +69,7 @@ export default function WizardShell({
                       i <= step ? 'bg-primary text-white' : 'bg-neutral-200 text-neutral-400'
                     }`}
                   >
-                    {i < step ? '✓' : i + 1}
+                    {i < step ? <Check className="w-3 h-3" aria-hidden="true" /> : i + 1}
                   </span>
                   <span className={i === step ? '' : 'hidden xl:inline'}>{s.label}</span>
                 </li>
@@ -89,7 +79,7 @@ export default function WizardShell({
 
           <div
             role="progressbar"
-            aria-label="Progreso"
+            aria-label={t('progressAria')}
             aria-valuemin={1}
             aria-valuenow={step + 1}
             aria-valuemax={total}

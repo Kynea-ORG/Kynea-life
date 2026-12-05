@@ -54,6 +54,13 @@
     "description": "Looks like this class has already ended or was removed. There are plenty more waiting for you.",
     "cta": "Explore classes"
   },
+  "becomeTeacherModal": {
+    "closeAria": "Close",
+    "title": "Want to teach on Kynea?",
+    "description": "You'll complete a short teacher setup and be able to publish your own classes. Your student account will become a teacher account — this change cannot be undone later.",
+    "notNow": "Not now",
+    "confirm": "Yes, I want to teach"
+  },
   "classCard": {
     "classInCountry": "Class in {country}",
     "finished": "Ended",

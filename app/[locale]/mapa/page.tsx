@@ -1,9 +1,13 @@
-import { redirect } from 'next/navigation';
+import { hasLocale } from 'next-intl';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { redirect } from '@/i18n/navigation';
 
-// La vista Mapa real vive ahora en /clases (toggle Lista/Mapa) — ver
-// ClassBrowser.tsx y ClasesMapView.tsx. Esta ruta se conserva solo para no
-// romper links/bookmarks viejos a /mapa, que antes mostraba un mapa CSS
-// falso (sin Google Maps real, sin academias) sin ningún link real hacia ahí.
-export default function MapaPage() {
-  redirect('/clases?vista=mapa');
+export default async function MapaPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  redirect({ href: '/clases?vista=mapa', locale });
 }

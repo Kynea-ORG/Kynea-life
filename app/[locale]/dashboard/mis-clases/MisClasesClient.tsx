@@ -1,10 +1,11 @@
 'use client';
 import { useState, useEffect, useTransition } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
 import SmartImage from '@/components/SmartImage';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { PlusCircle, Edit2, Copy, Eye, EyeOff, ExternalLink, Trash2, MoreHorizontal, Clock, BookOpen, Loader2 } from 'lucide-react';
-import { getStatusColor, getStatusLabel, getTypeLabel, formatPrice, formatTimeSlots } from '@/lib/utils';
+import { getStatusColor, getTypeLabel, formatPrice, formatTimeSlots } from '@/lib/utils';
 import { updateClass, deleteClass as deleteClassAction, duplicateClass as duplicateClassAction, cancelAutoPublish } from '@/lib/classes/actions';
 import { creationToast } from '@/lib/classes/seriesLabels';
 import { limaToday } from '@/lib/classes/series';
@@ -14,20 +15,10 @@ import { parsePublishError, profileFixHref } from '@/lib/classes/validation';
 import { classUrl } from '@/lib/classes/helpers';
 import type { ClassStatus, DanceClass } from '@/lib/types';
 
-const STATUS_TABS: { key: ClassStatus | 'all'; label: string }[] = [
-  { key: 'all', label: 'Todas' },
-  { key: 'published', label: 'Publicadas' },
-  { key: 'draft', label: 'Borradores' },
-  { key: 'finished', label: 'Finalizadas' },
-  { key: 'archived', label: 'Archivadas' },
-];
+const STATUS_TAB_KEYS: (ClassStatus | 'all')[] = ['all', 'published', 'draft', 'finished', 'archived'];
 
 const DESKTOP_GRID_COLUMNS = '2.2fr 0.9fr 1fr 1.3fr 0.8fr 0.9fr 1.6fr';
 const SUPERUSER_DESKTOP_GRID_COLUMNS = '2.1fr 0.85fr 0.95fr 1.2fr 0.75fr 0.75fr 0.85fr 1.55fr';
-
-function formatViewsText(views: number): string {
-  return `${views} ${views === 1 ? 'vista' : 'vistas'}`;
-}
 
 interface MisClasesClientProps {
   initialClasses: DanceClass[];
@@ -36,8 +27,10 @@ interface MisClasesClientProps {
 }
 
 export default function MisClasesClient({ initialClasses, academiaPending = false, isSuperuser = false }: MisClasesClientProps) {
+  const t = useTranslations('dashboard.misClases');
   const router = useRouter();
   const searchParams = useSearchParams();
+  const formatViewsText = (views: number) => t('viewsCount', { count: views });
   const [isPending, startTransition] = useTransition();
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [mutatingAction, setMutatingAction] = useState<'publish' | 'hide' | 'duplicate' | null>(null);
@@ -221,11 +214,11 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-black text-neutral-900">Mis clases</h1>
-          <p className="text-neutral-600 text-sm mt-1">{classes.length} clases en total</p>
+          <h1 className="text-2xl font-black text-neutral-900">{t('title')}</h1>
+          <p className="text-neutral-600 text-sm mt-1">{t('totalClasses', { count: classes.length })}</p>
         </div>
         <Link href="/dashboard/crear-clase" className="btn-primary btn-sm flex items-center gap-2">
-          <PlusCircle className="w-4 h-4" /> Nueva clase
+          <PlusCircle className="w-4 h-4" /> {t('newClass')}
         </Link>
       </div>
 
@@ -233,9 +226,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
         <div className="bg-amber-bg border border-amber rounded-xl p-4 mb-6 flex items-start gap-3">
           <Clock className="w-5 h-5 text-amber-text shrink-0" />
           <div>
-            <p className="text-xs font-bold text-amber-text mb-0.5">Academia en proceso de revisión</p>
+            <p className="text-xs font-bold text-amber-text mb-0.5">{t('academiaPendingTitle')}</p>
             <p className="text-xs text-amber-text leading-relaxed">
-              Tu cuenta de academia está siendo revisada por el equipo de Kynea. Durante este periodo puedes crear y guardar todas tus clases como borrador. En cuanto tu cuenta sea aprobada, podrás publicarlas inmediatamente.
+              {t('academiaPendingBody')}
             </p>
           </div>
         </div>
@@ -243,16 +236,16 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
 
       {/* Tabs */}
       <div className="flex gap-1 mb-6 bg-neutral-100 rounded-xl p-1 overflow-x-auto">
-        {STATUS_TABS.map(tab => {
-          const count = tab.key === 'all' ? classes.length : classes.filter(c => c.status === tab.key).length;
+        {STATUS_TAB_KEYS.map(tabKey => {
+          const count = tabKey === 'all' ? classes.length : classes.filter(c => c.status === tabKey).length;
           return (
-            <button key={tab.key} onClick={() => setActiveTab(tab.key)}
+            <button key={tabKey} onClick={() => setActiveTab(tabKey)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                activeTab === tab.key ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:text-neutral-700'
+                activeTab === tabKey ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:text-neutral-700'
               }`}>
-              {tab.label}
+              {t(`tabs.${tabKey}`)}
               {count > 0 && (
-                <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === tab.key ? 'bg-neutral-900 text-white' : 'bg-neutral-200 text-neutral-600'}`}>
+                <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === tabKey ? 'bg-neutral-900 text-white' : 'bg-neutral-200 text-neutral-600'}`}>
                   {count}
                 </span>
               )}
@@ -264,28 +257,28 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
       {filtered.length === 0 && (
         <div className="text-center py-20">
           <BookOpen className="w-10 h-10 mx-auto mb-4 text-neutral-300" />
-          <h3 className="text-lg font-bold text-neutral-900 mb-2">Sin clases en esta categoría</h3>
-          <p className="text-neutral-600 text-sm mb-6">Aún no tienes clases aquí.</p>
-          <Link href="/dashboard/crear-clase" className="btn-outline text-sm">Crear clase</Link>
+          <h3 className="text-lg font-bold text-neutral-900 mb-2">{t('empty.title')}</h3>
+          <p className="text-neutral-600 text-sm mb-6">{t('empty.allSubtitle')}</p>
+          <Link href="/dashboard/crear-clase" className="btn-outline text-sm">{t('createClass')}</Link>
         </div>
       )}
 
       {/* Desktop table (CSS Grid — not a literal <table>, so each row can carry its own border/hover treatment) */}
       {filtered.length > 0 && (
-        <div role="table" aria-label="Mis clases" className="hidden md:block bg-white card-dash overflow-hidden">
+        <div role="table" aria-label={t('tableAria')} className="hidden md:block bg-white card-dash overflow-hidden">
           <div
             role="row"
             className="grid gap-4 px-6 py-4 border-b border-neutral-100 text-xs font-semibold text-neutral-600 uppercase tracking-wide"
             style={{ gridTemplateColumns: isSuperuser ? SUPERUSER_DESKTOP_GRID_COLUMNS : DESKTOP_GRID_COLUMNS }}
           >
-            <span role="columnheader">Clase</span>
-            <span role="columnheader">Tipo</span>
-            <span role="columnheader">Estado</span>
-            <span role="columnheader">Horario</span>
-            <span role="columnheader">Cupos</span>
-            {isSuperuser && <span role="columnheader">Vistas</span>}
-            <span role="columnheader">Precio</span>
-            <span role="columnheader">Acciones</span>
+            <span role="columnheader">{t('columns.class')}</span>
+            <span role="columnheader">{t('columns.type')}</span>
+            <span role="columnheader">{t('columns.status')}</span>
+            <span role="columnheader">{t('columns.schedule')}</span>
+            <span role="columnheader">{t('columns.spots')}</span>
+            {isSuperuser && <span role="columnheader">{t('columns.views')}</span>}
+            <span role="columnheader">{t('columns.price')}</span>
+            <span role="columnheader">{t('columns.actions')}</span>
           </div>
           <div role="rowgroup" className="divide-y divide-neutral-50">
             {filtered.map(cls => (
@@ -323,7 +316,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                 </div>
                 <div role="cell">
                   <span className={`text-xs font-semibold px-2 py-1 rounded-full ${getStatusColor(cls.status)}`}>
-                    {getStatusLabel(cls.status)}
+                    {t(`status.${cls.status}`)}
                   </span>
                 </div>
                 <div role="cell" className="text-xs text-neutral-600 min-w-0">
@@ -349,12 +342,12 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                 <div role="cell">
                   {confirmDelete === cls.id ? (
                     <div className="flex items-center gap-2 animate-fade-in">
-                      <span className="text-xs text-neutral-600 whitespace-nowrap">¿Eliminar?</span>
+                      <span className="text-xs text-neutral-600 whitespace-nowrap">{t('deleteConfirm')}</span>
                       <button onClick={() => handleDelete(cls.id)} className="text-xs font-semibold text-red hover:text-red-text whitespace-nowrap">
-                        Sí, eliminar
+                        {t('yesDelete')}
                       </button>
                       <button onClick={() => setConfirmDelete(null)} className="text-xs font-semibold text-neutral-600 hover:text-neutral-700 whitespace-nowrap">
-                        Cancelar
+                        {t('cancel')}
                       </button>
                     </div>
                   ) : (
@@ -481,7 +474,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                 </div>
                 <div className="flex items-center flex-wrap gap-2 mt-2">
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${getStatusColor(cls.status)}`}>
-                    {getStatusLabel(cls.status)}
+                    {t(`status.${cls.status}`)}
                   </span>
                   <span className="text-xs text-neutral-900 font-semibold">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
                   {isSuperuser && (

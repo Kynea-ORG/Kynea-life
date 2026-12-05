@@ -1,13 +1,14 @@
 'use client';
-import Link from 'next/link';
 import Image from 'next/image';
 import SmartImage from '@/components/SmartImage';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   LayoutDashboard, BookOpen, PlusCircle, Upload, User,
   Settings, LogOut, Shield, Loader2, ArrowLeftRight,
 } from 'lucide-react';
+import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { switchSuperuserMode } from '@/lib/auth/superuserActions';
 
@@ -21,48 +22,56 @@ interface Profile {
   is_admin: boolean;
 }
 
-const BADGE = {
-  alumno:   { label: 'Alumno',   bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', border: 'border-blue-pastel/30' },
-  profesor: { label: 'Profesor', bg: 'bg-neutral-100', text: 'text-neutral-700', border: 'border-neutral-200' },
-  academia: { label: 'Academia', bg: 'bg-pink-50',     text: 'text-pink-600',    border: 'border-pink-100' },
-};
+const BADGE_STYLE = {
+  alumno:   { bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', border: 'border-blue-pastel/30' },
+  profesor: { bg: 'bg-neutral-100', text: 'text-neutral-700', border: 'border-neutral-200' },
+  academia: { bg: 'bg-pink-50',     text: 'text-pink-600',    border: 'border-pink-100' },
+} as const;
 
-const NAV_BY_ROLE = {
+type NavKey = 'home' | 'myClasses' | 'createClass' | 'bulkUpload' | 'profile' | 'settings' | 'admin';
+
+interface NavItem {
+  href: string;
+  labelKey: NavKey;
+  icon: typeof LayoutDashboard;
+}
+
+const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   alumno: [
-    { href: '/dashboard/alumno',       label: 'Mis clases',     icon: BookOpen },
-    { href: '/dashboard/perfil',       label: 'Perfil',         icon: User },
-    { href: '/dashboard/configuracion',label: 'Configuración',  icon: Settings },
+    { href: '/dashboard/alumno',       labelKey: 'myClasses',   icon: BookOpen },
+    { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
+    { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
   ],
   profesor: [
-    { href: '/dashboard',              label: 'Inicio',         icon: LayoutDashboard },
-    { href: '/dashboard/mis-clases',   label: 'Mis clases',     icon: BookOpen },
-    { href: '/dashboard/crear-clase',  label: 'Crear clase',    icon: PlusCircle },
-    { href: '/dashboard/importar-csv', label: 'Subir clases masivas', icon: Upload },
-    { href: '/dashboard/perfil',       label: 'Perfil',         icon: User },
-    { href: '/dashboard/configuracion',label: 'Configuración',  icon: Settings },
+    { href: '/dashboard',              labelKey: 'home',        icon: LayoutDashboard },
+    { href: '/dashboard/mis-clases',   labelKey: 'myClasses',   icon: BookOpen },
+    { href: '/dashboard/crear-clase',  labelKey: 'createClass', icon: PlusCircle },
+    { href: '/dashboard/importar-csv', labelKey: 'bulkUpload',  icon: Upload },
+    { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
+    { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
   ],
   academia: [
-    { href: '/dashboard',              label: 'Inicio',         icon: LayoutDashboard },
-    { href: '/dashboard/mis-clases',   label: 'Mis clases',     icon: BookOpen },
+    { href: '/dashboard',              labelKey: 'home',        icon: LayoutDashboard },
+    { href: '/dashboard/mis-clases',   labelKey: 'myClasses',   icon: BookOpen },
     // 'Profesores' (roster) deliberadamente oculto — corre sobre datos mock,
     // no persiste nada real. Ver docs/TASKS.md sección 8.8.
-    { href: '/dashboard/crear-clase',  label: 'Crear clase',    icon: PlusCircle },
-    { href: '/dashboard/importar-csv', label: 'Subir clases masivas', icon: Upload },
-    { href: '/dashboard/perfil',       label: 'Perfil',         icon: User },
-    { href: '/dashboard/configuracion',label: 'Configuración',  icon: Settings },
+    { href: '/dashboard/crear-clase',  labelKey: 'createClass', icon: PlusCircle },
+    { href: '/dashboard/importar-csv', labelKey: 'bulkUpload',  icon: Upload },
+    { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
+    { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
   ],
 };
-
-type NavItem = (typeof NAV_BY_ROLE)[Role][number];
 
 function NavLinks({
   items,
   pathname,
   isEditingClass,
+  getLabel,
 }: {
   items: NavItem[];
   pathname: string;
   isEditingClass: boolean;
+  getLabel: (key: NavKey) => string;
 }) {
   return (
     <>
@@ -82,7 +91,7 @@ function NavLinks({
             }`}
           >
             <Icon className="w-4 h-4" />
-            {item.label}
+            {getLabel(item.labelKey)}
           </Link>
         );
       })}
@@ -90,13 +99,14 @@ function NavLinks({
   );
 }
 
-const SUPERUSER_NAV = [
-  { href: '/dashboard',             label: 'Inicio',      icon: LayoutDashboard },
-  { href: '/dashboard/mis-clases',  label: 'Mis clases',  icon: BookOpen },
-  { href: '/dashboard/crear-clase', label: 'Crear clase', icon: PlusCircle },
+const SUPERUSER_NAV: NavItem[] = [
+  { href: '/dashboard',             labelKey: 'home',        icon: LayoutDashboard },
+  { href: '/dashboard/mis-clases',  labelKey: 'myClasses',   icon: BookOpen },
+  { href: '/dashboard/crear-clase', labelKey: 'createClass', icon: PlusCircle },
 ];
 
 export default function DashboardSidebar({ profile, isSuperuser = false }: { profile: Profile; isSuperuser?: boolean }) {
+  const t = useTranslations('dashboard.sidebar');
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -106,12 +116,12 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
   const isEditingClass = pathname === '/dashboard/crear-clase' && Boolean(searchParams.get('edit'));
 
   const badge = isSuperuser
-    ? { label: 'Superusuario', bg: 'bg-primary-bg', text: 'text-primary', border: 'border-primary/30' }
-    : BADGE[profile.role];
+    ? { label: t('badges.superuser'), bg: 'bg-primary-bg', text: 'text-primary', border: 'border-primary/30' }
+    : { label: t(`badges.${profile.role}`), ...BADGE_STYLE[profile.role] };
   const NAV = isSuperuser
     ? SUPERUSER_NAV
     : profile.is_admin
-      ? [...NAV_BY_ROLE[profile.role], { href: '/dashboard/admin/resumen', label: 'Admin', icon: Shield }]
+      ? [...NAV_BY_ROLE[profile.role], { href: '/dashboard/admin/resumen', labelKey: 'admin' as const, icon: Shield }]
       : NAV_BY_ROLE[profile.role];
 
   const [loggingOut, setLoggingOut] = useState(false);
@@ -135,6 +145,8 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
     router.push('/');
     router.refresh();
   }
+
+  const getNavLabel = (key: NavKey) => t(`nav.${key}`);
 
   return (
     <>
@@ -162,7 +174,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
                 ) : (
                   <ArrowLeftRight className="w-3 h-3" />
                 )}
-                {isSuperuser ? 'Volver a mi cuenta' : 'Superusuario'}
+                {isSuperuser ? t('backToMyAccount') : t('badges.superuser')}
               </button>
             )}
             {isSuperuser ? (
@@ -171,7 +183,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
               </div>
             ) : profile.photo_url ? (
               <div className="relative w-8 h-8 rounded-full overflow-hidden border border-neutral-200 shrink-0">
-                <SmartImage src={profile.photo_url} alt="Profile" fill sizes="32px" className="object-cover" />
+                <SmartImage src={profile.photo_url} alt={t('profileAlt')} fill sizes="32px" className="object-cover" />
               </div>
             ) : (
               <div className="w-8 h-8 rounded-full bg-neutral-900 text-white flex items-center justify-center text-xs font-bold shrink-0">
@@ -205,7 +217,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
               </div>
             </div>
             <div className="mt-2.5 leading-snug">
-              <p className="text-[11px] text-neutral-500">Operando desde:</p>
+              <p className="text-[11px] text-neutral-500">{t('operatingFrom')}</p>
               <p className="text-xs font-semibold text-neutral-700 truncate">{profile.name}</p>
             </div>
           </div>
@@ -214,7 +226,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
             <div className="flex items-center gap-3">
               {profile.photo_url ? (
                 <div className="relative w-10 h-10 rounded-xl overflow-hidden shrink-0">
-                  <SmartImage src={profile.photo_url} alt="Profile" fill sizes="40px" className="object-cover" />
+                  <SmartImage src={profile.photo_url} alt={t('profileAlt')} fill sizes="40px" className="object-cover" />
                 </div>
               ) : (
                 <div className="w-10 h-10 rounded-xl bg-neutral-900 text-white flex items-center justify-center text-sm font-bold shrink-0">
@@ -232,7 +244,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
         )}
 
         <nav className="flex-1 py-4 px-3">
-          <NavLinks items={NAV} pathname={pathname} isEditingClass={isEditingClass} />
+          <NavLinks items={NAV} pathname={pathname} isEditingClass={isEditingClass} getLabel={getNavLabel} />
         </nav>
 
         <div className="p-4 border-t border-neutral-100 space-y-2">
@@ -253,10 +265,10 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
                 <ArrowLeftRight className="w-4 h-4" />
               )}
               {switchingMode
-                ? 'Cambiando…'
+                ? t('switching')
                 : isSuperuser
-                  ? 'Volver a mi cuenta'
-                  : 'Cambiar a Superusuario'}
+                  ? t('backToMyAccount')
+                  : t('switchToSuperuser')}
             </button>
           )}
           <button
@@ -265,7 +277,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-600 hover:text-red hover:bg-red-bg transition-[background-color,color,transform] active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
           >
             {loggingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-            {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+            {loggingOut ? t('loggingOut') : t('logout')}
           </button>
         </div>
       </aside>
@@ -284,6 +296,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
                 const isCrearClase = item.href === '/dashboard/crear-clase';
                 const active = !(isCrearClase && isEditingClass)
                   && (pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)) || (item.href === '/dashboard/admin/resumen' && pathname.startsWith('/dashboard/admin')));
+                const label = getNavLabel(item.labelKey);
                 return (
                   <Link
                     key={item.href}
@@ -293,7 +306,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
                     }`}
                   >
                     <Icon className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">{item.label.split(' ')[0]}</span>
+                    <span className="text-[11px] font-medium">{label.split(' ')[0]}</span>
                   </Link>
                 );
               });
