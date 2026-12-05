@@ -1,8 +1,10 @@
 'use client';
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useMessages, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
-import { ChevronRight, ChevronLeft, Upload, Loader2 } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Upload, Loader2, PartyPopper } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { updateProfile, upgradeToProfesor } from '@/lib/profiles/actions';
 import { uploadProfileImage } from '@/lib/profiles/imageActions';
@@ -16,31 +18,23 @@ import { compressImage } from '@/lib/images/compressImage';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { trackSignUp, trackOnboardingStepComplete, trackOnboardingComplete } from '@/lib/analytics';
 import { safeRedirectPath, DEFAULT_ACADEMIA_COVER, extractSocialHandle, formatSocialHandle, buildWebsiteUrl } from '@/lib/utils';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import PlacesAddressField from '@/components/PlacesAddressField';
 import SocialHandleInput from '@/components/SocialHandleInput';
 import AlumnoWelcome from './AlumnoWelcome';
 import ProfesorUpgradeModal, { TOTAL_PREPARING_MIN_TIME_MS } from './ProfesorUpgradeModal';
 
-const STEPS_PROFESOR = [
-  'Datos públicos',
-  'Contacto',
-  'Especialidad',
-  'Validación',
-];
+const STEP_KEYS_PROFESOR = ['publicData', 'contact', 'specialty', 'validation'] as const;
 // Academia inserta un paso propio "Tu academia" antes de Validación — así
 // los índices 0/1/2 (Datos públicos, Contacto, Especialidad) quedan
 // idénticos entre roles y validateStep() no necesita saber de role.
-const STEPS_ACADEMIA = [
-  'Datos públicos',
-  'Contacto',
-  'Especialidad',
-  'Tu academia',
-  'Validación',
-];
+const STEP_KEYS_ACADEMIA = ['publicData', 'contact', 'specialty', 'yourAcademy', 'validation'] as const;
 
 function OnboardingContent() {
   const router = useRouter();
+  const messages = useMessages();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
   // Un alumno pasando a profesor llega acá con ?upgrade=profesor (ver
@@ -56,7 +50,16 @@ function OnboardingContent() {
   const [upgradeModalStage, setUpgradeModalStage] = useState<'idle' | 'preparing' | 'success'>('idle');
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('');
-  const STEPS = role === 'academia' ? STEPS_ACADEMIA : STEPS_PROFESOR;
+  const STEP_KEYS = role === 'academia' ? STEP_KEYS_ACADEMIA : STEP_KEYS_PROFESOR;
+  const STEPS = STEP_KEYS.map(key => t(`onboarding.steps.${key}`));
+
+  const translateValidationError = (field: string, fallback: string) => {
+    if (field === 'publicName') return t('onboarding.validation.publicNameRequired');
+    if (field === 'nationality') return t('onboarding.validation.nationalityRequired');
+    if (field === 'whatsapp') return t('onboarding.validation.contactRequired');
+    if (field === 'styles') return t('onboarding.validation.stylesRequired');
+    return fallback;
+  };
   const [form, setForm] = useState({
     publicName: '',
     representante: '',
@@ -201,16 +204,16 @@ function OnboardingContent() {
   }, []);
 
   async function handlePhotoUpload(file: File) {
-    if (file.size > 5 * 1024 * 1024) { setError('La imagen no puede superar 5MB.'); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(t('errors.imageTooLarge')); return; }
     setError('');
     try {
       const { width, height } = await getImageDimensions(file);
       if (Math.min(width, height) < MIN_IMAGE_DIMENSION) {
-        setError(`La imagen es muy pequeña (${width}×${height}px). Sube una de al menos ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION}px para que se vea bien.`);
+        setError(t('errors.imageTooSmall', { width, height, min: MIN_IMAGE_DIMENSION }));
         return;
       }
     } catch {
-      setError('No se pudo leer la imagen. Intenta con otro archivo.');
+      setError(t('errors.imageReadError'));
       return;
     }
     setUploadingPhoto(true);
@@ -223,14 +226,14 @@ function OnboardingContent() {
       setPhotoPosition('50% 50%');
       setPhotoZoom(1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al subir la imagen');
+      setError(err instanceof Error ? err.message : t('errors.imageUploadError'));
     } finally {
       setUploadingPhoto(false);
     }
   }
 
   async function handleCoverUpload(file: File) {
-    if (file.size > 5 * 1024 * 1024) { setError('La imagen no puede superar 5MB.'); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(t('errors.imageTooLarge')); return; }
     setError('');
     setUploadingCover(true);
     try {
@@ -242,7 +245,7 @@ function OnboardingContent() {
       setCoverPosition('50% 50%');
       setCoverZoom(1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al subir la portada');
+      setError(err instanceof Error ? err.message : t('errors.coverUploadError'));
     } finally {
       setUploadingCover(false);
     }
@@ -251,7 +254,7 @@ function OnboardingContent() {
   function handleNext() {
     const result = validateStep(step, form, { waNumber });
     if (!result.ok) {
-      setError(result.errors[0].message);
+      setError(translateValidationError(result.errors[0].field, result.errors[0].message));
       return;
     }
     setError('');
@@ -271,13 +274,14 @@ function OnboardingContent() {
     for (let s = 0; s < STEPS.length - 1; s++) {
       const result = validateStep(s, form, { waNumber });
       if (!result.ok) {
-        setError(`Revisa el paso ${s + 1}: ${result.errors[0].message}`);
+        const msg = translateValidationError(result.errors[0].field, result.errors[0].message);
+        setError(t('errors.reviewStep', { step: s + 1, message: msg }));
         setStep(s);
         return;
       }
     }
     if (!form.rulesAccepted) {
-      setError('Debes aceptar las reglas de publicación para continuar.');
+      setError(t('errors.rulesRequired'));
       return;
     }
     if (pendingRoleFlip) {
@@ -370,7 +374,7 @@ function OnboardingContent() {
         router.push(redirectTarget ?? '/dashboard');
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error al guardar perfil');
+      setError(err instanceof Error ? err.message : t('errors.saveProfileError'));
       setLoading(false);
       setUpgradeModalStage('idle');
     }
@@ -409,7 +413,7 @@ function OnboardingContent() {
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-semibold text-neutral-700">
-              Paso {step + 1} de {STEPS.length}: {STEPS[step]}
+              {t('onboarding.stepProgress', { current: step + 1, total: STEPS.length, name: STEPS[step] })}
             </span>
             <span className="text-xs text-neutral-400">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
           </div>
@@ -429,8 +433,8 @@ function OnboardingContent() {
           {/* Step 0: Public data */}
           {step === 0 && (
             <div className="animate-fade-in">
-              <h2 className="text-xl font-black text-neutral-900 mb-2">Tus datos públicos</h2>
-              <p className="text-sm text-neutral-600 mb-6">Esto es lo que verán los alumnos en tu perfil</p>
+              <h2 className="text-xl font-black text-neutral-900 mb-2">{t('onboarding.step0.title')}</h2>
+              <p className="text-sm text-neutral-600 mb-6">{t('onboarding.step0.subtitle')}</p>
               <div className="space-y-4">
                 <div className="flex flex-col items-center gap-3 mb-4">
                   <input
@@ -481,14 +485,14 @@ function OnboardingContent() {
                     disabled={uploadingPhoto}
                     className="text-xs font-semibold text-primary hover:text-primary-dark"
                   >
-                    {photoUrl ? 'Cambiar foto' : 'Subir foto o logo'}
+                    {photoUrl ? t('onboarding.step0.changePhoto') : t('onboarding.step0.uploadPhoto')}
                   </button>
-                  <p className="text-[11px] text-neutral-400 text-center">PNG, JPG o WebP · Máx. 5MB · Recomendado 400×400px</p>
+                  <p className="text-[11px] text-neutral-400 text-center">{t('onboarding.step0.photoHint')}</p>
                 </div>
                 {[
-                  { key: 'publicName', label: role === 'academia' ? 'Nombre de la academia' : 'Nombre público', placeholder: role === 'academia' ? 'Ej. Studio Ritmo Latino' : 'Tu nombre completo', required: true },
-                  ...(role === 'academia' ? [{ key: 'representante', label: 'Nombre del representante', placeholder: 'Nombre de quien gestiona la cuenta' }] : []),
-                  { key: 'bio', label: 'Bio corta', placeholder: 'Cuéntanos sobre ti o tu academia…', type: 'textarea' },
+                  { key: 'publicName', label: role === 'academia' ? t('onboarding.step0.academyName') : t('onboarding.step0.publicName'), placeholder: role === 'academia' ? t('onboarding.step0.academyNamePlaceholder') : t('onboarding.step0.publicNamePlaceholder'), required: true },
+                  ...(role === 'academia' ? [{ key: 'representante', label: t('onboarding.step0.representative'), placeholder: t('onboarding.step0.representativePlaceholder') }] : []),
+                  { key: 'bio', label: t('onboarding.step0.bio'), placeholder: t('onboarding.step0.bioPlaceholder'), type: 'textarea' },
                 ].map(field => (
                   <div key={field.key}>
                     <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
@@ -516,7 +520,7 @@ function OnboardingContent() {
                 ))}
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                    Nacionalidad <span className="text-red">*</span>
+                    {t('onboarding.step0.nationality')} <span className="text-red">*</span>
                   </label>
                   <CountrySelect
                     value={form.nationality}
@@ -533,12 +537,12 @@ function OnboardingContent() {
           {/* Step 1: Contact */}
           {step === 1 && (
             <div className="animate-fade-in">
-              <h2 className="text-xl font-black text-neutral-900 mb-2">Contacto y redes</h2>
-              <p className="text-sm text-neutral-600 mb-6">Los alumnos te contactarán por estos canales</p>
+              <h2 className="text-xl font-black text-neutral-900 mb-2">{t('onboarding.step1.title')}</h2>
+              <p className="text-sm text-neutral-600 mb-6">{t('onboarding.step1.subtitle')}</p>
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                    WhatsApp <span className="text-red">*</span>
+                    {t('onboarding.step1.whatsapp')} <span className="text-red">*</span>
                   </label>
                   <div className="flex gap-2">
                     <PhoneCountrySelect
@@ -553,13 +557,13 @@ function OnboardingContent() {
                       className="flex-1 border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none focus:border-primary"
                     />
                   </div>
-                  <p className="text-xs text-neutral-400 mt-1">Solo números locales, sin prefijo ni ceros iniciales. {getPhoneExample(waCode)}</p>
+                  <p className="text-xs text-neutral-400 mt-1">{t('onboarding.step1.whatsappHint', { example: getPhoneExample(waCode) })}</p>
                 </div>
                 {[
-                  { key: 'instagram' as const, label: 'Instagram', required: true, platform: 'instagram' as const },
-                  { key: 'tiktok' as const, label: 'TikTok', platform: 'tiktok' as const },
-                  { key: 'youtube' as const, label: 'YouTube', platform: 'youtube' as const },
-                  { key: 'website' as const, label: 'Sitio web', platform: 'website' as const },
+                  { key: 'instagram' as const, label: t('onboarding.step1.instagram'), required: true, platform: 'instagram' as const },
+                  { key: 'tiktok' as const, label: t('onboarding.step1.tiktok'), platform: 'tiktok' as const },
+                  { key: 'youtube' as const, label: t('onboarding.step1.youtube'), platform: 'youtube' as const },
+                  { key: 'website' as const, label: t('onboarding.step1.website'), platform: 'website' as const },
                 ].map(f => (
                   <SocialHandleInput
                     key={f.key}
@@ -571,16 +575,16 @@ function OnboardingContent() {
                   />
                 ))}
               </div>
-              <p className="text-xs text-neutral-400 mt-4"><span className="text-red">*</span> Al menos uno es obligatorio</p>
+              <p className="text-xs text-neutral-400 mt-4"><span className="text-red">*</span> {t('onboarding.step1.atLeastOneRequired')}</p>
             </div>
           )}
 
           {/* Step 2: Specialty */}
           {step === 2 && (
             <div className="animate-fade-in">
-              <h2 className="text-xl font-black text-neutral-900 mb-2">Tu especialidad</h2>
+              <h2 className="text-xl font-black text-neutral-900 mb-2">{t('onboarding.step2.title')}</h2>
               <p className="text-sm text-neutral-600 mb-4">
-                ¿Qué estilos enseñas? <span className="text-red">*</span>
+                {t('onboarding.step2.subtitle')} <span className="text-red">*</span>
               </p>
               <div className="flex flex-wrap gap-2 mb-6">
                 {availableStyles.map(s => (
@@ -593,19 +597,21 @@ function OnboardingContent() {
                         : 'text-neutral-600 hover:bg-neutral-50'
                     }`}
                   >
-                    {s}
+                    {translateStyleName(messages, s)}
                   </button>
                 ))}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Años de experiencia</label>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step2.experienceLabel')}</label>
                 <select
                   value={form.experience}
                   onChange={e => set('experience', e.target.value)}
                   className="w-full border border-neutral-200 rounded-xl px-4 py-3 text-sm text-neutral-800 outline-none bg-white"
                 >
-                  <option value="">Seleccionar…</option>
-                  {['1-2', '3-5', '5-10', '10+'].map(v => <option key={v}>{v} años</option>)}
+                  <option value="">{t('onboarding.step2.selectPlaceholder')}</option>
+                  {['1-2', '3-5', '5-10', '10+'].map(v => (
+                    <option key={v} value={`${v} años`}>{t('onboarding.step2.yearsOption', { range: v })}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -614,11 +620,11 @@ function OnboardingContent() {
           {/* Paso "Tu academia" — solo role === 'academia', ver STEPS_ACADEMIA */}
           {role === 'academia' && step === 3 && (
             <div className="animate-fade-in">
-              <h2 className="text-xl font-black text-neutral-900 mb-2">Tu academia</h2>
-              <p className="text-sm text-neutral-600 mb-6">Esto ayuda a los alumnos a ubicarte y a Kynea a revisar tu cuenta más rápido — todo es opcional</p>
+              <h2 className="text-xl font-black text-neutral-900 mb-2">{t('onboarding.step3.title')}</h2>
+              <p className="text-sm text-neutral-600 mb-6">{t('onboarding.step3.subtitle')}</p>
               <div className="space-y-4">
                 {[
-                  { key: 'ruc', label: 'RUC (opcional)', placeholder: '20123456789' },
+                  { key: 'ruc', label: t('onboarding.step3.ruc'), placeholder: '20123456789' },
                 ].map(field => (
                   <div key={field.key}>
                     <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{field.label}</label>
@@ -634,35 +640,35 @@ function OnboardingContent() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Tamaño del equipo</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step3.teamSize')}</label>
                     <select
                       value={form.teamSize}
                       onChange={e => set('teamSize', e.target.value)}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none bg-white"
                     >
-                      <option value="">Seleccionar…</option>
-                      <option value="1-2">1-2 profesores</option>
-                      <option value="3-5">3-5 profesores</option>
-                      <option value="6+">6+ profesores</option>
+                      <option value="">{t('onboarding.step2.selectPlaceholder')}</option>
+                      <option value="1-2">{t('onboarding.step3.teamSize12')}</option>
+                      <option value="3-5">{t('onboarding.step3.teamSize35')}</option>
+                      <option value="6+">{t('onboarding.step3.teamSize6')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Cantidad de sedes</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step3.branchCount')}</label>
                     <select
                       value={form.branchCount}
                       onChange={e => set('branchCount', e.target.value)}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none bg-white"
                     >
-                      <option value="">Seleccionar…</option>
-                      <option value="1">1 sede</option>
-                      <option value="2-3">2-3 sedes</option>
-                      <option value="4+">4+ sedes</option>
+                      <option value="">{t('onboarding.step2.selectPlaceholder')}</option>
+                      <option value="1">{t('onboarding.step3.branch1')}</option>
+                      <option value="2-3">{t('onboarding.step3.branch23')}</option>
+                      <option value="4+">{t('onboarding.step3.branch4')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Dirección de tu sede principal</label>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step3.address')}</label>
                   <PlacesAddressField
                     value={form.address}
                     placeholder="Av. Benavides 1234"
@@ -684,17 +690,17 @@ function OnboardingContent() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Distrito</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step3.district')}</label>
                     <input
                       type="text"
-                      placeholder="Ej. Miraflores"
+                      placeholder={t('onboarding.step3.districtPlaceholder')}
                       value={form.district}
                       onChange={e => set('district', e.target.value)}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Ciudad</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('onboarding.step3.city')}</label>
                     <input
                       type="text"
                       placeholder="Lima"
@@ -707,7 +713,7 @@ function OnboardingContent() {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-neutral-700">Portada de tu perfil</label>
+                    <label className="block text-xs font-semibold text-neutral-700">{t('onboarding.step3.coverLabel')}</label>
                     {coverUrl && (
                       <button
                         type="button"
@@ -715,7 +721,7 @@ function OnboardingContent() {
                         disabled={uploadingCover}
                         className="text-xs font-semibold text-primary hover:text-primary-dark"
                       >
-                        {uploadingCover ? 'Subiendo…' : 'Cambiar portada'}
+                        {uploadingCover ? t('onboarding.step3.uploading') : t('onboarding.step3.changeCover')}
                       </button>
                     )}
                   </div>
@@ -743,19 +749,19 @@ function OnboardingContent() {
                       disabled={uploadingCover}
                       className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-dashed border-neutral-300 hover:border-neutral-500 transition-colors group"
                     >
-                      <SmartImage src={DEFAULT_ACADEMIA_COVER} alt="Portada de ejemplo" fill sizes="500px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
+                      <SmartImage src={DEFAULT_ACADEMIA_COVER} alt={t('onboarding.step3.coverAlt')} fill sizes="500px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
                       <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/10">
                         {uploadingCover ? (
                           <Loader2 className="w-5 h-5 animate-spin text-white" />
                         ) : (
                           <span className="text-xs font-semibold text-white bg-neutral-900/70 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-                            <Upload className="w-3.5 h-3.5" /> Subir tu portada
+                            <Upload className="w-3.5 h-3.5" /> {t('onboarding.step3.uploadCover')}
                           </span>
                         )}
                       </div>
                     </button>
                   )}
-                  <p className="text-[11px] text-neutral-400 mt-1.5">Esta es una portada de ejemplo — puedes reemplazarla ahora o después desde tu perfil.</p>
+                  <p className="text-[11px] text-neutral-400 mt-1.5">{t('onboarding.step3.coverHint')}</p>
                 </div>
               </div>
             </div>
@@ -764,36 +770,36 @@ function OnboardingContent() {
           {/* Step de confirmación — siempre el último, ver STEPS_PROFESOR/STEPS_ACADEMIA */}
           {step === STEPS.length - 1 && (
             <div className="animate-fade-in">
-              <h2 className="text-xl font-black text-neutral-900 mb-2">Confirmar y guardar</h2>
-              <p className="text-sm text-neutral-600 mb-6">Revisa tu información antes de guardar</p>
+              <h2 className="text-xl font-black text-neutral-900 mb-2">{t('onboarding.step4.title')}</h2>
+              <p className="text-sm text-neutral-600 mb-6">{t('onboarding.step4.subtitle')}</p>
               <div className="space-y-3">
                 {form.publicName && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
-                    <span className="text-neutral-600">Nombre</span>
+                    <span className="text-neutral-600">{t('onboarding.step4.summaryName')}</span>
                     <span className="font-semibold text-neutral-900">{form.publicName}</span>
                   </div>
                 )}
                 {form.nationality && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
-                    <span className="text-neutral-600">Nacionalidad</span>
+                    <span className="text-neutral-600">{t('onboarding.step4.summaryNationality')}</span>
                     <span className="font-semibold text-neutral-900">{form.nationality}</span>
                   </div>
                 )}
                 {form.styles.length > 0 && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
-                    <span className="text-neutral-600">Estilos</span>
-                    <span className="font-semibold text-neutral-900">{form.styles.join(', ')}</span>
+                    <span className="text-neutral-600">{t('onboarding.step4.summaryStyles')}</span>
+                    <span className="font-semibold text-neutral-900">{form.styles.map(s => translateStyleName(messages, s)).join(', ')}</span>
                   </div>
                 )}
                 {waNumber && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
-                    <span className="text-neutral-600">WhatsApp</span>
+                    <span className="text-neutral-600">{t('onboarding.step4.summaryWhatsapp')}</span>
                     <span className="font-semibold text-neutral-900">{waCode} {waNumber}</span>
                   </div>
                 )}
                 {(form.instagram || form.tiktok || form.youtube) && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
-                    <span className="text-neutral-600">Redes</span>
+                    <span className="text-neutral-600">{t('onboarding.step4.summarySocials')}</span>
                     <span className="font-semibold text-neutral-900">
                       {[
                         form.instagram && formatSocialHandle(form.instagram, 'instagram'),
@@ -812,12 +818,19 @@ function OnboardingContent() {
                   className="mt-1 accent-neutral-900"
                 />
                 <span className="text-sm text-neutral-600">
-                  Acepto las <a href="/terminos-publicacion" target="_blank" rel="noopener noreferrer" className="text-neutral-900 underline hover:text-neutral-700">reglas de publicación</a> de Kynea y me comprometo a mantener mis clases actualizadas.
+                  {t('onboarding.step4.acceptRulesPrefix')}{' '}
+                  <Link href="/terminos-publicacion" target="_blank" rel="noopener noreferrer" className="text-neutral-900 underline hover:text-neutral-700">
+                    {t('onboarding.step4.publishingRulesLink')}
+                  </Link>{' '}
+                  {t('onboarding.step4.acceptRulesSuffix')}
                 </span>
               </label>
               <div className="mt-4 p-4 bg-primary-bg rounded-xl">
-                <p className="text-sm font-semibold text-primary-dark mb-1">🎉 ¡Ya casi!</p>
-                <p className="text-xs text-primary-dark/80">Al guardar tu perfil podrás publicar tu primera clase.</p>
+                <p className="text-sm font-semibold text-primary-dark mb-1 flex items-center gap-1.5">
+                  <PartyPopper className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                  {t('onboarding.step4.almostThereTitle')}
+                </p>
+                <p className="text-xs text-primary-dark/80">{t('onboarding.step4.almostThereDesc')}</p>
               </div>
             </div>
           )}
@@ -832,7 +845,7 @@ function OnboardingContent() {
                 onClick={back}
                 className="flex items-center gap-2 px-5 py-3 border border-neutral-900 rounded-btn text-sm font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors active:scale-[0.97]"
               >
-                <ChevronLeft className="w-4 h-4" /> Atrás
+                <ChevronLeft className="w-4 h-4" /> {t('onboarding.nav.back')}
               </button>
             )}
             <button
@@ -841,7 +854,7 @@ function OnboardingContent() {
               className="btn-dark flex-1"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? 'Guardando…' : step === STEPS.length - 1 ? 'Guardar y entrar' : 'Continuar'}
+              {loading ? t('onboarding.nav.saving') : step === STEPS.length - 1 ? t('onboarding.nav.saveAndEnter') : t('onboarding.nav.continue')}
               {!loading && <ChevronRight className="w-4 h-4" />}
             </button>
           </div>

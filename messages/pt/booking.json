@@ -1,0 +1,37 @@
+{
+  "registerGate": {
+    "close": "Fechar",
+    "title": "Fale com seu professor",
+    "subtitle": "Crie uma conta ou faça login para ver o contato do professor e combinar diretamente.",
+    "registerFree": "Criar conta grátis",
+    "login": "Entrar"
+  },
+  "contactModal": {
+    "title": "Falar com o professor",
+    "close": "Fechar",
+    "understood": "Entendi",
+    "instagramUnavailable": "Instagram indisponível",
+    "whatsappUnavailable": "WhatsApp indisponível",
+    "noContactDescInstagram": "Este professor ainda não adicionou seu Instagram. Tente mais tarde ou explore outras aulas semelhantes.",
+    "noContactDescWhatsapp": "Este professor ainda não adicionou seu número de WhatsApp. Tente mais tarde ou explore outras aulas semelhantes.",
+    "teacherInstagram": "Instagram do professor",
+    "teacherWhatsapp": "WhatsApp do professor",
+    "openInstagram": "Abrir Instagram",
+    "openWhatsapp": "Abrir WhatsApp",
+    "opening": "Abrindo…"
+  },
+  "verifiedBadge": {
+    "label": "Professor verificado",
+    "title": "Perfil verificado",
+    "infoAria": "Informações do perfil verificado",
+    "dialogAria": "Definição de perfil verificado",
+    "close": "Fechar",
+    "definition": "A verificação confirma que o e-mail associado ao perfil foi validado por meio de um código enviado pela KYNEA. Isso ajuda a confirmar que o perfil pertence a uma pessoa com acesso ao e-mail cadastrado. Não constitui certificação de antecedentes, conduta, formação profissional ou trajetória.",
+    "viewTerms": "Ver termos legais"
+  },
+  "whatsapp": {
+    "classMessage": "Olá, vi sua aula de {style} na Kynea em {date} e gostaria de participar. Ainda há vagas?",
+    "classMessageNoDate": "Olá, vi sua aula de {style} na Kynea e gostaria de participar. Ainda há vagas?",
+    "expiredMessage": "Olá {teacher}, vi sua aula de {style} na Kynea e gostaria de saber sobre próximas datas ou workshops."
+  }
+}

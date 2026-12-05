@@ -23,7 +23,7 @@ import AuthErrorBanner from '@/components/AuthErrorBanner';
 // principal o secundario) se gana su propia fila destacada en el Home —
 // dinámico según el catálogo real, en vez de una lista fija a mano.
 const MIN_CLASSES_FOR_FEATURED_ROW = 4;
-const HOME_CLIENT_NAMESPACES = ['common', 'header', 'home'] as const;
+const HOME_CLIENT_NAMESPACES = ['common', 'header', 'home', 'booking'] as const;
 
 export default async function Page({
   params,

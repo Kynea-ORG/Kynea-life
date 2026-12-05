@@ -12,7 +12,7 @@ import { buildAlternates, buildOpenGraph } from '@/lib/i18n/metadata';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import CategoriaDetailContent from './CategoriaDetailContent';
 
-const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog', 'booking'] as const;
 
 function asArray(v: string | string[] | undefined): string[] {
   if (!v) return [];

@@ -1,12 +1,26 @@
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { fetchClassBySlug, fetchClassById } from '@/lib/classes/queries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, getProfileUrl, safeJsonLd } from '@/lib/utils';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
+import { buildAlternates, buildLocalizedUrl, buildOpenGraph } from '@/lib/i18n/metadata';
+import { localizePath } from '@/lib/i18n/paths';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import ClaseDetailClient from './ClaseDetailClient';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLASS_DETAIL_CLIENT_NAMESPACES = [
+  'common',
+  'header',
+  'catalog',
+  'classDetail',
+  'booking',
+] as const;
 
 async function resolveClass(slug: string) {
   let cls = await fetchClassBySlug(slug);
@@ -17,43 +31,65 @@ async function resolveClass(slug: string) {
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ categoria: string; tipo: string; slug: string }>;
+  params: Promise<{ locale: string; categoria: string; tipo: string; slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
-  const cls = await resolveClass(slug);
-  if (!cls || cls.status !== 'published') return { title: 'Clase no encontrada — Kynea' };
+  const { locale: rawLocale, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const [cls, t, allMessages] = await Promise.all([
+    resolveClass(slug),
+    getTranslations({ locale, namespace: 'classDetail' }),
+    getMessages({ locale }),
+  ]);
+  if (!cls || cls.status !== 'published') return { title: t('meta.notFoundTitle') };
 
-  const title = `${cls.title} — ${cls.style} en ${cls.city} | Kynea`;
+  const styleLabel = translateStyleName(allMessages, cls.style, cls.styleSlug);
+  const title = t('meta.title', { title: cls.title, style: styleLabel, city: cls.city });
   const description = cls.shortDescription
     ? truncateForMeta(cls.shortDescription)
-    : `Clase de ${cls.style} en ${cls.city} con ${cls.teacher.name}. Reserva tu lugar en Kynea.`;
-  const canonical = `${SITE_URL}${classUrl(cls)}`;
+    : t('meta.fallbackDescription', {
+        style: styleLabel,
+        city: cls.city,
+        teacher: cls.teacher.name,
+      });
+  const canonicalPath = classUrl(cls);
   // Vencida: se excluye del sitemap y los listados (fetchPublishedClasses),
   // pero la URL sigue accesible por link directo — sin noindex quedaba
   const isExpired = isClassExpired(cls);
+  const coverUrl = cls.coverImage
+    ? cls.coverImage.startsWith('http')
+      ? cls.coverImage
+      : `${SITE_URL}${cls.coverImage}`
+    : undefined;
 
   return {
     title,
     description,
-    alternates: { canonical },
+    alternates: buildAlternates(canonicalPath, locale),
     ...(isExpired && { robots: { index: false, follow: true } }),
-    openGraph: {
+    openGraph: buildOpenGraph({
+      locale,
+      pathname: canonicalPath,
       title,
       description,
-      url: canonical,
       type: 'website',
-      ...(cls.coverImage && { images: [{ url: cls.coverImage.startsWith('http') ? cls.coverImage : `${SITE_URL}${cls.coverImage}` }] }),
-    },
+      ...(coverUrl ? { images: [{ url: coverUrl }] } : {}),
+    }),
   };
 }
 
 export default async function ClaseDetailPage({
   params,
 }: {
-  params: Promise<{ categoria: string; tipo: string; slug: string }>;
+  params: Promise<{ locale: string; categoria: string; tipo: string; slug: string }>;
 }) {
-  const { categoria, tipo, slug } = await params;
-  const cls = await resolveClass(slug);
+  const { locale: rawLocale, categoria, tipo, slug } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
+  const [cls, allMessages] = await Promise.all([
+    resolveClass(slug),
+    getMessages(),
+  ]);
 
   if (!cls || cls.status !== 'published') notFound();
 
@@ -61,11 +97,17 @@ export default async function ClaseDetailPage({
   // tipo reales de la clase — si cambiaron (o el link es viejo), redirige a
   // la URL canónica en vez de servir contenido bajo una ruta desactualizada.
   const canonical = classUrl(cls);
-  if (canonical !== `/${categoria}/${tipo}/${slug}`) permanentRedirect(canonical);
+  if (canonical !== `/${categoria}/${tipo}/${slug}`) {
+    permanentRedirect(localizePath(canonical, locale));
+  }
+
+  const localizedClassUrl = buildLocalizedUrl(canonical, locale);
+  const localizedProfileUrl = buildLocalizedUrl(getProfileUrl(cls.teacher), locale);
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Course',
+    inLanguage: locale,
     name: cls.title,
     description: cls.shortDescription || cls.fullDescription || undefined,
     provider: cls.externalOrganizer
@@ -77,20 +119,22 @@ export default async function ClaseDetailPage({
       : {
           '@type': cls.teacher.type === 'academia' ? 'Organization' : 'Person',
           name: cls.teacher.name,
-          url: `${SITE_URL}${getProfileUrl(cls.teacher)}`,
+          url: localizedProfileUrl,
         },
     offers: {
       '@type': 'Offer',
       price: cls.price,
       priceCurrency: cls.currency,
-      url: `${SITE_URL}${classUrl(cls)}`,
+      url: localizedClassUrl,
     },
   };
 
+  const clientMessages = pickNamespaces(allMessages, CLASS_DETAIL_CLIENT_NAMESPACES);
+
   return (
-    <>
+    <NextIntlClientProvider locale={locale} messages={clientMessages}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
       <ClaseDetailClient cls={cls} />
-    </>
+    </NextIntlClientProvider>
   );
 }

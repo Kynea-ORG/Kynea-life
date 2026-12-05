@@ -5,7 +5,7 @@ import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { MapPin, Clock, Calendar, MessageCircle, Bookmark, Users, Check, Sparkles, ExternalLink } from 'lucide-react';
 import { DanceClass } from '@/lib/types';
-import { buildWhatsAppMessage, buildInstagramUrl } from '@/lib/utils';
+import { buildWhatsAppMessage, buildExpiredWhatsAppMessage, buildInstagramUrl } from '@/lib/utils';
 import {
   formatLocalizedFriendlyDate,
   formatLocalizedPrice,
@@ -83,9 +83,10 @@ export default function ClassCard({
     }
     const mode = cls.contactMode ?? 'whatsapp';
     if ((mode === 'whatsapp' || mode === 'both') && cls.teacher.whatsapp) {
+      const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
       const url = isExpired
-        ? `https://wa.me/${cls.teacher.whatsapp.replace(/\s+/g, '')}?text=${encodeURIComponent(`Hola ${cls.teacher.name}, vi tu clase de ${cls.style} en Kynea y quisiera consultar por próximas fechas o talleres.`)}`
-        : buildWhatsAppMessage(cls.style, cls.startDate, cls.teacher.whatsapp);
+        ? buildExpiredWhatsAppMessage(cls.teacher.name, styleLabel, cls.teacher.whatsapp, locale)
+        : buildWhatsAppMessage(styleLabel, cls.startDate, cls.teacher.whatsapp, locale);
       window.open(url, '_blank');
       trackGenerateLead({
         channel: 'whatsapp', classId: cls.id, className: cls.title, classStyle: cls.style,

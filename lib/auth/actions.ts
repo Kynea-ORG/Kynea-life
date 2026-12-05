@@ -4,7 +4,12 @@ import { safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-export async function completeOAuthRegistration(role: 'alumno' | 'profesor' | 'academia') {
+import { isAppLocale } from '@/lib/i18n/paths';
+
+export async function completeOAuthRegistration(
+  role: 'alumno' | 'profesor' | 'academia',
+  locale?: string,
+) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('No autenticado');
@@ -16,8 +21,13 @@ export async function completeOAuthRegistration(role: 'alumno' | 'profesor' | 'a
 
   if (error) throw new Error(error.message);
 
-  // Sync role to user_metadata so proxy.ts can read it from the JWT without a DB query.
-  await supabase.auth.updateUser({ data: { role } });
+  // Sync role (and active locale for Supabase Auth emails) to user_metadata.
+  await supabase.auth.updateUser({
+    data: {
+      role,
+      ...(isAppLocale(locale) ? { locale } : {}),
+    },
+  });
 }
 
 // Deleting the auth.users row (not just the profiles row) requires the

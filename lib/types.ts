@@ -133,4 +133,6 @@ export interface DanceClass {
     whatsapp?: string;
     instagram?: string;
   };
+  // Idioma original de publicación (fallback seguro 'es' si aún no existe columna en BD)
+  sourceLocale?: 'es' | 'en' | 'pt';
 }

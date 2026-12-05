@@ -1,12 +1,56 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import catalogMessages from '@/messages/es/catalog.json';
+import classDetailMessages from '@/messages/es/classDetail.json';
+import bookingMessages from '@/messages/es/booking.json';
+import enCommonMessages from '@/messages/en/common.json';
+import enCatalogMessages from '@/messages/en/catalog.json';
+import enClassDetailMessages from '@/messages/en/classDetail.json';
+import enBookingMessages from '@/messages/en/booking.json';
 import ClaseDetailClient, { ClaseDetailDesktop } from './ClaseDetailClient';
 import type { DanceClass } from '@/lib/types';
 
+const esMessages = {
+  common: commonMessages,
+  catalog: catalogMessages,
+  classDetail: classDetailMessages,
+  booking: bookingMessages,
+};
+const enMessages = {
+  common: enCommonMessages,
+  catalog: enCatalogMessages,
+  classDetail: enClassDetailMessages,
+  booking: enBookingMessages,
+};
+function render(ui: React.ReactElement, locale: 'es' | 'en' = 'es') {
+  const messages = locale === 'en' ? enMessages : esMessages;
+  const result = rtlRender(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          {nextUi}
+        </NextIntlClientProvider>,
+      ),
+  };
+}
+
 const push = vi.fn();
 const back = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, back }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push, back, replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
 vi.mock('@/components/Header', () => ({ default: ({ className }: { className?: string }) => <header data-testid="site-header" className={className} /> }));
 vi.mock('@/components/Footer', () => ({ default: () => <footer /> }));
 vi.mock('@/components/ContactModal', () => ({ default: () => <div data-testid="contact-modal" /> }));
@@ -282,5 +326,17 @@ describe('ClaseDetailClient · mobile vs desktop', () => {
     const { container } = render(<ClaseDetailClient cls={makeClass()} />);
     expect(container.querySelector('.lg\\:hidden.min-h-screen')).not.toBeNull();
     expect(container.querySelector('.max-lg\\:hidden.min-h-screen')).not.toBeNull();
+  });
+
+  it('muestra el micro-badge de idioma original solo cuando sourceLocale difiere del locale activo', () => {
+    render(<ClaseDetailDesktop cls={makeClass({ sourceLocale: 'es' })} />, 'es');
+    expect(screen.queryByTestId('source-locale-badge')).toBeNull();
+
+    cleanup();
+    const { rerender } = render(<ClaseDetailDesktop cls={makeClass({ sourceLocale: 'es' })} />, 'en');
+    expect(screen.getByTestId('source-locale-badge')).toHaveTextContent('Originally posted in Spanish');
+
+    rerender(<ClaseDetailDesktop cls={makeClass({ sourceLocale: 'en' })} />);
+    expect(screen.queryByTestId('source-locale-badge')).toBeNull();
   });
 });

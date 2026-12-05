@@ -12,6 +12,7 @@ import type {
 } from '@/lib/types';
 import type { ClassFilters, DbClassRow, DbClassStyle } from './types';
 import { fetchWomanTeacherIds } from '@/lib/profiles/women';
+import { isAppLocale } from '@/lib/i18n/paths';
 
 export type { ClassFilters };
 
@@ -149,6 +150,9 @@ export function mapDbClassToType(
     autoPublishError:  row.auto_publish_error ?? undefined,
     ...(row.created_by_superuser ? { createdBySuperuser: true } : {}),
     ...(externalOrganizer ? { externalOrganizer } : {}),
+    sourceLocale: isAppLocale((row as DbClassRow & { source_locale?: string | null }).source_locale)
+      ? ((row as DbClassRow & { source_locale?: string | null }).source_locale as 'es' | 'en' | 'pt')
+      : 'es',
   };
 }
 

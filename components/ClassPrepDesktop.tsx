@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import type { DanceClass } from '@/lib/types';
 
@@ -18,12 +19,13 @@ export default function ClassPrepDesktop({
   cls: Props;
   section?: 'learn' | 'before' | 'all';
 }) {
+  const t = useTranslations('classDetail');
   const [showAll, setShowAll] = useState(false);
 
   const learn = cls.whatYouLearn ?? [];
   const bring = [
-    ...(cls.footwear?.length ? [`Calzado: ${cls.footwear.join(', ')}`] : []),
-    ...(cls.clothing ? [`Ropa: ${cls.clothing}`] : []),
+    ...(cls.footwear?.length ? [`${t('prep.footwear')}: ${cls.footwear.join(', ')}`] : []),
+    ...(cls.clothing ? [`${t('prep.clothing')}: ${cls.clothing}`] : []),
     ...(cls.toBring ?? []),
   ];
   const requirements = cls.requirements ?? [];
@@ -40,7 +42,7 @@ export default function ClassPrepDesktop({
     <div data-testid="class-prep-desktop" className="hidden lg:block">
       {showLearn && (
         <section className="mb-8 pt-8 border-t border-neutral-100">
-          <h2 className="font-extrabold text-neutral-900 text-[20px] mb-4">¿Qué aprenderás?</h2>
+          <h2 className="font-extrabold text-neutral-900 text-[20px] mb-4">{t('sections.whatYouLearn')}</h2>
           <ul className="grid grid-cols-2 gap-x-8 gap-y-3">
             {visible.map(item => (
               <li key={item} className="flex items-start gap-3 text-[14.5px] text-neutral-700 min-w-0">
@@ -58,7 +60,7 @@ export default function ClassPrepDesktop({
               aria-expanded={showAll}
               className="mt-4 h-10 px-4 rounded-btn border border-neutral-900 text-[14px] font-bold text-neutral-900 hover:bg-neutral-50 transition-colors"
             >
-              {showAll ? 'Mostrar menos' : `Mostrar los ${learn.length} puntos`}
+              {showAll ? t('actions.showLess') : t('actions.showAllPoints', { count: learn.length })}
             </button>
           )}
         </section>
@@ -66,23 +68,23 @@ export default function ClassPrepDesktop({
 
       {showBefore && (
         <section className="mb-8 pt-8 border-t border-neutral-100">
-          <h2 className="font-extrabold text-neutral-900 text-[20px] mb-4">Antes de ir</h2>
+          <h2 className="font-extrabold text-neutral-900 text-[20px] mb-4">{t('sections.beforeYouGo')}</h2>
           <div className="grid grid-cols-2 gap-x-8 gap-y-5">
             {requirements.length > 0 && (
               <div>
-                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">REQUISITOS</p>
+                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">{t('prep.requirementsUpper')}</p>
                 <div className="flex flex-wrap gap-2">{requirements.map(r => <span key={r} className={chipClass}>{r}</span>)}</div>
               </div>
             )}
             {bring.length > 0 && (
               <div>
-                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">QUÉ TRAER</p>
+                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">{t('prep.whatToBringUpper')}</p>
                 <div className="flex flex-wrap gap-2">{bring.map(b => <span key={b} className={chipClass}>{b}</span>)}</div>
               </div>
             )}
             {cls.forWhom && (
               <div className="col-span-2">
-                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">PARA QUIÉN</p>
+                <p className="text-[11px] font-extrabold tracking-[0.07em] text-neutral-500 mb-2">{t('prep.forWhomUpper')}</p>
                 <p className="text-[14.5px] leading-relaxed text-neutral-700 break-words [overflow-wrap:anywhere]">{cls.forWhom}</p>
               </div>
             )}

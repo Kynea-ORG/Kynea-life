@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import catalogMessages from '@/messages/es/catalog.json';
+import classDetailMessages from '@/messages/es/classDetail.json';
 import ClassQuickFacts from './ClassQuickFacts';
 import { formatFriendlyDate } from '@/lib/utils';
 import type { DanceClass } from '@/lib/types';
+
+const messages = { common: commonMessages, catalog: catalogMessages, classDetail: classDetailMessages };
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 const googleMapProps = vi.fn();
 vi.mock('@/components/GoogleMap', () => ({

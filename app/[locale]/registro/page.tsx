@@ -1,20 +1,13 @@
 'use client';
 import { useState, useEffect, Suspense } from 'react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import SmartImage from '@/components/SmartImage';
 import { Loader2, Eye, EyeOff, Check, X } from 'lucide-react';
 import GoogleIcon from '@/components/GoogleIcon';
 import ErrorBanner from '@/components/ErrorBanner';
-
-const PASSWORD_RULES: { label: string; test: (pw: string) => boolean }[] = [
-  { label: 'Mínimo 8 caracteres',       test: pw => pw.length >= 8 },
-  { label: 'Una letra mayúscula (A-Z)', test: pw => /[A-Z]/.test(pw) },
-  { label: 'Una letra minúscula (a-z)', test: pw => /[a-z]/.test(pw) },
-  { label: 'Un número (0-9)',           test: pw => /[0-9]/.test(pw) },
-  { label: 'Un carácter especial',      test: pw => /[^A-Za-z0-9]/.test(pw) },
-];
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
@@ -22,23 +15,20 @@ import { safeRedirectPath } from '@/lib/utils';
 import { trackAuthCtaClick, trackAuthAttempt } from '@/lib/analytics';
 import { startRouteProgress } from '@/lib/navigation/progress';
 
-function getAuthErrorMessage(msg: string): string {
-  const m = msg.toLowerCase();
-  if (m.includes('already registered') || m.includes('already been registered'))
-    return 'Ya existe una cuenta con este correo.';
-  if (m.includes('password'))
-    return 'La contraseña debe tener al menos 8 caracteres.';
-  if (m.includes('email') && (m.includes('invalid') || m.includes('format')))
-    return 'El correo electrónico no es válido.';
-  if (m.includes('rate limit') || m.includes('too many'))
-    return 'Demasiados intentos. Espera unos minutos.';
-  return 'Ocurrió un error al crear la cuenta. Intenta de nuevo.';
-}
+const PASSWORD_RULES: { key: 'minLength' | 'uppercase' | 'lowercase' | 'number' | 'special'; test: (pw: string) => boolean }[] = [
+  { key: 'minLength', test: pw => pw.length >= 8 },
+  { key: 'uppercase', test: pw => /[A-Z]/.test(pw) },
+  { key: 'lowercase', test: pw => /[a-z]/.test(pw) },
+  { key: 'number',    test: pw => /[0-9]/.test(pw) },
+  { key: 'special',   test: pw => /[^A-Za-z0-9]/.test(pw) },
+];
 
 // Registro de alumno únicamente — profesores se registran desde /unete.
 // Ver docs/CONTEXT.md sobre la separación de audiencias.
 function RegistroPageContent() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -48,6 +38,19 @@ function RegistroPageContent() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const { shift } = useFunFocusBackground();
+
+  function getAuthErrorMessage(msg: string): string {
+    const m = msg.toLowerCase();
+    if (m.includes('already registered') || m.includes('already been registered'))
+      return t('errors.emailAlreadyRegistered');
+    if (m.includes('password'))
+      return t('errors.passwordMinLength');
+    if (m.includes('email') && (m.includes('invalid') || m.includes('format')))
+      return t('errors.invalidEmail');
+    if (m.includes('rate limit') || m.includes('too many'))
+      return t('errors.rateLimit');
+    return t('errors.signupGeneric');
+  }
 
   const { isLoggedIn, loading: authLoading } = useAuth();
 
@@ -77,7 +80,7 @@ function RegistroPageContent() {
       email: form.email,
       password: form.password,
       options: {
-        data: { name: form.name, role: 'alumno' },
+        data: { name: form.name, role: 'alumno', locale },
       },
     });
 
@@ -106,8 +109,8 @@ function RegistroPageContent() {
     trackAuthAttempt({ action: 'registro', method: 'google' });
     const supabase = createClient();
     const callbackUrl = redirectTarget
-      ? `${window.location.origin}/auth/callback?role=alumno&redirect=${encodeURIComponent(redirectTarget)}`
-      : `${window.location.origin}/auth/callback?role=alumno`;
+      ? `${window.location.origin}/auth/callback?role=alumno&locale=${locale}&redirect=${encodeURIComponent(redirectTarget)}`
+      : `${window.location.origin}/auth/callback?role=alumno&locale=${locale}`;
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -115,13 +118,13 @@ function RegistroPageContent() {
       },
     });
     if (oauthError) {
-      setError('No se pudo continuar con Google. Intenta de nuevo.');
+      setError(t('common.googleContinueError'));
       setGoogleLoading(false);
     }
     // If no error, browser redirects to Google — loading stays true intentionally
   }
 
-  const passwordChecks = PASSWORD_RULES.map(r => ({ ...r, ok: r.test(form.password) }));
+  const passwordChecks = PASSWORD_RULES.map(r => ({ label: t(`passwordRules.${r.key}`), ok: r.test(form.password) }));
   const passwordValid  = passwordChecks.every(c => c.ok);
 
   return (
@@ -136,49 +139,49 @@ function RegistroPageContent() {
         {/* Formulario — sheet blanca que monta sobre la ilustración en mobile, columna izquierda en desktop */}
         <div className="relative z-10 -mt-7 lg:mt-0 flex-1 flex items-start lg:items-center justify-center px-5 pt-8 pb-12 lg:py-16 bg-white rounded-t-[28px] lg:rounded-none">
           <div className="w-full max-w-md">
-            <h1 className="hidden lg:block text-[28px] font-black text-neutral-900 tracking-tight mb-1">Crear cuenta</h1>
+            <h1 className="hidden lg:block text-[28px] font-black text-neutral-900 tracking-tight mb-1">{t('register.title')}</h1>
             <p className="hidden lg:block text-[15px] text-neutral-600 mb-7">
-              Regístrate gratis para contactar profesores y guardar tus clases favoritas.
+              {t('register.subtitle')}
             </p>
 
             {error && <ErrorBanner className="mb-4">{error}</ErrorBanner>}
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 mb-5">
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Nombre completo</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('register.fullNameLabel')}</label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                   onFocus={shift}
-                  placeholder="Tu nombre"
+                  placeholder={t('register.fullNamePlaceholder')}
                   required
                   className="input"
                 />
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Correo electrónico</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.emailLabel')}</label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
                   onFocus={shift}
-                  placeholder="tu@correo.com"
+                  placeholder={t('common.emailPlaceholder')}
                   required
                   className="input"
                 />
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Contraseña</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.passwordLabel')}</label>
                 <div className="relative">
                   <input
                     type={showPass ? 'text' : 'password'}
                     value={form.password}
                     onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                     onFocus={shift}
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder={t('common.passwordMinPlaceholder')}
                     minLength={8}
                     required
                     className="input pr-11"
@@ -215,15 +218,15 @@ function RegistroPageContent() {
                   className="mt-0.5 w-4 h-4 accent-neutral-900 shrink-0"
                 />
                 <span className="text-[13px] text-neutral-600 leading-relaxed">
-                  Acepto los{' '}
-                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                    Términos y condiciones
-                  </a>{' '}
-                  y la{' '}
-                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                    Política de privacidad y tratamiento de datos personales
-                  </a>{' '}
-                  de Kynea
+                  {t('common.termsPrefix')}{' '}
+                  <Link href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                    {t('common.termsLink')}
+                  </Link>{' '}
+                  {t('common.termsAnd')}{' '}
+                  <Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                    {t('common.privacyLink')}
+                  </Link>
+                  {t('common.termsSuffix') ? ` ${t('common.termsSuffix')}` : ''}
                 </span>
               </label>
 
@@ -234,7 +237,7 @@ function RegistroPageContent() {
                 className={`btn-primary w-full mt-1 flex items-center justify-center gap-2 ${loading ? 'cursor-wait disabled:opacity-75' : ''}`}
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                {loading ? 'Creando cuenta…' : 'Crear cuenta'}
+                {loading ? t('register.submitting') : t('register.submit')}
               </button>
             </form>
 
@@ -248,13 +251,13 @@ function RegistroPageContent() {
                 ? <Loader2 className="w-4 h-4 animate-spin" />
                 : <GoogleIcon className="w-4 h-4" />
               }
-              {googleLoading ? 'Conectando con Google…' : 'Continuar con Google'}
+              {googleLoading ? t('common.connectingGoogle') : t('common.continueWithGoogle')}
             </button>
 
             <p className="text-center text-[13px] text-neutral-400 mt-5">
-              ¿Ya tienes cuenta?{' '}
+              {t('register.hasAccount')}{' '}
               <Link href="/login" onClick={() => { trackAuthCtaClick({ action: 'login', location: 'registro_page' }); shift(); }} className="text-neutral-900 font-semibold hover:underline">
-                Inicia sesión
+                {t('register.loginLink')}
               </Link>
             </p>
           </div>
@@ -265,9 +268,9 @@ function RegistroPageContent() {
           {/* Mobile: compacto — copy corto a la izquierda, ilustración pequeña a la derecha, para que el formulario blanco siempre se vea */}
           <div className="lg:hidden flex items-center gap-3 px-5 py-4">
             <div className="flex-1 min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#E9C72A' }}>Crear cuenta</p>
+              <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#E9C72A' }}>{t('register.heroEyebrow')}</p>
               <h2 className="text-[17px] font-black text-white tracking-tight leading-[1.2]">
-                Encuentra tu próxima clase de baile
+                {t('register.heroTitle')}
               </h2>
             </div>
             <div className="relative w-[72px] h-[72px] shrink-0">
@@ -287,12 +290,12 @@ function RegistroPageContent() {
 
           {/* Copy desktop */}
           <div className="hidden lg:block relative z-10 lg:max-w-lg">
-            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>Crear cuenta</p>
+            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>{t('register.heroEyebrow')}</p>
             <h2 className="text-[46px] font-black text-white tracking-tight leading-[1.15] mb-5">
-              Encuentra tu próxima clase de baile
+              {t('register.heroTitle')}
             </h2>
             <ul className="flex flex-col gap-2.5">
-              {['Profesores verificados', 'Contacto directo por WhatsApp', 'Guarda tus clases favoritas'].map(item => (
+              {[t('register.benefit1'), t('register.benefit2'), t('register.benefit3')].map(item => (
                 <li key={item} className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-white shrink-0" />
                   <span className="text-[15px] font-bold text-white">{item}</span>

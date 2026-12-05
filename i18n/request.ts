@@ -2,18 +2,28 @@ import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 import { routing, type AppLocale } from './routing';
 
-export type MessageNamespace = 'common' | 'header' | 'home' | 'catalog';
+export type MessageNamespace =
+  | 'common'
+  | 'header'
+  | 'home'
+  | 'catalog'
+  | 'classDetail'
+  | 'booking'
+  | 'auth';
 
 /**
  * Carga particionada por namespace para que cada ruta/layout serialice solo
  * las claves que necesita al cliente y mantenga el payload SSR acotado (<35KB gzipped).
  */
 export async function loadMessages(locale: AppLocale) {
-  const [common, header, home, catalog] = await Promise.all([
+  const [common, header, home, catalog, classDetail, booking, auth] = await Promise.all([
     import(`../messages/${locale}/common.json`),
     import(`../messages/${locale}/header.json`),
     import(`../messages/${locale}/home.json`),
     import(`../messages/${locale}/catalog.json`),
+    import(`../messages/${locale}/classDetail.json`),
+    import(`../messages/${locale}/booking.json`),
+    import(`../messages/${locale}/auth.json`),
   ]);
 
   return {
@@ -21,6 +31,9 @@ export async function loadMessages(locale: AppLocale) {
     header: header.default,
     home: home.default,
     catalog: catalog.default,
+    classDetail: classDetail.default,
+    booking: booking.default,
+    auth: auth.default,
   };
 }
 

@@ -1,10 +1,11 @@
 'use client';
 import { useState, useEffect, Suspense } from 'react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import SmartImage from '@/components/SmartImage';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Loader2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import GoogleIcon from '@/components/GoogleIcon';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
@@ -15,24 +16,21 @@ import { trackAuthCtaClick, trackAuthAttempt, trackLoginSuccess } from '@/lib/an
 import ErrorBanner from '@/components/ErrorBanner';
 import { startRouteProgress } from '@/lib/navigation/progress';
 
-function errorMessageFromParam(errorParam: string | null): string {
-  if (errorParam === 'cuenta_incompleta') {
-    return 'Tu cuenta no pudo completarse correctamente. Vuelve a registrarte o contacta soporte.';
-  }
-  if (errorParam === 'link_invalido') {
-    return 'El enlace de confirmación no es válido o ya expiró. Solicita uno nuevo.';
-  }
-  return '';
-}
-
 function LoginPageContent() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [error, setError] = useState(() => errorMessageFromParam(searchParams.get('error')));
+  const [error, setError] = useState(() => {
+    const errorParam = searchParams.get('error');
+    if (errorParam === 'cuenta_incompleta') return t('errors.incompleteAccount');
+    if (errorParam === 'link_invalido') return t('errors.invalidLink');
+    return '';
+  });
   const [loading, setLoading] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
@@ -83,14 +81,14 @@ function LoginPageContent() {
     trackAuthAttempt({ action: 'login', method: 'google' });
     const supabase = createClient();
     const callbackUrl = redirectTarget
-      ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(redirectTarget)}`
-      : `${window.location.origin}/auth/callback`;
+      ? `${window.location.origin}/auth/callback?locale=${locale}&redirect=${encodeURIComponent(redirectTarget)}`
+      : `${window.location.origin}/auth/callback?locale=${locale}`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: callbackUrl },
     });
     if (error) {
-      setError('No se pudo iniciar sesión con Google. Intenta de nuevo.');
+      setError(t('common.googleLoginError'));
       setGoogleLoading(false);
     }
     // If no error, browser redirects to Google — loading stays true intentionally
@@ -107,16 +105,16 @@ function LoginPageContent() {
     // accounts created with Google don't have a password to reset.
     const { data: provider } = await supabase.rpc('email_signup_provider', { p_email: resetEmail });
     if (provider === 'google') {
-      setResetError('Esta cuenta se creó con Google. Usa el botón "Continuar con Google" para ingresar.');
+      setResetError(t('errors.googleAccountReset'));
       setResetLoading(false);
       return;
     }
 
     const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password&locale=${locale}`,
     });
     if (error) {
-      setResetError('No se pudo enviar el enlace. Intenta de nuevo.');
+      setResetError(t('errors.resetSendError'));
       setResetLoading(false);
       return;
     }
@@ -137,7 +135,7 @@ function LoginPageContent() {
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
 
     if (authError) {
-      setError('Correo o contraseña incorrectos.');
+      setError(t('errors.invalidCredentials'));
       setLoginFailed(true);
       setLoading(false);
       return;
@@ -166,36 +164,36 @@ function LoginPageContent() {
         {/* Formulario — sheet blanca que monta sobre la ilustración en mobile, columna izquierda en desktop */}
         <div className="relative z-10 -mt-7 lg:mt-0 flex-1 flex items-end lg:items-center justify-center px-5 pt-8 pb-12 lg:py-16 bg-white rounded-t-[28px] lg:rounded-none">
           <div className="w-full max-w-md">
-            <h1 className="hidden lg:block text-[28px] font-black text-neutral-900 tracking-tight mb-1">Iniciar sesión</h1>
-            <p className="hidden lg:block text-[15px] text-neutral-600 mb-7">Bienvenido de vuelta a Kynea</p>
+            <h1 className="hidden lg:block text-[28px] font-black text-neutral-900 tracking-tight mb-1">{t('login.title')}</h1>
+            <p className="hidden lg:block text-[15px] text-neutral-600 mb-7">{t('login.subtitle')}</p>
 
             {forgotMode ? (
               resetSent ? (
                 <div key="reset-sent" className="flex flex-col items-center gap-4 py-4 animate-fade-in">
-                  <p className="text-[15px] font-semibold text-neutral-900 text-center">Revisa tu correo</p>
+                  <p className="text-[15px] font-semibold text-neutral-900 text-center">{t('login.resetSentTitle')}</p>
                   <p className="text-[13px] text-neutral-600 text-center">
-                    Te enviamos un enlace a <span className="font-semibold text-neutral-700">{resetEmail}</span> para restablecer tu contraseña.
+                    {t('login.resetSentPrefix')} <span className="font-semibold text-neutral-700">{resetEmail}</span> {t('login.resetSentSuffix')}
                   </p>
                   <button
                     type="button"
                     onClick={() => { setForgotMode(false); setResetSent(false); setResetEmail(''); shift(); }}
                     className="text-[13px] text-neutral-900 font-semibold hover:underline"
                   >
-                    Volver al inicio de sesión
+                    {t('login.backToLogin')}
                   </button>
                 </div>
               ) : (
                 <form key="reset-form" onSubmit={handleResetPassword} className="flex flex-col gap-4 animate-fade-in">
-                  <p className="text-[15px] text-neutral-600">Ingresa tu correo y te enviaremos un enlace para restablecer tu contraseña.</p>
+                  <p className="text-[15px] text-neutral-600">{t('login.forgotPrompt')}</p>
                   {resetError && <ErrorBanner>{resetError}</ErrorBanner>}
                   <div>
-                    <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Correo electrónico</label>
+                    <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.emailLabel')}</label>
                     <input
                       type="email"
                       value={resetEmail}
                       onChange={e => setResetEmail(e.target.value)}
                       onFocus={shift}
-                      placeholder="tu@correo.com"
+                      placeholder={t('common.emailPlaceholder')}
                       required
                       className="input"
                     />
@@ -207,14 +205,18 @@ function LoginPageContent() {
                     className="btn-dark w-full flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {resetLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {resetLoading ? 'Enviando…' : resetCooldown > 0 ? `Enviar enlace (${resetCooldown}s)` : 'Enviar enlace'}
+                    {resetLoading
+                      ? t('login.sendingLink')
+                      : resetCooldown > 0
+                        ? t('login.sendLinkCooldown', { seconds: resetCooldown })
+                        : t('login.sendLink')}
                   </button>
                   <button
                     type="button"
                     onClick={() => { setForgotMode(false); shift(); }}
-                    className="text-[13px] text-neutral-600 hover:text-neutral-700 text-center"
+                    className="text-[13px] text-neutral-600 hover:text-neutral-700 text-center inline-flex items-center justify-center gap-1"
                   >
-                    ← Volver
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.back')}
                   </button>
                 </form>
               )
@@ -227,12 +229,12 @@ function LoginPageContent() {
                   className={`w-full btn-outline mb-4 flex items-center justify-center gap-2 ${googleLoading ? 'cursor-wait disabled:opacity-75' : ''}`}
                 >
                   {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon className="w-4 h-4" />}
-                  {googleLoading ? 'Conectando con Google…' : 'Continuar con Google'}
+                  {googleLoading ? t('common.connectingGoogle') : t('common.continueWithGoogle')}
                 </button>
 
                 <div className="flex items-center gap-3 mb-4">
                   <div className="flex-1 h-px bg-neutral-200" />
-                  <span className="text-[13px] text-neutral-400">o con correo</span>
+                  <span className="text-[13px] text-neutral-400">{t('common.orWithEmail')}</span>
                   <div className="flex-1 h-px bg-neutral-200" />
                 </div>
 
@@ -242,32 +244,32 @@ function LoginPageContent() {
                       <ErrorBanner>{error}</ErrorBanner>
                       {loginFailed && (
                         <p className="text-[12px] text-neutral-400 mt-1.5 px-1">
-                          ¿Te registraste con Google? Usa el botón de Google para ingresar.
+                          {t('login.googleHint')}
                         </p>
                       )}
                     </div>
                   )}
                   <div>
-                    <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Correo electrónico</label>
+                    <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.emailLabel')}</label>
                     <input
                       type="email"
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       onFocus={shift}
-                      placeholder="tu@correo.com"
+                      placeholder={t('common.emailPlaceholder')}
                       required
                       className="input"
                     />
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-[13px] font-semibold text-neutral-700">Contraseña</label>
+                      <label className="text-[13px] font-semibold text-neutral-700">{t('common.passwordLabel')}</label>
                       <button
                         type="button"
                         onClick={() => { setForgotMode(true); shift(); }}
                         className="text-[13px] text-neutral-900 font-semibold hover:underline"
                       >
-                        ¿Olvidaste tu contraseña?
+                        {t('login.forgotPassword')}
                       </button>
                     </div>
                     <div className="relative">
@@ -276,7 +278,7 @@ function LoginPageContent() {
                         value={password}
                         onChange={e => setPassword(e.target.value)}
                         onFocus={shift}
-                        placeholder="Tu contraseña"
+                        placeholder={t('common.passwordPlaceholder')}
                         required
                         className="input pr-11"
                       />
@@ -297,7 +299,7 @@ function LoginPageContent() {
                       onChange={e => { setRememberMe(e.target.checked); shift(); }}
                       className="w-4 h-4 accent-primary shrink-0"
                     />
-                    <span className="text-[13px] text-neutral-600">Recuérdame en este dispositivo</span>
+                    <span className="text-[13px] text-neutral-600">{t('login.rememberMe')}</span>
                   </label>
 
                   <button
@@ -307,14 +309,14 @@ function LoginPageContent() {
                     className={`btn-primary w-full mt-1 flex items-center justify-center gap-2 ${loading ? 'cursor-wait disabled:opacity-75' : ''}`}
                   >
                     {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {loading ? 'Ingresando…' : 'Iniciar sesión'}
+                    {loading ? t('login.submitting') : t('login.submit')}
                   </button>
                 </form>
 
                 <p className="text-center text-[13px] text-neutral-400 mt-5">
-                  ¿No tienes cuenta?{' '}
+                  {t('login.noAccount')}{' '}
                   <Link href="/registro" onClick={() => { trackAuthCtaClick({ action: 'registro', location: 'login_page' }); shift(); }} className="text-neutral-900 font-semibold hover:underline">
-                    Regístrate gratis
+                    {t('login.registerFree')}
                   </Link>
                 </p>
               </div>
@@ -327,9 +329,9 @@ function LoginPageContent() {
           {/* Mobile: copy a la izquierda, ilustración pegada a la derecha, sin degradado */}
           <div className="lg:hidden flex items-stretch min-h-[300px]">
             <div className="flex-1 min-w-0 flex flex-col justify-center px-5 py-8">
-              <p className="text-[12px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>Iniciar sesión</p>
+              <p className="text-[12px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>{t('login.heroEyebrow')}</p>
               <h2 className="text-[26px] font-black text-white tracking-tight leading-[1.15]">
-                Bienvenido de vuelta a Kynea
+                {t('login.heroTitle')}
               </h2>
             </div>
             <div className="relative w-[56%] shrink-0">
@@ -349,9 +351,9 @@ function LoginPageContent() {
 
           {/* Copy desktop */}
           <div className="hidden lg:block relative z-10 lg:max-w-lg">
-            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>Iniciar sesión</p>
+            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>{t('login.heroEyebrow')}</p>
             <h2 className="text-[46px] font-black text-white tracking-tight leading-[1.15]">
-              Bienvenido de vuelta a Kynea
+              {t('login.heroTitle')}
             </h2>
           </div>
         </div>

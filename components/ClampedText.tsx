@@ -1,5 +1,6 @@
 'use client';
 import { useState, type HTMLAttributes } from 'react';
+import { useTranslations } from 'next-intl';
 import LinkifiedText from '@/components/LinkifiedText';
 import { needsReadMore } from '@/lib/classes/detailInfo';
 
@@ -10,6 +11,7 @@ export default function ClampedText({
   className = '',
   ...rest
 }: { text?: string | null } & Omit<HTMLAttributes<HTMLParagraphElement>, 'children'>) {
+  const t = useTranslations('classDetail.actions');
   const [expanded, setExpanded] = useState(false);
   const longMobile = needsReadMore(text ?? '', 4, 34);
   const longDesktop = needsReadMore(text ?? '', 6, 95);
@@ -33,7 +35,7 @@ export default function ClampedText({
         aria-expanded={expanded}
         className={`${longDesktop ? 'lg:inline-block' : 'lg:hidden'} mt-2 text-[14px] font-extrabold text-neutral-900 underline underline-offset-[3px]`}
       >
-        {expanded ? 'Leer menos' : 'Leer más'}
+        {expanded ? t('readLess') : t('readMore')}
       </button>
     </>
   );

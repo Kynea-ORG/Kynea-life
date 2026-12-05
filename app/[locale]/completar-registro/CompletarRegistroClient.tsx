@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import { User, BookOpen, Building2, Loader2, Check } from 'lucide-react';
 import { completeOAuthRegistration } from '@/lib/auth/actions';
@@ -11,10 +12,10 @@ import { trackAuthAttempt } from '@/lib/analytics';
 
 type Role = 'alumno' | 'profesor' | 'academia';
 
-const ROLES: { key: Role; icon: React.ElementType; label: string; description: string }[] = [
-  { key: 'alumno',   icon: User,      label: 'Alumno',   description: 'Quiero encontrar clases de baile' },
-  { key: 'profesor', icon: BookOpen,  label: 'Profesor', description: 'Enseño clases de manera independiente' },
-  { key: 'academia', icon: Building2, label: 'Academia', description: 'Gestiono una academia o estudio de baile' },
+const ROLES: { key: Role; icon: React.ElementType }[] = [
+  { key: 'alumno',   icon: User },
+  { key: 'profesor', icon: BookOpen },
+  { key: 'academia', icon: Building2 },
 ];
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
 
 export default function CompletarRegistroClient({ userName, userEmail, userAvatar }: Props) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
   const [selected, setSelected] = useState<Role | null>(null);
@@ -38,14 +41,14 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
     setError('');
     trackAuthAttempt({ action: 'registro', method: 'google' });
     try {
-      await completeOAuthRegistration(selected);
+      await completeOAuthRegistration(selected, locale);
       router.refresh();
       // Every role goes through /onboarding on first signup — alumno gets a
       // short intro carousel, profesor/academia the full wizard.
       // redirectTarget (e.g. the class the user was trying to contact) rides along.
       router.push(redirectTarget ? `/onboarding?new=1&redirect=${encodeURIComponent(redirectTarget)}` : '/onboarding?new=1');
     } catch {
-      setError('No pudimos guardar tu tipo de cuenta. Intenta de nuevo.');
+      setError(t('errors.saveRoleError'));
       setLoading(false);
     }
   }
@@ -80,10 +83,10 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
             </div>
 
             <h1 className="text-[24px] font-black text-neutral-900 tracking-snug mb-1">
-              ¿Cómo usarás Kynea?
+              {t('completeRegister.title')}
             </h1>
             <p className="text-[15px] text-neutral-600 mb-6">
-              Elige tu tipo de cuenta para personalizar tu experiencia.
+              {t('completeRegister.subtitle')}
             </p>
 
             <div className="flex flex-col gap-3 mb-6">
@@ -108,8 +111,8 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-bold text-neutral-900 text-[15px]">{r.label}</p>
-                      <p className="text-[13px] text-neutral-600">{r.description}</p>
+                      <p className="font-bold text-neutral-900 text-[15px]">{t(`completeRegister.roles.${r.key}.label`)}</p>
+                      <p className="text-[13px] text-neutral-600">{t(`completeRegister.roles.${r.key}.description`)}</p>
                     </div>
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-[background-color,border-color] ${
                       isSelected ? 'bg-neutral-900 border-neutral-900' : 'border-neutral-300'
@@ -130,15 +133,15 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
                 className="mt-0.5 w-4 h-4 accent-neutral-900 shrink-0"
               />
               <span className="text-[13px] text-neutral-600 leading-relaxed">
-                Acepto los{' '}
-                <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                  Términos y condiciones
-                </a>{' '}
-                y la{' '}
-                <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                  Política de privacidad y tratamiento de datos personales
-                </a>{' '}
-                de Kynea
+                {t('common.termsPrefix')}{' '}
+                <Link href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                  {t('common.termsLink')}
+                </Link>{' '}
+                {t('common.termsAnd')}{' '}
+                <Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                  {t('common.privacyLink')}
+                </Link>
+                {t('common.termsSuffix') ? ` ${t('common.termsSuffix')}` : ''}
               </span>
             </label>
 
@@ -151,7 +154,7 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
               className="btn-dark w-full flex items-center justify-center gap-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? 'Guardando…' : 'Continuar'}
+              {loading ? t('completeRegister.saving') : t('completeRegister.continue')}
             </button>
 
           </div>

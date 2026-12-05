@@ -1,7 +1,25 @@
 // @vitest-environment jsdom
-import { describe, expect, it, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import bookingMessages from '@/messages/es/booking.json';
 import VerifiedBadge, { VERIFIED_BADGE_DEFINITION } from './VerifiedBadge';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
+
+const messages = { booking: bookingMessages };
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 afterEach(cleanup);
 
@@ -23,7 +41,7 @@ describe('VerifiedBadge', () => {
     fireEvent.click(badge);
 
     expect(screen.getByRole('dialog', { name: /definición de perfil verificado/i })).toBeDefined();
-    expect(screen.getByText('Perfil verificado ✓')).toBeDefined();
+    expect(screen.getByText('Perfil verificado')).toBeDefined();
     expect(screen.getByText(VERIFIED_BADGE_DEFINITION)).toBeDefined();
     expect(screen.getByRole('link', { name: /ver términos legales/i }).getAttribute('href')).toBe('/terminos#perfil-verificado');
   });

@@ -13,7 +13,7 @@ import { buildAlternates } from '@/lib/i18n/metadata';
 import ClasesCatalogSkeleton from '@/components/skeletons/ClasesCatalogSkeleton';
 import ClasesContent from './ClasesContent';
 
-const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog', 'booking'] as const;
 
 export async function generateMetadata({
   params,

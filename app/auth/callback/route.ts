@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
+import { isAppLocale, localizePath } from '@/lib/i18n/paths';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { NextResponse } from 'next/server';
 
 const VALID_ROLES = new Set(['alumno', 'profesor', 'academia']);
@@ -10,6 +12,8 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '';
   const roleParam = searchParams.get('role') ?? '';
+  const localeParam = searchParams.get('locale');
+  const locale: AppLocale = isAppLocale(localeParam) ? localeParam : DEFAULT_LOCALE;
 
   // `next` bypasses role resolution entirely (email confirm / password reset
   // flows, below) — `redirect` is a DIFFERENT param: where to land AFTER the
@@ -49,22 +53,24 @@ export async function GET(request: Request) {
               .update({ role: incomingRole })
               .eq('id', user.id);
 
-            // Sync role to user_metadata so proxy.ts can read it without a DB query.
-            await supabase.auth.updateUser({ data: { role: incomingRole } });
+            // Sync role (and locale) to user_metadata so proxy.ts and auth emails know them.
+            await supabase.auth.updateUser({ data: { role: incomingRole, locale } });
 
             // Every role goes through /onboarding on first signup — alumno gets
             // a short intro carousel, profesor/academia the full wizard.
             // redirectTarget (e.g. the class the user was trying to contact) rides along.
+            const onboardingPath = localizePath('/onboarding', locale);
             const onboardingUrl = redirectTarget
-              ? `${origin}/onboarding?new=1&redirect=${encodeURIComponent(redirectTarget)}`
-              : `${origin}/onboarding?new=1`;
+              ? `${origin}${onboardingPath}?new=1&redirect=${encodeURIComponent(redirectTarget)}`
+              : `${origin}${onboardingPath}?new=1`;
             return NextResponse.redirect(onboardingUrl);
           }
 
           // New user came from /login (no role) — must choose role first
+          const completarPath = localizePath('/completar-registro', locale);
           const completarUrl = redirectTarget
-            ? `${origin}/completar-registro?redirect=${encodeURIComponent(redirectTarget)}`
-            : `${origin}/completar-registro`;
+            ? `${origin}${completarPath}?redirect=${encodeURIComponent(redirectTarget)}`
+            : `${origin}${completarPath}`;
           return NextResponse.redirect(completarUrl);
         }
 

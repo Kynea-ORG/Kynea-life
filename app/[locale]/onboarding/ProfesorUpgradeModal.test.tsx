@@ -1,11 +1,22 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import authMessages from '@/messages/es/auth.json';
 import ProfesorUpgradeModal, {
   PREPARING_MESSAGES,
   MESSAGE_DURATION_MS,
   TOTAL_PREPARING_MIN_TIME_MS,
 } from './ProfesorUpgradeModal';
+
+const messages = { auth: authMessages };
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 describe('ProfesorUpgradeModal component', () => {
   beforeEach(() => {
