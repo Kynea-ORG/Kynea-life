@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
+import { normalizeAiLocale } from '@/lib/ai/locale';
 import {
   generateCatalogAiSuggestions,
   getTodayLimaDateStr,
@@ -17,19 +18,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const force = searchParams.get('force') === 'true';
+  const city = searchParams.get('city') || 'Lima';
+  const locale = normalizeAiLocale(searchParams.get('locale'));
+
   const todayDateStr = getTodayLimaDateStr();
-  const todayWeekday = getTodayWeekdayName();
+  const todayWeekday = getTodayWeekdayName(new Date(), locale);
 
   try {
     const supabase = getPublicClient();
 
-    // Verificamos si se solicita forzar regeneración vía query param ?force=true y la ciudad (?city=Lima o Online)
-    const { searchParams } = new URL(request.url);
-    const force = searchParams.get('force') === 'true';
-    const city = searchParams.get('city') || 'Lima';
-
     if (!force) {
-      const existing = await fetchDailySuggestionsFromDb(supabase, todayDateStr, city);
+      const existing = await fetchDailySuggestionsFromDb(supabase, todayDateStr, city, undefined, locale);
       if (existing) {
         return NextResponse.json({
           ok: true,
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
           date: todayDateStr,
           weekday: todayWeekday,
           city,
+          locale,
           suggestions: existing,
         });
       }
@@ -46,7 +48,7 @@ export async function GET(request: NextRequest) {
     const classes = await fetchPublishedClasses();
 
     // Generamos con Gemini y persistimos en PostgreSQL
-    const suggestions = await generateCatalogAiSuggestions(classes, supabase, { force, city });
+    const suggestions = await generateCatalogAiSuggestions(classes, supabase, { force, city, locale });
 
     return NextResponse.json({
       ok: true,
@@ -54,6 +56,7 @@ export async function GET(request: NextRequest) {
       date: todayDateStr,
       weekday: todayWeekday,
       city,
+      locale,
       suggestions,
     });
   } catch (error) {

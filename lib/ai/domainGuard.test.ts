@@ -69,4 +69,15 @@ describe('checkQueryDomain', () => {
     expect(checkQueryDomain('').isDefinitelyOutOfDomain).toBe(false);
     expect(checkQueryDomain('   ').isDefinitelyOutOfDomain).toBe(false);
   });
+
+  it('soporta consultas en inglés y portugués (dentro y fuera de dominio)', () => {
+    expect(checkQueryDomain('beginner salsa dance classes after work').isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('aulas de dança contemporânea para iniciantes').isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('aulas de samba e forró').isDefinitelyOutOfDomain).toBe(false);
+
+    expect(checkQueryDomain('how to cook lasagna recipe').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('web development programming tutorial').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('receita de bolo de chocolate').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('como fazer programacao web').isDefinitelyOutOfDomain).toBe(true);
+  });
 });

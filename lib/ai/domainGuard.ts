@@ -65,28 +65,61 @@ const CORE_DANCE_TERMS = [
   'waacking',
   'voguing',
   'vogue',
+  // English dance terms
+  'dance',
+  'dancing',
+  'dancer',
+  'dancers',
+  'choreography',
+  'choreo',
+  'contemporary',
+  'ballroom',
+  'belly dance',
+  'aerial dance',
+  'dance studio',
+  'dance academy',
+  'dance teacher',
+  'dance instructor',
+  // Portuguese dance terms
+  'danca',
+  'dancar',
+  'dancarina',
+  'dancarino',
+  'aula de danca',
+  'aulas de danca',
+  'escola de danca',
+  'academia de danca',
+  'professor de danca',
+  'professora de danca',
+  'danca de salao',
+  'danca do ventre',
+  'samba',
+  'forro',
+  'zouk',
+  'lambada',
+  'gafieira',
 ];
 
 // 2. Patrones inequívocos de dominios ajenos al baile
 const OUT_OF_DOMAIN_PATTERNS: { regex: RegExp; category: string }[] = [
-  // Tecnología, programación y software
+  // Tecnología, programación y software (es / en / pt)
   {
-    regex: /\b(json|sql|mysql|postgresql|mongodb|python|javascript|typescript|react|html|css|php|java|c\+\+|rust|golang|docker|kubernetes|aws|azure|git|github|gitlab|npm|pip|api|apis|endpoint|endpoints|frontend|backend|fullstack|dataframe|machine learning|deep learning|algoritmo|algoritmos|compilador|debugging?|variable|variables|array|arrays|programar|programacion|desarrollo web|codigo fuente)\b|select\s+[\s\S]+\s+from/i,
+    regex: /\b(json|sql|mysql|postgresql|mongodb|python|javascript|typescript|react|html|css|php|java|c\+\+|rust|golang|docker|kubernetes|aws|azure|git|github|gitlab|npm|pip|api|apis|endpoint|endpoints|frontend|backend|fullstack|dataframe|machine learning|deep learning|algoritmo|algoritmos|algorithm|algorithms|compilador|compiler|debugging?|variable|variables|array|arrays|programar|programacion|programacao|programming|desarrollo web|desenvolvimento web|web development|codigo fuente|codigo-fonte|source code|software engineering)\b|select\s+[\s\S]+\s+from/i,
     category: 'tecnología y programación',
   },
-  // Ciencias duras y materias escolares académicas
+  // Ciencias duras y materias escolares académicas (es / en / pt)
   {
-    regex: /\b(matematica|matematicas|fisica|quimica|algebra|geometria|calculo|derivada|derivadas|integral|integrales|trigonometria|ecuacion|ecuaciones|fotosintesis|celula|celulas|molecula|moleculas|atomo|atomos|termodinamica|mecanica cuantica|revolucion francesa|independencia del peru|tabla periodica)\b/i,
+    regex: /\b(matematica|matematicas|mathematics|fisica|physics|quimica|chemistry|algebra|geometria|geometry|calculo|calculus|derivada|derivadas|integral|integrales|trigonometria|trigonometry|ecuacion|ecuaciones|equacao|equacoes|equation|equations|fotosintesis|fotossintese|photosynthesis|celula|celulas|molecula|moleculas|atomo|atomos|termodinamica|thermodynamics|mecanica cuantica|quantum mechanics|revolucion francesa|independencia del peru|tabla periodica|tabela periodica|periodic table)\b/i,
     category: 'materias académicas',
   },
-  // Gastronomía y recetas de cocina
+  // Gastronomía y recetas de cocina (es / en / pt)
   {
-    regex: /\b(receta|recetas|como cocinar|como preparar|ingredientes para|arroz con pollo|lomo saltado|aji de gallina|ceviche|causa limena|pie de limon)\b/i,
+    regex: /\b(receta|recetas|receita|receitas|recipe|recipes|como cocinar|como preparar|como cozinhar|how to cook|ingredientes para|ingredients for|arroz con pollo|lomo saltado|aji de gallina|ceviche|causa limena|pie de limon)\b/i,
     category: 'gastronomía',
   },
-  // Mecánica automotriz, legal y consultas médicas
+  // Mecánica automotriz, legal y consultas médicas (es / en / pt)
   {
-    regex: /\b(taller mecanico|mecanico automotriz|mecanica automotriz|cambio de aceite|reparar celular|abogado penalista|abogado laboral|demanda de alimentos|consulta medica|sintomas de|tratamiento de la gripe|comprar auto|vender auto|prestamo bancario|tipo de cambio)\b/i,
+    regex: /\b(taller mecanico|mecanico automotriz|mecanica automotriz|car mechanic|mecanico de carro|cambio de aceite|oil change|troca de oleo|reparar celular|consertar celular|fix phone|abogado penalista|abogado laboral|advogado trabalhista|criminal lawyer|demanda de alimentos|consulta medica|medical advice|sintomas de|flu symptoms|tratamiento de la gripe|comprar auto|vender auto|prestamo bancario|emprestimo bancario|bank loan|tipo de cambio|taxa de cambio|exchange rate)\b/i,
     category: 'servicios no relacionados',
   },
 ];

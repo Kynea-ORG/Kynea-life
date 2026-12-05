@@ -82,6 +82,28 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.status).toBe('generated_and_saved');
-    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima' });
+    expect(json.locale).toBe('es');
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima', locale: 'es' });
+  });
+
+  it('soporta ?locale=en y degrada locales inválidos a es', async () => {
+    vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+      quickPrompts: ['💃 Beginner Salsa in Miraflores'],
+      placeholders: ['Tell me what you have in mind…'],
+    });
+
+    const reqEn = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=en');
+    const resEn = await GET(reqEn);
+    const jsonEn = await resEn.json();
+    expect(resEn.status).toBe(200);
+    expect(jsonEn.locale).toBe('en');
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: false, city: 'Lima', locale: 'en' });
+
+    const reqInvalid = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=fr');
+    const resInvalid = await GET(reqInvalid);
+    const jsonInvalid = await resInvalid.json();
+    expect(jsonInvalid.locale).toBe('es');
   });
 });

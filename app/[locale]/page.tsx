@@ -101,7 +101,7 @@ export default async function Page({
 
   // Sugerencias del buscador con IA: dinámicas según las clases de hoy, la ubicación y la hora actual
   const blogHighlight = toBlogHighlight(posts);
-  const aiSuggestions = await generateCatalogAiSuggestions(classes, supabase, { city: effectiveCity });
+  const aiSuggestions = await generateCatalogAiSuggestions(classes, supabase, { city: effectiveCity, locale });
 
   // Sección "Clases con profesoras mujeres": solo si hay clases de profesoras etiquetadas (o en desarrollo).
   const womenClassCount = countClassesTaughtBy(classes, womanTeacherIds);
