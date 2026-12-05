@@ -1,14 +1,15 @@
 'use client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
-import { MapPin, Clock, Users, Calendar, MessageCircle, Bookmark, ChevronLeft, ChevronRight, Share2, Navigation, Star, Globe, Check, UserCheck, ClipboardCheck, Footprints, Shirt, Package, GraduationCap, Backpack, ExternalLink, Building2 } from 'lucide-react';
+import { MapPin, Clock, Users, Calendar, MessageCircle, Bookmark, ChevronLeft, ChevronRight, Share2, Navigation, Star, Globe, Check, UserCheck, ClipboardCheck, Footprints, Shirt, Package, GraduationCap, Backpack, ExternalLink, Building2, Languages } from 'lucide-react';
 import { InstagramIcon, TikTokIcon, YouTubeIcon } from '@/components/icons/SocialIcons';
 import Footer from '@/components/Footer';
 import ContactModal from '@/components/ContactModal';
 import MapPreview from '@/components/MapPreview';
-import { getTypeLabel, formatPrice, formatExperience, formatFriendlyDate, formatTimeSlots, buildWhatsAppMessage, buildGoogleMapsUrl, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, getProfileUrl, resolveExternalWhatsAppUrl, resolveExternalInstagramUrl } from '@/lib/utils';
+import { buildWhatsAppMessage, buildExpiredWhatsAppMessage, buildGoogleMapsUrl, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, getProfileUrl, resolveExternalWhatsAppUrl, resolveExternalInstagramUrl } from '@/lib/utils';
+import { formatLocalizedFriendlyDate, formatLocalizedPrice, formatLocalizedTimeSlots, translateClassType, translateLevel, translateModality, translateStyleName } from '@/lib/i18n/catalog';
 import type { DanceClass } from '@/lib/types';
 import { isClassExpired } from '@/lib/classes/helpers';
 import { createClient } from '@/lib/supabase/client';
@@ -18,6 +19,19 @@ import { useSavedClass } from '@/lib/hooks/useSavedClass';
 import { trackGenerateLead, trackTeacherSocialClick, trackSelectProfile } from '@/lib/analytics';
 import ClampedText from '@/components/ClampedText';
 
+function triggerContactIncrement(classId: string) {
+  try {
+    const contactKey = `kynea_contact_${classId}`;
+    const lastContact = sessionStorage.getItem(contactKey);
+    if (!lastContact || Date.now() - parseInt(lastContact, 10) > 30000) {
+      sessionStorage.setItem(contactKey, String(Date.now()));
+      createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
+    }
+  } catch {
+    createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
+  }
+}
+
 /**
  * Diseño de detalle de clase de ANTES del rediseño mobile de David (commit fbab895).
  * Solo se muestra en mobile (< lg); desktop usa ClaseDetailDesktop en ClaseDetailClient.tsx.
@@ -25,7 +39,22 @@ import ClampedText from '@/components/ClampedText';
  * que siempre está montada, para no contarlo dos veces.
  */
 export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
+  const locale = useLocale();
+  const messages = useMessages();
+  const t = useTranslations('classDetail');
   const isExpired = isClassExpired(cls);
+  const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
+  const typeLabel = translateClassType(messages, cls.type);
+  const levelLabel = translateLevel(messages, cls.level);
+  const modalityLabel = translateModality(messages, cls.modality);
+  const sourceLocale = cls.sourceLocale ?? 'es';
+  const showSourceLocaleBadge = sourceLocale !== locale;
+  const formatExp = (years: number) =>
+    years >= 10
+      ? t('header.experienceOver10')
+      : years === 1
+        ? t('header.experienceYear', { count: years })
+        : t('header.experienceYears', { count: years });
   const [showContact, setShowContact] = useState(false);
   const [contactType, setContactType] = useState<'whatsapp' | 'instagram'>('whatsapp');
   const { saved, toggleSave } = useSavedClass({ cls, requireAuth: true });
@@ -63,7 +92,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
     const url = `${window.location.origin}${window.location.pathname}`;
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: cls.title, text: `${cls.title} en Kynea`, url });
+        await navigator.share({ title: cls.title, text: t('actions.shareText', { title: cls.title }), url });
       } catch {
         // La persona cerró el menú: no es un error.
       }
@@ -79,25 +108,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
     }
   };
 
-  const triggerContactIncrement = (classId: string) => {
-    try {
-      const contactKey = `kynea_contact_${classId}`;
-      const lastContact = sessionStorage.getItem(contactKey);
-      if (!lastContact || Date.now() - parseInt(lastContact, 10) > 30000) {
-        sessionStorage.setItem(contactKey, String(Date.now()));
-        createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
-      }
-    } catch {
-      createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
-    }
-  };
-
   const handleWhatsAppClick = () => {
     if (isLoggedIn && cls.teacher.whatsapp) {
       triggerContactIncrement(cls.id);
       const url = isExpired
-        ? `https://wa.me/${cls.teacher.whatsapp.replace(/\s+/g, '')}?text=${encodeURIComponent(`Hola ${cls.teacher.name}, vi tu clase de ${cls.style} en Kynea y quisiera consultar por próximas fechas o talleres.`)}`
-        : buildWhatsAppMessage(cls.style, cls.startDate, cls.teacher.whatsapp);
+        ? buildExpiredWhatsAppMessage(cls.teacher.name, styleLabel, cls.teacher.whatsapp, locale)
+        : buildWhatsAppMessage(styleLabel, cls.startDate, cls.teacher.whatsapp, locale);
       window.open(url, '_blank', 'noopener,noreferrer');
       trackGenerateLead({
         channel: 'whatsapp', classId: cls.id, className: cls.title, classStyle: cls.style,
@@ -132,7 +148,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
 
   const hasCoords = cls.lat != null && cls.lng != null;
   const venueLine = cls.venueName || cls.district ? detailVenueTile(cls) : null;
-  const when = detailWhenTile(cls, isExpired);
+  const when = detailWhenTile(cls, isExpired, { locale, messages });
   const firstSlot = cls.timeSlots?.[0];
   const extraSlots = (cls.timeSlots?.length ?? 0) - 1;
   const spotsInfo = !isExpired && cls.teacher.showSpots && cls.availableSpots !== undefined && cls.availableSpots > 0;
@@ -141,17 +157,17 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
   const isFullyBooked = spotsLeft === 0;
   const mapsHref = buildGoogleMapsUrl({ placeId: cls.placeId, lat: cls.lat, lng: cls.lng, address: cls.address });
 
-  const priceDisplay = cls.priceType === 'Gratis' ? 'Gratis' : (
+  const priceDisplay = cls.priceType === 'Gratis' ? formatLocalizedPrice(cls.priceType, 0, cls.currency, messages) : (
     cls.offerPrice ? (
       <span className="flex items-baseline gap-2">
         <span className="text-[30px] font-black text-primary">
-          {formatPrice(cls.priceType, cls.offerPrice, cls.currency)}
+          {formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}
         </span>
         <span className="text-[18px] text-neutral-400 line-through font-semibold">
-          {formatPrice(cls.priceType, cls.price, cls.currency)}
+          {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
         </span>
       </span>
-    ) : formatPrice(cls.priceType, cls.price, cls.currency)
+    ) : formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)
   );
 
   return (
@@ -175,7 +191,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
           <div className="absolute bottom-10 left-4 flex gap-2 flex-wrap">
             {isExpired && (
               <span className="badge-gray text-[11px] shadow-xs">
-                Finalizada
+                {t('status.finished')}
               </span>
             )}
           </div>
@@ -201,7 +217,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
           <button
             type="button"
             onClick={handleBack}
-            aria-label="Volver"
+            aria-label={t('actions.back')}
             className="absolute left-3 top-3 w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -210,7 +226,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
             <button
               type="button"
               onClick={handleShare}
-              aria-label="Compartir clase"
+              aria-label={t('actions.shareAria')}
               className="w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
             >
               <Share2 className="w-[17px] h-[17px]" />
@@ -219,7 +235,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
               <button
                 type="button"
                 onClick={toggleSave}
-                aria-label={saved ? 'Guardado' : 'Guardar clase'}
+                aria-label={saved ? t('actions.saved') : t('actions.saveClass')}
                 className="w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
               >
                 <Bookmark className={`w-[17px] h-[17px] ${saved ? 'fill-current animate-pop' : ''}`} />
@@ -239,10 +255,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                 <div className="flex items-start gap-3.5">
                   <div>
                     <p className="text-[15px] font-bold text-neutral-900 leading-snug">
-                      Esta clase ya finalizó{cls.endDate ? ` el ${formatFriendlyDate(cls.endDate)}` : ''}
+                      {cls.endDate
+                        ? t('expired.titleWithDate', { date: formatLocalizedFriendlyDate(cls.endDate, locale) })
+                        : t('expired.title')}
                     </p>
                     <p className="text-[13px] text-neutral-600 mt-0.5 leading-normal">
-                      Las fechas programadas para este taller o curso ya concluyeron. Puedes consultar directamente al profesor por próximas ediciones o explorar clases similares.
+                      {t('expired.description')}
                     </p>
                   </div>
                 </div>
@@ -255,7 +273,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                         rel="noopener noreferrer"
                         className="px-4 py-2 text-[13px] font-bold rounded-btn bg-neutral-900 text-white hover:bg-neutral-800 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Ver canal oficial
+                        <ExternalLink className="w-3.5 h-3.5" /> {t('actions.viewOfficialChannel')}
                       </a>
                     )
                   ) : (
@@ -264,14 +282,14 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       onClick={selectTeacherProfile}
                       className="px-4 py-2 text-[13px] font-bold rounded-btn bg-neutral-900 text-white hover:bg-neutral-800 transition-colors whitespace-nowrap"
                     >
-                      Ver perfil del profesor
+                      {t('actions.viewTeacherProfile')}
                     </Link>
                   )}
                   <Link
                     href={`/clases?estilo=${encodeURIComponent(cls.style)}`}
                     className="px-4 py-2 text-[13px] font-bold rounded-btn border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors whitespace-nowrap"
                   >
-                    Más de {cls.style}
+                    {t('actions.moreOfStyle', { style: styleLabel })}
                   </Link>
                 </div>
               </div>
@@ -280,20 +298,29 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
 
             {/* Título: etiquetas (tipo, estilo, nivel) arriba, título y "por <academia / profesor>" */}
             <div className="mb-8 min-w-0">
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                <span className="badge-black text-[11px]">{getTypeLabel(cls.type)}</span>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                <span className="badge-black text-[11px]">{typeLabel}</span>
                 <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
-                  {cls.style}
+                  {styleLabel}
                 </span>
                 {cls.level && (
                   <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md border border-neutral-200 bg-white text-neutral-800 whitespace-nowrap">
-                    Nivel {cls.level}
+                    {t('header.levelPrefix', { level: levelLabel })}
+                  </span>
+                )}
+                {showSourceLocaleBadge && (
+                  <span
+                    data-testid="legacy-source-locale-badge"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-600 whitespace-nowrap"
+                  >
+                    <Languages className="w-3 h-3 text-neutral-500 shrink-0" aria-hidden="true" />
+                    {t('sourceLanguage.badge', { language: t(`sourceLanguage.languages.${sourceLocale}`) })}
                   </span>
                 )}
               </div>
               <h1 className="text-[30px] font-black text-neutral-900 tracking-snug leading-tight mb-2 break-words">{cls.title}</h1>
               <p data-testid="legacy-title-by" className="text-[13px] text-neutral-500 break-words">
-                por{' '}
+                {t('header.by')}{' '}
                 {cls.externalOrganizer ? (
                   <span className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</span>
                 ) : (
@@ -305,20 +332,20 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
               {/* Precio con jerarquía propia (el dato más importante después del título), debajo de "por <nombre>"; con oferta, el vigente en morado y el anterior tachado al lado */}
               <p data-testid="legacy-title-price" className="flex items-baseline gap-2.5 mt-4">
                 {cls.priceType === 'Gratis' ? (
-                  <span className="text-[34px] leading-none tracking-snug font-black text-neutral-900">Gratis</span>
+                  <span className="text-[34px] leading-none tracking-snug font-black text-neutral-900">{formatLocalizedPrice(cls.priceType, 0, cls.currency, messages)}</span>
                 ) : cls.offerPrice ? (
                   <>
-                    <span className="text-[34px] leading-none tracking-snug font-black text-primary">{formatPrice(cls.priceType, cls.offerPrice, cls.currency)}</span>
-                    <span className="text-[18px] text-neutral-400 line-through font-semibold">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                    <span className="text-[34px] leading-none tracking-snug font-black text-primary">{formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}</span>
+                    <span className="text-[18px] text-neutral-400 line-through font-semibold">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                   </>
                 ) : (
-                  <span className="text-[34px] leading-none tracking-snug font-black text-neutral-900">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                  <span className="text-[34px] leading-none tracking-snug font-black text-neutral-900">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                 )}
               </p>
             </div>
 
             <section className="mb-8 min-w-0">
-              <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">Sobre esta clase</h2>
+              <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">{t('sections.aboutClass')}</h2>
               <ClampedText text={cls.fullDescription} className="text-[14.5px] text-neutral-600 leading-relaxed" />
             </section>
 
@@ -328,7 +355,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   <div className="w-7 h-7 rounded-full bg-primary-bg flex items-center justify-center shrink-0">
                     <GraduationCap className="w-3.5 h-3.5 text-primary" />
                   </div>
-                  <h2 className="font-bold text-neutral-900 text-[17px]">¿Qué aprenderás?</h2>
+                  <h2 className="font-bold text-neutral-900 text-[17px]">{t('sections.whatYouLearn')}</h2>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-2">
                   {cls.whatYouLearn.map(item => (
@@ -349,7 +376,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <div className="w-7 h-7 rounded-full bg-primary-bg flex items-center justify-center shrink-0">
                         <UserCheck className="w-3.5 h-3.5 text-primary" />
                       </div>
-                      <h2 className="font-bold text-neutral-900 text-[15px]">¿Para quién es?</h2>
+                      <h2 className="font-bold text-neutral-900 text-[15px]">{t('sections.forWhom')}</h2>
                     </div>
                     <p className="text-[13px] text-neutral-600 leading-relaxed font-figtree break-words [overflow-wrap:anywhere]">{cls.forWhom}</p>
                   </div>
@@ -361,7 +388,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <div className="w-7 h-7 rounded-full bg-primary-bg flex items-center justify-center shrink-0">
                         <ClipboardCheck className="w-3.5 h-3.5 text-primary" />
                       </div>
-                      <h2 className="font-bold text-neutral-900 text-[15px]">Requisitos</h2>
+                      <h2 className="font-bold text-neutral-900 text-[15px]">{t('sections.requirements')}</h2>
                     </div>
                     <p className="text-[13px] text-neutral-600 leading-relaxed font-figtree break-words [overflow-wrap:anywhere]">{cls.requirements.join(', ')}</p>
                   </div>
@@ -375,19 +402,19 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   <div className="w-7 h-7 rounded-full bg-primary-bg flex items-center justify-center shrink-0">
                     <Backpack className="w-3.5 h-3.5 text-primary" />
                   </div>
-                  <h2 className="font-bold text-neutral-900 text-[17px]">¿Qué traer?</h2>
+                  <h2 className="font-bold text-neutral-900 text-[17px]">{t('sections.whatToBring')}</h2>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-2">
                   {cls.footwear && cls.footwear.length > 0 && (
                     <div className="flex items-start gap-2.5 bg-neutral-50 border border-neutral-200 rounded-md px-4 py-3 min-w-0">
                       <Footprints className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                      <span className="text-[13px] text-neutral-700 font-figtree break-words [overflow-wrap:anywhere]"><strong className="font-sans text-neutral-900">Calzado:</strong> {cls.footwear.join(', ')}</span>
+                      <span className="text-[13px] text-neutral-700 font-figtree break-words [overflow-wrap:anywhere]"><strong className="font-sans text-neutral-900">{t('prep.footwear')}:</strong> {cls.footwear.join(', ')}</span>
                     </div>
                   )}
                   {cls.clothing && (
                     <div className="flex items-start gap-2.5 bg-neutral-50 border border-neutral-200 rounded-md px-4 py-3 min-w-0">
                       <Shirt className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                      <span className="text-[13px] text-neutral-700 font-figtree break-words [overflow-wrap:anywhere]"><strong className="font-sans text-neutral-900">Ropa:</strong> {cls.clothing}</span>
+                      <span className="text-[13px] text-neutral-700 font-figtree break-words [overflow-wrap:anywhere]"><strong className="font-sans text-neutral-900">{t('prep.clothing')}:</strong> {cls.clothing}</span>
                     </div>
                   )}
                   {cls.toBring?.map(item => (
@@ -403,7 +430,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
             {/* Dónde es: mapa y dirección en una sola tarjeta */}
             {(hasCoords || cls.venueName || cls.address) && (
               <section id="donde-es-mobile" className="mb-8 scroll-mt-4 min-w-0">
-                <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">Dónde es</h2>
+                <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">{t('sections.where')}</h2>
                 <div className="border border-neutral-200 rounded-2xl overflow-hidden">
                   {hasCoords && (
                     <div className="[&>*]:rounded-none! [&>*]:border-0! [&>*]:border-b! [&>*]:border-neutral-200!">
@@ -426,7 +453,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                         rel="noopener noreferrer"
                         className="mt-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-extrabold text-primary shrink-0"
                       >
-                        <Navigation className="w-[15px] h-[15px]" aria-hidden="true" /> Cómo llegar
+                        <Navigation className="w-[15px] h-[15px]" aria-hidden="true" /> {t('actions.howToGetThere')}
                       </a>
                     )}
                   </div>
@@ -437,7 +464,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
             {/* Sobre la academia / el profesor / organizador */}
             <section data-testid="legacy-teacher-card" className="mb-8 min-w-0">
               <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">
-                {cls.externalOrganizer ? 'Organizado por' : cls.teacher.type === 'academia' ? 'Sobre la academia' : 'Sobre el profesor'}
+                {cls.externalOrganizer ? t('sections.organizedBy') : cls.teacher.type === 'academia' ? t('sections.aboutAcademy') : t('sections.aboutTeacher')}
               </h2>
               {cls.externalOrganizer ? (
                 <div className="border border-neutral-200 rounded-2xl p-4 min-w-0">
@@ -450,12 +477,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                         {cls.externalOrganizer.name}
                       </p>
                       <p className="text-[13px] text-neutral-600 mt-0.5">
-                        Organizador externo · Publicación informativa
+                        {t('header.externalOrganizerSub')}
                       </p>
                     </div>
                   </div>
                   <p className="text-[13.5px] text-neutral-600 leading-relaxed mb-4">
-                    Esta actividad es compartida de manera informativa por Kynea. Para inscripciones, consultas o detalles actualizados, visita el canal oficial del organizador.
+                    {t('header.externalOrganizerNotice')}
                   </p>
                   {cls.externalOrganizer.infoUrl && (
                     <a
@@ -465,7 +492,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       onClick={() => triggerContactIncrement(cls.id)}
                       className="h-[42px] rounded-xl border border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 flex items-center justify-center gap-2 text-[14px] font-bold transition-colors"
                     >
-                      <ExternalLink className="w-4 h-4" /> Más información en canal oficial
+                      <ExternalLink className="w-4 h-4" /> {t('actions.moreInfoOfficial')}
                     </a>
                   )}
                 </div>
@@ -487,13 +514,13 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <Link href={getProfileUrl(cls.teacher)} onClick={selectTeacherProfile} className="font-bold text-neutral-900 hover:underline transition-colors text-[15px] break-words block leading-snug">
                         {cls.teacher.name}
                       </Link>
-                      <p className="text-[13px] text-neutral-600 mt-0.5 capitalize">{cls.teacher.type} · {formatExperience(cls.teacher.experience)} de experiencia</p>
+                      <p className="text-[13px] text-neutral-600 mt-0.5">{cls.teacher.type === 'academia' ? t('header.academyRole') : t('header.teacherRole')} · {t('header.experience', { exp: formatExp(cls.teacher.experience) })}</p>
                       {cls.teacher.rating && (
                         <div className="flex items-center gap-1 mt-1">
                           <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
                           <span className="text-[13px] font-semibold text-neutral-900">{cls.teacher.rating}</span>
                           {cls.teacher.totalClasses && (
-                            <span className="text-[13px] text-neutral-400">· {cls.teacher.totalClasses} clases</span>
+                            <span className="text-[13px] text-neutral-400">· {t('header.classesCount', { count: cls.teacher.totalClasses })}</span>
                           )}
                         </div>
                       )}
@@ -542,7 +569,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                     )}
                     {cls.teacher.website && (
                       <a href={cls.teacher.website} target="_blank" rel="noopener noreferrer" onClick={() => socialClick('website')} className="text-[13px] text-neutral-900 flex items-center gap-1 hover:underline font-medium max-w-full">
-                        <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Sitio web</span>
+                        <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('actions.website')}</span>
                       </a>
                     )}
                   </div>
@@ -552,7 +579,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                     onClick={selectTeacherProfile}
                     className="mt-4 h-[42px] rounded-xl border border-neutral-300 flex items-center justify-center text-[14px] font-bold text-neutral-900 active:bg-neutral-50 transition-colors"
                   >
-                    {cls.teacher.type === 'academia' ? 'Ver perfil de la academia' : 'Ver perfil del profesor'}
+                    {cls.teacher.type === 'academia' ? t('actions.viewAcademyProfile') : t('actions.viewTeacherProfile')}
                   </Link>
                 </div>
               )}
@@ -561,29 +588,29 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
 
           {/* Resumen: tarjeta de reserva, misma que en desktop */}
           <div className="min-w-0">
-            <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">Resumen</h2>
+            <h2 className="font-extrabold text-neutral-900 text-[18px] mb-3">{t('sections.summary')}</h2>
             <div>
               <div className="border-2 border-neutral-200 rounded-2xl p-6 shadow-sm bg-white">
                 {/* Chips de tipo, disciplina, nivel y modalidad arriba del precio (mismo orden y estilos que en el encabezado principal) */}
                 <div className="flex flex-wrap items-center gap-1.5 mb-3.5">
                   {cls.type && (
                     <span className="badge-black text-[11px] px-2.5 py-0.5 rounded-md">
-                      {getTypeLabel(cls.type)}
+                      {typeLabel}
                     </span>
                   )}
                   {cls.style && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
-                      {cls.style}
+                      {styleLabel}
                     </span>
                   )}
                   {cls.level && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-neutral-200 bg-white text-neutral-800 whitespace-nowrap">
-                      Nivel {cls.level}
+                      {t('header.levelPrefix', { level: levelLabel })}
                     </span>
                   )}
                   {cls.modality && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-neutral-200 bg-white text-neutral-800 whitespace-nowrap">
-                      {cls.modality}
+                      {modalityLabel}
                     </span>
                   )}
                   {cls.forWhom && (
@@ -602,12 +629,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       ) : priceDisplay}
                     </div>
                     {cls.isTrialFree && (
-                      <span className="badge-green text-[11px]">1ra clase gratis</span>
+                      <span className="badge-green text-[11px]">{t('status.trialFreeShort')}</span>
                     )}
                   </div>
                   {cls.externalOrganizer ? (
                     <p data-testid="legacy-sidebar-teacher" className="text-[13.5px] text-neutral-500">
-                      por <strong className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</strong>
+                      {t('header.by')} <strong className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</strong>
                     </p>
                   ) : (
                     <Link
@@ -616,14 +643,14 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       data-testid="legacy-sidebar-teacher"
                       className="inline-flex items-center gap-1 text-[13.5px] text-neutral-500 hover:text-primary transition-colors group"
                     >
-                      <span>por <strong className="font-semibold text-neutral-800 group-hover:text-primary group-hover:underline">{cls.teacher.name}</strong></span>
+                      <span>{t('header.by')} <strong className="font-semibold text-neutral-800 group-hover:text-primary group-hover:underline">{cls.teacher.name}</strong></span>
                       <ChevronRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-primary transition-colors shrink-0" />
                     </Link>
                   )}
                 </div>
 
                 {isExpired && (
-                  <span className="badge-gray mb-4 inline-block">Finalizada</span>
+                  <span className="badge-gray mb-4 inline-block">{t('status.finished')}</span>
                 )}
 
                 {/* Bloque logístico */}
@@ -633,7 +660,14 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">INICIA</span>Inicia el {when.date.big}
+                          <span className="sr-only">{when.date.label}</span>
+                          {isExpired && cls.endDate
+                            ? t('schedule.endedOn', { date: when.date.big })
+                            : isExpired && cls.startDate
+                              ? t('schedule.startedOn', { date: when.date.big })
+                              : isExpired
+                                ? t('schedule.classEnded')
+                                : t('schedule.startsOn', { date: when.date.big })}
                         </span>
                       </div>
                     )}
@@ -641,7 +675,8 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Clock className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">HORARIO</span>{formatTimeSlots([firstSlot])}{extraSlots > 0 ? ` +${extraSlots} más` : ''}
+                          <span className="sr-only">{t('schedule.scheduleLabel')}</span>
+                          {formatLocalizedTimeSlots([firstSlot], messages)}{extraSlots > 0 ? ` ${t('schedule.moreSlots', { count: extraSlots })}` : ''}
                         </span>
                       </div>
                     )}
@@ -654,7 +689,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                         <div className="flex items-center gap-3 min-w-0">
                           <MapPin className="w-4 h-4 text-primary shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
                           <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                            <span className="sr-only">LUGAR</span>{[venueLine.title, venueLine.sub].filter(Boolean).join(' · ')}
+                            <span className="sr-only">{t('schedule.locationLabel')}</span>{[venueLine.title, venueLine.sub].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                         <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:text-neutral-700 shrink-0" aria-hidden="true" />
@@ -664,7 +699,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Globe className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">MODALIDAD</span>Online en vivo
+                          <span className="sr-only">{t('schedule.modalityLabel')}</span>{t('status.onlineLive')}
                         </span>
                       </div>
                     )}
@@ -676,8 +711,8 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   <div className="mb-5 flex items-center gap-2.5 text-[13px] text-neutral-600">
                     <Users className="w-4 h-4 text-neutral-400 shrink-0" />
                     <span>
-                      <strong className={spotsLeft! <= 3 ? 'text-yellow-dark' : 'text-neutral-900'}>{spotsLeft}</strong> cupos disponibles
-                      {cls.maxSpots && <span className="text-neutral-400"> de {cls.maxSpots}</span>}
+                      <strong className={spotsLeft! <= 3 ? 'text-yellow-dark' : 'text-neutral-900'}>{spotsLeft}</strong> {t('schedule.spotsLabel')}
+                      {cls.maxSpots && <span className="text-neutral-400"> {t('schedule.spotsOf', { max: cls.maxSpots })}</span>}
                     </span>
                   </div>
                 )}
@@ -695,12 +730,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                           className="w-full flex items-center justify-center gap-2 font-bold py-3.5 rounded-btn transition-[background-color,border-color] active:scale-[0.97] text-[15px] border-2 bg-primary border-primary hover:bg-primary-dark hover:border-primary-dark text-white"
                         >
                           <ExternalLink className="w-4 h-4" />
-                          Más información
+                          {t('actions.moreInfo')}
                         </a>
                       )}
                       {cls.externalOrganizer.whatsapp && (
                         <a
-                          href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, cls.style, cls.startDate)}
+                          href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, styleLabel, cls.startDate, locale)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => triggerContactIncrement(cls.id)}
@@ -736,7 +771,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                           }`}
                         >
                           {justContacted === 'whatsapp' ? <Check className="w-4 h-4 animate-fade-in" /> : <MessageCircle className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'whatsapp' ? 'Abriendo…' : 'WhatsApp'}
+                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}
                         </button>
                       )}
 
@@ -751,7 +786,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                           }`}
                         >
                           {justContacted === 'instagram' ? <Check className="w-4 h-4 animate-fade-in" /> : <InstagramIcon className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'instagram' ? 'Abriendo…' : 'Instagram'}
+                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}
                         </button>
                       )}
                     </>
@@ -768,7 +803,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                       }`}
                     >
                       <Bookmark className={`w-4 h-4 ${saved ? 'fill-white animate-pop' : ''}`} />
-                      {saved ? 'Guardado' : 'Guardar clase'}
+                      {saved ? t('actions.saved') : t('actions.saveClass')}
                     </button>
                   )}
                 </div>
@@ -787,29 +822,29 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
           {isExpired ? (
             <div>
               <span className="badge-gray text-[10px] px-2 py-0.5 mb-1 inline-block">
-                Finalizada
+                {t('status.finished')}
               </span>
               <p className="text-[13px] font-bold text-neutral-700 truncate">
-                {cls.priceType === 'Gratis' ? 'Gratis' : formatPrice(cls.priceType, cls.price, cls.currency)}
+                {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
               </p>
             </div>
           ) : (
             <>
               <p className="text-[18px] font-black leading-none flex items-baseline gap-1.5 truncate">
                 {cls.priceType === 'Gratis' ? (
-                  <span className="text-neutral-900">Gratis</span>
+                  <span className="text-neutral-900">{formatLocalizedPrice(cls.priceType, 0, cls.currency, messages)}</span>
                 ) : cls.offerPrice ? (
                   <>
-                    <span className="text-primary">{formatPrice(cls.priceType, cls.offerPrice, cls.currency)}</span>
+                    <span className="text-primary">{formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}</span>
                     <span className="text-[12px] text-neutral-400 line-through font-semibold">
-                      {formatPrice(cls.priceType, cls.price, cls.currency)}
+                      {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
                     </span>
                   </>
                 ) : (
-                  <span className="text-neutral-900">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                  <span className="text-neutral-900">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                 )}
               </p>
-              {cls.level && <p className="text-[12px] text-neutral-600 mt-0.5 truncate">Nivel {cls.level}</p>}
+              {cls.level && <p className="text-[12px] text-neutral-600 mt-0.5 truncate">{t('header.levelPrefix', { level: levelLabel })}</p>}
             </>
           )}
         </div>
@@ -828,12 +863,12 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   className="flex-1 flex items-center justify-center gap-2 font-bold py-3 px-3 rounded-btn text-[14px] transition-colors active:scale-[0.97] bg-primary hover:bg-primary-dark text-white"
                 >
                   <ExternalLink className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Más info</span>
+                  <span className="truncate">{t('actions.moreInfoShort')}</span>
                 </a>
               )}
               {cls.externalOrganizer.whatsapp && (
                 <a
-                  href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, cls.style, cls.startDate)}
+                  href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, styleLabel, cls.startDate, locale)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => triggerContactIncrement(cls.id)}
@@ -867,7 +902,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   }`}
                 >
                   {justContacted === 'whatsapp' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'whatsapp' ? 'Abriendo…' : 'WhatsApp'}</span>
+                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}</span>
                 </button>
               )}
               {showIg && (
@@ -879,7 +914,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
                   }`}
                 >
                   {justContacted === 'instagram' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <InstagramIcon className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'instagram' ? 'Abriendo…' : 'Instagram'}</span>
+                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}</span>
                 </button>
               )}
             </>
@@ -892,7 +927,7 @@ export default function ClaseDetailMobileLegacy({ cls }: { cls: DanceClass }) {
 
       {copied && (
         <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-neutral-900 text-white text-[13px] font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in">
-          Enlace copiado
+          {t('actions.copiedLink')}
         </div>
       )}
 

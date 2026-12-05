@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Calendar, Clock, MapPin, Maximize2 } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import GoogleMap from '@/components/GoogleMap';
@@ -24,8 +25,11 @@ function MapPinBadge() {
 }
 
 export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; isExpired: boolean }) {
+  const locale = useLocale();
+  const messages = useMessages();
+  const t = useTranslations('classDetail');
   const [showAllSlots, setShowAllSlots] = useState(false);
-  const when = detailWhenTile(cls, isExpired);
+  const when = detailWhenTile(cls, isExpired, { locale, messages });
   const hasCoords = cls.lat != null && cls.lng != null;
   const hasMap = hasCoords || !!cls.venueName || !!cls.address;
   if (!when && !hasMap) return null;
@@ -51,7 +55,7 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
       {when.date && when.schedule && <span className={`block h-px ${when.muted ? 'bg-neutral-300' : 'bg-primary/20'}`} />}
       {when.schedule && (
         <span className="flex flex-col gap-1">
-          <span className={label}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />HORARIO</span>
+          <span className={label}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{t('schedule.scheduleLabel')}</span>
           {showAllSlots ? (
             <span className="flex flex-col gap-0.5 text-[12.5px] font-semibold leading-snug text-neutral-700">
               {when.extraSlots.map(s => <span key={s}>{s}</span>)}
@@ -62,7 +66,9 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
               <span className="block text-[16px] font-extrabold leading-tight text-neutral-900 whitespace-nowrap">{when.schedule.time}</span>
               {when.schedule.more > 0 && (
                 <span className="self-start mt-0.5 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-primary-dark">
-                  +{when.schedule.more} {when.schedule.more === 1 ? 'horario' : 'horarios'}
+                  {when.schedule.more === 1
+                    ? t('schedule.moreScheduleOne', { count: when.schedule.more })
+                    : t('schedule.moreScheduleMany', { count: when.schedule.more })}
                 </span>
               )}
             </>
@@ -78,7 +84,7 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
         <button
           type="button"
           data-testid="when-tile"
-          aria-label={showAllSlots ? 'Ocultar horarios' : 'Ver horarios'}
+          aria-label={showAllSlots ? t('actions.hideSchedule') : t('actions.viewSchedule')}
           aria-expanded={showAllSlots}
           onClick={() => setShowAllSlots(s => !s)}
           className={whenClass}
@@ -92,7 +98,7 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
       {hasMap && (
         <button
           type="button"
-          aria-label={`Ver ubicación: ${venue.title}`}
+          aria-label={t('actions.viewLocation', { venue: venue.title })}
           onClick={goToLocation}
           className="relative min-h-[150px] min-w-0 rounded-2xl border border-neutral-200 overflow-hidden bg-neutral-100 text-left"
         >

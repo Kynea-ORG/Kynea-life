@@ -1,18 +1,53 @@
 import type { Metadata } from 'next';
-import { SITE_URL } from '@/lib/constants';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
+import { buildAlternates, buildOpenGraph } from '@/lib/i18n/metadata';
 
-export const metadata: Metadata = {
-  title: 'Iniciar sesión — Kynea',
-  description: 'Inicia sesión en tu cuenta de Kynea para acceder a tus clases de baile guardadas o gestionar tu perfil de profesor o academia.',
-  alternates: { canonical: `${SITE_URL}/login` },
-  openGraph: {
-    title: 'Iniciar sesión — Kynea',
-    description: 'Inicia sesión en tu cuenta de Kynea para acceder a tus clases de baile guardadas o gestionar tu perfil de profesor o academia.',
-    url: `${SITE_URL}/login`,
-    type: 'website',
-  },
-};
+const AUTH_CLIENT_NAMESPACES = ['common', 'auth'] as const;
 
-export default function LoginLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = await getTranslations({ locale, namespace: 'auth.meta' });
+  const title = t('loginTitle');
+  const description = t('loginDescription');
+
+  return {
+    title,
+    description,
+    alternates: buildAlternates('/login', locale),
+    openGraph: buildOpenGraph({
+      locale,
+      pathname: '/login',
+      title,
+      description,
+      type: 'website',
+    }),
+  };
+}
+
+export default async function LoginLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+  const allMessages = await getMessages();
+  const clientMessages = pickNamespaces(allMessages, AUTH_CLIENT_NAMESPACES);
+
+  return (
+    <NextIntlClientProvider locale={locale} messages={clientMessages}>
+      {children}
+    </NextIntlClientProvider>
+  );
 }

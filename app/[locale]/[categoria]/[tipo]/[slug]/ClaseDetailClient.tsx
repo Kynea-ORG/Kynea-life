@@ -1,15 +1,16 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
-import { MapPin, Clock, Users, Calendar, MessageCircle, Bookmark, ChevronLeft, ChevronRight, Share2, Navigation, Star, Globe, Check, ExternalLink, Building2 } from 'lucide-react';
+import { MapPin, Clock, Users, Calendar, MessageCircle, Bookmark, ChevronLeft, ChevronRight, Share2, Navigation, Star, Globe, Check, ExternalLink, Building2, Languages } from 'lucide-react';
 import { InstagramIcon, TikTokIcon, YouTubeIcon } from '@/components/icons/SocialIcons';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ContactModal from '@/components/ContactModal';
 import MapPreview from '@/components/MapPreview';
-import { getTypeLabel, formatPrice, formatExperience, formatFriendlyDate, formatTimeSlots, buildWhatsAppMessage, buildGoogleMapsUrl, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, getProfileUrl, resolveExternalWhatsAppUrl, resolveExternalInstagramUrl } from '@/lib/utils';
+import { buildWhatsAppMessage, buildExpiredWhatsAppMessage, buildGoogleMapsUrl, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, getProfileUrl, resolveExternalWhatsAppUrl, resolveExternalInstagramUrl } from '@/lib/utils';
+import { formatLocalizedFriendlyDate, formatLocalizedPrice, formatLocalizedTimeSlots, translateClassType, translateLevel, translateModality, translateStyleName } from '@/lib/i18n/catalog';
 import type { DanceClass } from '@/lib/types';
 import { isClassExpired } from '@/lib/classes/helpers';
 import { createClient } from '@/lib/supabase/client';
@@ -24,10 +25,38 @@ import ClassPrepDesktop from '@/components/ClassPrepDesktop';
 import ClaseDetailMobileLegacy from './ClaseDetailMobileLegacy';
 import { detailChips, detailVenueTile, detailWhenTile } from '@/lib/classes/detailInfo';
 
+function triggerContactIncrement(classId: string) {
+  try {
+    const contactKey = `kynea_contact_${classId}`;
+    const lastContact = sessionStorage.getItem(contactKey);
+    if (!lastContact || Date.now() - parseInt(lastContact, 10) > 30000) {
+      sessionStorage.setItem(contactKey, String(Date.now()));
+      createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
+    }
+  } catch {
+    createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
+  }
+}
+
 /** Desktop (≥ lg): rediseño actual. En mobile se muestra ClaseDetailMobileLegacy. */
 export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const router = useRouter();
+  const locale = useLocale();
+  const messages = useMessages();
+  const t = useTranslations('classDetail');
   const isExpired = isClassExpired(cls);
+  const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
+  const typeLabel = translateClassType(messages, cls.type);
+  const levelLabel = translateLevel(messages, cls.level);
+  const modalityLabel = translateModality(messages, cls.modality);
+  const sourceLocale = cls.sourceLocale ?? 'es';
+  const showSourceLocaleBadge = sourceLocale !== locale;
+  const formatExp = (years: number) =>
+    years >= 10
+      ? t('header.experienceOver10')
+      : years === 1
+        ? t('header.experienceYear', { count: years })
+        : t('header.experienceYears', { count: years });
   const [showContact, setShowContact] = useState(false);
   const [contactType, setContactType] = useState<'whatsapp' | 'instagram'>('whatsapp');
   const { saved, toggleSave } = useSavedClass({ cls, requireAuth: true });
@@ -80,7 +109,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
     const url = `${window.location.origin}${window.location.pathname}`;
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: cls.title, text: `${cls.title} en Kynea`, url });
+        await navigator.share({ title: cls.title, text: t('actions.shareText', { title: cls.title }), url });
       } catch {
         // La persona cerró el menú: no es un error.
       }
@@ -96,25 +125,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
     }
   };
 
-  const triggerContactIncrement = (classId: string) => {
-    try {
-      const contactKey = `kynea_contact_${classId}`;
-      const lastContact = sessionStorage.getItem(contactKey);
-      if (!lastContact || Date.now() - parseInt(lastContact, 10) > 30000) {
-        sessionStorage.setItem(contactKey, String(Date.now()));
-        createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
-      }
-    } catch {
-      createClient().rpc('increment_class_contacts', { target_class_id: classId }).then(() => {}, () => {});
-    }
-  };
-
   const handleWhatsAppClick = () => {
     if (isLoggedIn && cls.teacher.whatsapp) {
       triggerContactIncrement(cls.id);
       const url = isExpired
-        ? `https://wa.me/${cls.teacher.whatsapp.replace(/\s+/g, '')}?text=${encodeURIComponent(`Hola ${cls.teacher.name}, vi tu clase de ${cls.style} en Kynea y quisiera consultar por próximas fechas o talleres.`)}`
-        : buildWhatsAppMessage(cls.style, cls.startDate, cls.teacher.whatsapp);
+        ? buildExpiredWhatsAppMessage(cls.teacher.name, styleLabel, cls.teacher.whatsapp, locale)
+        : buildWhatsAppMessage(styleLabel, cls.startDate, cls.teacher.whatsapp, locale);
       window.open(url, '_blank', 'noopener,noreferrer');
       trackGenerateLead({
         channel: 'whatsapp', classId: cls.id, className: cls.title, classStyle: cls.style,
@@ -153,17 +169,17 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const mapsHref = buildGoogleMapsUrl({ placeId: cls.placeId, lat: cls.lat, lng: cls.lng, address: cls.address });
   const hasCoords = cls.lat != null && cls.lng != null;
 
-  const priceDisplay = cls.priceType === 'Gratis' ? 'Gratis' : (
+  const priceDisplay = cls.priceType === 'Gratis' ? formatLocalizedPrice(cls.priceType, 0, cls.currency, messages) : (
     cls.offerPrice ? (
       <span className="flex items-baseline gap-2">
         <span className="text-[30px] font-black text-primary">
-          {formatPrice(cls.priceType, cls.offerPrice, cls.currency)}
+          {formatLocalizedPrice(cls.priceType, cls.offerPrice, cls.currency, messages)}
         </span>
         <span className="text-[18px] text-neutral-400 line-through font-semibold">
-          {formatPrice(cls.priceType, cls.price, cls.currency)}
+          {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
         </span>
       </span>
-    ) : formatPrice(cls.priceType, cls.price, cls.currency)
+    ) : formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)
   );
 
   const expiredBanner = (
@@ -171,10 +187,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
       <div className="flex items-start gap-3.5">
         <div>
           <p className="text-[15px] font-bold text-neutral-900 leading-snug">
-            Esta clase ya finalizó{cls.endDate ? ` el ${formatFriendlyDate(cls.endDate)}` : ''}
+            {cls.endDate
+              ? t('expired.titleWithDate', { date: formatLocalizedFriendlyDate(cls.endDate, locale) })
+              : t('expired.title')}
           </p>
           <p className="text-[13px] text-neutral-600 mt-0.5 leading-normal">
-            Las fechas programadas para este taller o curso ya concluyeron. Puedes consultar directamente al profesor por próximas ediciones o explorar clases similares.
+            {t('expired.description')}
           </p>
         </div>
       </div>
@@ -187,7 +205,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
               rel="noopener noreferrer"
               className="px-4 py-2 text-[13px] font-bold rounded-btn bg-neutral-900 text-white hover:bg-neutral-800 transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
             >
-              <ExternalLink className="w-3.5 h-3.5" /> Ver canal oficial
+              <ExternalLink className="w-3.5 h-3.5" /> {t('actions.viewOfficialChannel')}
             </a>
           )
         ) : (
@@ -196,22 +214,22 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             onClick={selectTeacherProfile}
             className="px-4 py-2 text-[13px] font-bold rounded-btn bg-neutral-900 text-white hover:bg-neutral-800 transition-colors whitespace-nowrap"
           >
-            Ver perfil del profesor
+            {t('actions.viewTeacherProfile')}
           </Link>
         )}
         <Link
           href={`/clases?estilo=${encodeURIComponent(cls.style)}`}
           className="px-4 py-2 text-[13px] font-bold rounded-btn border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors whitespace-nowrap"
         >
-          Más de {cls.style}
+          {t('actions.moreOfStyle', { style: styleLabel })}
         </Link>
       </div>
     </div>
   );
 
   const venueLine = cls.venueName || cls.district ? detailVenueTile(cls) : null;
-  const chips = detailChips(cls, { showSpots: cls.teacher.showSpots, isExpired });
-  const when = detailWhenTile(cls, isExpired);
+  const chips = detailChips(cls, { showSpots: cls.teacher.showSpots, isExpired, messages });
+  const when = detailWhenTile(cls, isExpired, { locale, messages });
   const firstSlot = cls.timeSlots?.[0];
   const extraSlots = (cls.timeSlots?.length ?? 0) - 1;
   const spotsInfo = !isExpired && cls.teacher.showSpots && spotsLeft !== undefined && spotsLeft > 0;
@@ -225,18 +243,18 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
       <div className="max-w-[640px] lg:max-w-[1200px] mx-auto px-4 lg:px-6 pt-0 pb-8 lg:py-8 w-full min-w-0">
         {/* Desktop: migas de pan y compartir / guardar */}
         <div className="hidden lg:flex items-center justify-between gap-6 mb-6">
-          <nav aria-label="Migas de pan" className="flex items-center gap-1.5 text-[13px] text-neutral-500 min-w-0">
-            <Link href="/" className="hover:text-neutral-900 transition-colors shrink-0">Inicio</Link>
+          <nav aria-label={t('breadcrumbs.ariaLabel')} className="flex items-center gap-1.5 text-[13px] text-neutral-500 min-w-0">
+            <Link href="/" className="hover:text-neutral-900 transition-colors shrink-0">{t('breadcrumbs.home')}</Link>
             <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <Link href="/clases" className="hover:text-neutral-900 transition-colors shrink-0">Clases</Link>
+            <Link href="/clases" className="hover:text-neutral-900 transition-colors shrink-0">{t('breadcrumbs.classes')}</Link>
             <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <Link href={`/clases?estilo=${encodeURIComponent(cls.style)}`} className="hover:text-neutral-900 transition-colors shrink-0">{cls.style}</Link>
+            <Link href={`/clases?estilo=${encodeURIComponent(cls.style)}`} className="hover:text-neutral-900 transition-colors shrink-0">{styleLabel}</Link>
             <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="text-neutral-900 font-medium truncate">{cls.title}</span>
           </nav>
           <div className="flex items-center gap-5 shrink-0">
             <button type="button" onClick={handleShare} className="flex items-center gap-1.5 text-[13.5px] font-bold text-neutral-900 underline underline-offset-[3px] hover:text-primary transition-colors">
-              <Share2 className="w-4 h-4" aria-hidden="true" /> Compartir
+              <Share2 className="w-4 h-4" aria-hidden="true" /> {t('actions.share')}
             </button>
             {!isExpired && (
               <button
@@ -244,7 +262,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 onClick={toggleSave}
                 className="flex items-center gap-1.5 text-[13.5px] font-bold text-neutral-900 underline underline-offset-[3px] hover:text-primary transition-colors active:scale-95"
               >
-                <Bookmark className={`w-4 h-4 ${saved ? 'fill-current animate-pop' : ''}`} aria-hidden="true" /> {saved ? 'Guardado' : 'Guardar'}
+                <Bookmark className={`w-4 h-4 ${saved ? 'fill-current animate-pop' : ''}`} aria-hidden="true" /> {saved ? t('actions.saved') : t('actions.save')}
               </button>
             )}
           </div>
@@ -272,7 +290,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
               )}
               {isExpired && (
                 <div className="hidden lg:flex absolute top-4 left-4">
-                  <span className="badge-gray text-[11px] shadow-xs">Finalizada</span>
+                  <span className="badge-gray text-[11px] shadow-xs">{t('status.finished')}</span>
                 </div>
               )}
               {images.length > 1 && (
@@ -299,7 +317,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 <button
                   type="button"
                   onClick={handleBack}
-                  aria-label="Volver"
+                  aria-label={t('actions.back')}
                   className="absolute left-3 top-3 w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -308,7 +326,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                   <button
                     type="button"
                     onClick={handleShare}
-                    aria-label="Compartir clase"
+                    aria-label={t('actions.shareAria')}
                     className="w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
                   >
                     <Share2 className="w-[17px] h-[17px]" />
@@ -317,7 +335,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                     <button
                       type="button"
                       onClick={toggleSave}
-                      aria-label={saved ? 'Guardado' : 'Guardar clase'}
+                      aria-label={saved ? t('actions.saved') : t('actions.saveClass')}
                       className="w-9 h-9 rounded-full bg-white/95 text-neutral-900 flex items-center justify-center active:scale-95 transition-transform"
                     >
                       <Bookmark className={`w-[17px] h-[17px] ${saved ? 'fill-current animate-pop' : ''}`} />
@@ -331,11 +349,20 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
 
             {/* Título: etiquetas arriba, título y, en mobile, "por <academia>"; en desktop la línea del local */}
             <div className="mt-5 lg:mt-0 mb-4 lg:mb-5 min-w-0">
-              <div className="flex gap-1.5 mb-2">
-                <span className="badge-black text-[11px]">{getTypeLabel(cls.type)}</span>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                <span className="badge-black text-[11px]">{typeLabel}</span>
                 <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
-                  {cls.style}
+                  {styleLabel}
                 </span>
+                {showSourceLocaleBadge && (
+                  <span
+                    data-testid="source-locale-badge"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-600 whitespace-nowrap"
+                  >
+                    <Languages className="w-3 h-3 text-neutral-500 shrink-0" aria-hidden="true" />
+                    {t('sourceLanguage.badge', { language: t(`sourceLanguage.languages.${sourceLocale}`) })}
+                  </span>
+                )}
               </div>
               <h1 className="text-[24px] lg:text-[32px] font-black text-neutral-900 tracking-snug leading-[1.15] lg:leading-tight mb-1.5 lg:mb-2 break-words">{cls.title}</h1>
               {venueLine && (
@@ -345,7 +372,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 </p>
               )}
               <p data-testid="title-by" className="text-[13px] lg:text-[13.5px] text-neutral-500 break-words mb-2 lg:mb-3">
-                por{' '}
+                {t('header.by')}{' '}
                 {cls.externalOrganizer ? (
                   <span className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</span>
                 ) : (
@@ -381,7 +408,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 </div>
                 <div className="flex-1 min-w-0 leading-snug">
                   <p className="font-bold text-neutral-900 text-[14.5px] truncate">{cls.externalOrganizer.name}</p>
-                  <p className="text-[12.5px] text-neutral-500 truncate">Organizador · Publicación informativa</p>
+                  <p className="text-[12.5px] text-neutral-500 truncate">{t('header.externalOrganizerBadge')}</p>
                 </div>
               </div>
             ) : (
@@ -403,8 +430,14 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 <div className="flex-1 min-w-0 leading-snug">
                   <p className="font-bold text-neutral-900 text-[14.5px] truncate">{cls.teacher.name}</p>
                   <p className="text-[12.5px] text-neutral-500 truncate">
-                    {isAcademia ? 'Academia' : 'Profesor'} · {formatExperience(cls.teacher.experience)} de experiencia
-                    {cls.teacher.rating ? ` · ★ ${cls.teacher.rating}` : ''}
+                    {isAcademia ? t('header.academyRole') : t('header.teacherRole')} · {t('header.experience', { exp: formatExp(cls.teacher.experience) })}
+                    {cls.teacher.rating ? (
+                      <>
+                        {' · '}
+                        <Star className="w-3 h-3 inline -mt-0.5 text-yellow-400 fill-yellow-400" aria-hidden="true" />{' '}
+                        {cls.teacher.rating}
+                      </>
+                    ) : null}
                   </p>
                 </div>
                 <ChevronRight className="w-[18px] h-[18px] text-neutral-500 shrink-0" aria-hidden="true" />
@@ -413,7 +446,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             {isExpired && <div data-testid="expired-notice-mobile" className="lg:hidden">{expiredBanner}</div>}
 
             <section className="mb-6 lg:mb-8 min-w-0 lg:pt-8 lg:border-t lg:border-neutral-100">
-              <h2 className="font-extrabold text-neutral-900 text-[18px] lg:text-[20px] mb-2 lg:mb-3">Sobre esta clase</h2>
+              <h2 className="font-extrabold text-neutral-900 text-[18px] lg:text-[20px] mb-2 lg:mb-3">{t('sections.aboutClass')}</h2>
               <ClampedText text={cls.fullDescription} className="text-[14.5px] lg:text-[15px] text-neutral-600 leading-relaxed" />
             </section>
 
@@ -425,7 +458,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             {/* Dónde es: mapa y dirección en una sola tarjeta. El recuadro del mapa bajo la foto (mobile) baja hasta acá. */}
             {(hasCoords || cls.venueName || cls.address) && (
               <section id="donde-es" className="mt-6 lg:mt-0 mb-2 lg:mb-8 lg:pt-8 lg:border-t lg:border-neutral-100 scroll-mt-4 min-w-0">
-                <h2 className="font-extrabold text-neutral-900 text-[18px] lg:text-[20px] mb-2.5 lg:mb-4">Dónde es</h2>
+                <h2 className="font-extrabold text-neutral-900 text-[18px] lg:text-[20px] mb-2.5 lg:mb-4">{t('sections.where')}</h2>
                 <div className="border border-neutral-200 rounded-2xl overflow-hidden">
                   {hasCoords && (
                     <div className="[&>*]:rounded-none! [&>*]:border-0! [&>*]:border-b! [&>*]:border-neutral-200!">
@@ -448,7 +481,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                         rel="noopener noreferrer"
                         className="mt-2.5 lg:mt-0 inline-flex items-center gap-1.5 text-[13.5px] font-extrabold text-primary lg:text-neutral-900 lg:h-10 lg:px-4 lg:rounded-btn lg:border lg:border-neutral-900 lg:hover:bg-neutral-50 lg:transition-colors shrink-0"
                       >
-                        <Navigation className="w-[15px] h-[15px]" aria-hidden="true" /> Cómo llegar
+                        <Navigation className="w-[15px] h-[15px]" aria-hidden="true" /> {t('actions.howToGetThere')}
                       </a>
                     )}
                   </div>
@@ -459,7 +492,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             {/* Sobre la academia / el profesor / organizador */}
             <section data-testid="teacher-card" className="mt-6 lg:mt-0 mb-2 lg:mb-0 lg:pt-8 lg:border-t lg:border-neutral-100 min-w-0">
               <h2 className="font-extrabold text-neutral-900 text-[18px] lg:text-[20px] mb-3 lg:mb-4">
-                {cls.externalOrganizer ? 'Organizado por' : isAcademia ? 'Sobre la academia' : 'Sobre el profesor'}
+                {cls.externalOrganizer ? t('sections.organizedBy') : isAcademia ? t('sections.aboutAcademy') : t('sections.aboutTeacher')}
               </h2>
               {cls.externalOrganizer ? (
                 <div className="border border-neutral-200 rounded-2xl p-4 lg:p-6 min-w-0">
@@ -472,12 +505,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                         {cls.externalOrganizer.name}
                       </p>
                       <p className="text-[13px] text-neutral-600 mt-0.5">
-                        Organizador externo · Publicación informativa
+                        {t('header.externalOrganizerSub')}
                       </p>
                     </div>
                   </div>
                   <p className="text-[13.5px] lg:text-[14px] text-neutral-600 leading-relaxed mb-4">
-                    Esta actividad es compartida de manera informativa por Kynea. Para inscripciones, consultas o detalles actualizados, visita el canal oficial del organizador.
+                    {t('header.externalOrganizerNotice')}
                   </p>
                   {cls.externalOrganizer.infoUrl && (
                     <a
@@ -487,7 +520,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       onClick={() => triggerContactIncrement(cls.id)}
                       className="h-[42px] lg:self-start lg:inline-flex lg:px-6 rounded-xl border border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 flex items-center justify-center gap-2 text-[14px] font-bold transition-colors"
                     >
-                      <ExternalLink className="w-4 h-4" /> Más información en canal oficial
+                      <ExternalLink className="w-4 h-4" /> {t('actions.moreInfoOfficial')}
                     </a>
                   )}
                 </div>
@@ -509,13 +542,13 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       <Link href={getProfileUrl(cls.teacher)} onClick={selectTeacherProfile} className="font-bold text-neutral-900 hover:underline transition-colors text-[15px] break-words block leading-snug">
                         {cls.teacher.name}
                       </Link>
-                      <p className="text-[13px] text-neutral-600 mt-0.5 capitalize">{cls.teacher.type} · {formatExperience(cls.teacher.experience)} de experiencia</p>
+                      <p className="text-[13px] text-neutral-600 mt-0.5">{isAcademia ? t('header.academyRole') : t('header.teacherRole')} · {t('header.experience', { exp: formatExp(cls.teacher.experience) })}</p>
                       {cls.teacher.rating && (
                         <div className="flex items-center gap-1 mt-1">
                           <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
                           <span className="text-[13px] font-semibold text-neutral-900">{cls.teacher.rating}</span>
                           {cls.teacher.totalClasses && (
-                            <span className="text-[13px] text-neutral-400">· {cls.teacher.totalClasses} clases</span>
+                            <span className="text-[13px] text-neutral-400">· {t('header.classesCount', { count: cls.teacher.totalClasses })}</span>
                           )}
                         </div>
                       )}
@@ -564,7 +597,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                     )}
                     {cls.teacher.website && (
                       <a href={cls.teacher.website} target="_blank" rel="noopener noreferrer" onClick={() => socialClick('website')} className="text-[13px] text-neutral-900 flex items-center gap-1 hover:underline font-medium max-w-full">
-                        <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Sitio web</span>
+                        <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('actions.website')}</span>
                       </a>
                     )}
                   </div>
@@ -574,7 +607,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                     onClick={selectTeacherProfile}
                     className="mt-4 h-[42px] lg:self-start lg:inline-flex lg:px-6 rounded-xl border border-neutral-300 flex items-center justify-center text-[14px] font-bold text-neutral-900 active:bg-neutral-50 lg:hover:bg-neutral-50 transition-colors"
                   >
-                    {isAcademia ? 'Ver perfil de la academia' : 'Ver perfil del profesor'}
+                    {isAcademia ? t('actions.viewAcademyProfile') : t('actions.viewTeacherProfile')}
                   </Link>
                 </div>
               )}
@@ -589,22 +622,22 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                 <div className="flex flex-wrap items-center gap-1.5 mb-3.5">
                   {cls.type && (
                     <span className="badge-black text-[11px] px-2.5 py-0.5 rounded-md">
-                      {getTypeLabel(cls.type)}
+                      {typeLabel}
                     </span>
                   )}
                   {cls.style && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
-                      {cls.style}
+                      {styleLabel}
                     </span>
                   )}
                   {cls.level && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-neutral-200 bg-white text-neutral-800 whitespace-nowrap">
-                      Nivel {cls.level}
+                      {t('header.levelPrefix', { level: levelLabel })}
                     </span>
                   )}
                   {cls.modality && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-neutral-200 bg-white text-neutral-800 whitespace-nowrap">
-                      {cls.modality}
+                      {modalityLabel}
                     </span>
                   )}
                   {cls.forWhom && (
@@ -623,12 +656,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       ) : priceDisplay}
                     </div>
                     {cls.isTrialFree && (
-                      <span className="badge-green text-[11px]">1ra clase gratis</span>
+                      <span className="badge-green text-[11px]">{t('status.trialFreeShort')}</span>
                     )}
                   </div>
                   {cls.externalOrganizer ? (
                     <p data-testid="sidebar-teacher" className="text-[13.5px] text-neutral-500">
-                      por <strong className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</strong>
+                      {t('header.by')} <strong className="font-semibold text-neutral-800">{cls.externalOrganizer.name}</strong>
                     </p>
                   ) : (
                     <Link
@@ -637,14 +670,14 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       data-testid="sidebar-teacher"
                       className="inline-flex items-center gap-1 text-[13.5px] text-neutral-500 hover:text-primary transition-colors group"
                     >
-                      <span>por <strong className="font-semibold text-neutral-800 group-hover:text-primary group-hover:underline">{cls.teacher.name}</strong></span>
+                      <span>{t('header.by')} <strong className="font-semibold text-neutral-800 group-hover:text-primary group-hover:underline">{cls.teacher.name}</strong></span>
                       <ChevronRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-primary transition-colors shrink-0" />
                     </Link>
                   )}
                 </div>
 
                 {isExpired && (
-                  <span className="badge-gray mb-4 inline-block">Finalizada</span>
+                  <span className="badge-gray mb-4 inline-block">{t('status.finished')}</span>
                 )}
 
                 {/* Bloque logístico */}
@@ -654,7 +687,14 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">INICIA</span>Inicia el {when.date.big}
+                          <span className="sr-only">{when.date.label}</span>
+                          {isExpired && cls.endDate
+                            ? t('schedule.endedOn', { date: when.date.big })
+                            : isExpired && cls.startDate
+                              ? t('schedule.startedOn', { date: when.date.big })
+                              : isExpired
+                                ? t('schedule.classEnded')
+                                : t('schedule.startsOn', { date: when.date.big })}
                         </span>
                       </div>
                     )}
@@ -662,7 +702,8 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Clock className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">HORARIO</span>{formatTimeSlots([firstSlot])}{extraSlots > 0 ? ` +${extraSlots} más` : ''}
+                          <span className="sr-only">{t('schedule.scheduleLabel')}</span>
+                          {formatLocalizedTimeSlots([firstSlot], messages)}{extraSlots > 0 ? ` ${t('schedule.moreSlots', { count: extraSlots })}` : ''}
                         </span>
                       </div>
                     )}
@@ -675,7 +716,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                         <div className="flex items-center gap-3 min-w-0">
                           <MapPin className="w-4 h-4 text-primary shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
                           <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                            <span className="sr-only">LUGAR</span>{[venueLine.title, venueLine.sub].filter(Boolean).join(' · ')}
+                            <span className="sr-only">{t('schedule.locationLabel')}</span>{[venueLine.title, venueLine.sub].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                         <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:text-neutral-700 shrink-0" aria-hidden="true" />
@@ -685,7 +726,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Globe className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                         <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">MODALIDAD</span>Online en vivo
+                          <span className="sr-only">{t('schedule.modalityLabel')}</span>{t('status.onlineLive')}
                         </span>
                       </div>
                     )}
@@ -697,8 +738,8 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                   <div className="mb-5 flex items-center gap-2.5 text-[13px] text-neutral-600">
                     <Users className="w-4 h-4 text-neutral-400 shrink-0" />
                     <span>
-                      <strong className={spotsLeft! <= 3 ? 'text-yellow-dark' : 'text-neutral-900'}>{spotsLeft}</strong> cupos disponibles
-                      {cls.maxSpots && <span className="text-neutral-400"> de {cls.maxSpots}</span>}
+                      <strong className={spotsLeft! <= 3 ? 'text-yellow-dark' : 'text-neutral-900'}>{spotsLeft}</strong> {t('schedule.spotsLabel')}
+                      {cls.maxSpots && <span className="text-neutral-400"> {t('schedule.spotsOf', { max: cls.maxSpots })}</span>}
                     </span>
                   </div>
                 )}
@@ -716,12 +757,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                           className="w-full flex items-center justify-center gap-2 font-bold py-3.5 rounded-btn transition-[background-color,border-color] active:scale-[0.97] text-[15px] border-2 bg-primary border-primary hover:bg-primary-dark hover:border-primary-dark text-white"
                         >
                           <ExternalLink className="w-4 h-4" />
-                          Más información
+                          {t('actions.moreInfo')}
                         </a>
                       )}
                       {cls.externalOrganizer.whatsapp && (
                         <a
-                          href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, cls.style, cls.startDate)}
+                          href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, styleLabel, cls.startDate, locale)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => triggerContactIncrement(cls.id)}
@@ -757,7 +798,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                           }`}
                         >
                           {justContacted === 'whatsapp' ? <Check className="w-4 h-4 animate-fade-in" /> : <MessageCircle className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'whatsapp' ? 'Abriendo…' : 'WhatsApp'}
+                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}
                         </button>
                       )}
 
@@ -772,7 +813,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                           }`}
                         >
                           {justContacted === 'instagram' ? <Check className="w-4 h-4 animate-fade-in" /> : <InstagramIcon className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'instagram' ? 'Abriendo…' : 'Instagram'}
+                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}
                         </button>
                       )}
                     </>
@@ -789,7 +830,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                       }`}
                     >
                       <Bookmark className={`w-4 h-4 ${saved ? 'fill-white animate-pop' : ''}`} />
-                      {saved ? 'Guardado' : 'Guardar clase'}
+                      {saved ? t('actions.saved') : t('actions.saveClass')}
                     </button>
                   )}
                 </div>
@@ -807,10 +848,10 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
           {isExpired ? (
             <div>
               <span className="badge-gray text-[10px] px-2 py-0.5 mb-1 inline-block">
-                Finalizada
+                {t('status.finished')}
               </span>
               <p className="text-[13px] font-bold text-neutral-700 truncate">
-                {cls.priceType === 'Gratis' ? 'Gratis' : formatPrice(cls.priceType, cls.price, cls.currency)}
+                {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
               </p>
             </div>
           ) : (
@@ -818,13 +859,11 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
               {/* Precio vigente arriba (morado si hay oferta) y el anterior tachado debajo: así no se corta
                   cuando hay dos botones de contacto. El nivel ya está en los chips de arriba. */}
               <p className={`text-[19px] font-black leading-none whitespace-nowrap ${cls.offerPrice && cls.priceType !== 'Gratis' ? 'text-primary' : 'text-neutral-900'}`}>
-                {cls.priceType === 'Gratis'
-                  ? 'Gratis'
-                  : formatPrice(cls.priceType, cls.offerPrice || cls.price, cls.currency)}
+                {formatLocalizedPrice(cls.priceType, cls.offerPrice || cls.price, cls.currency, messages)}
               </p>
               {cls.offerPrice && cls.priceType !== 'Gratis' && (
                 <p className="text-[12px] text-neutral-400 line-through font-semibold mt-1 whitespace-nowrap">
-                  {formatPrice(cls.priceType, cls.price, cls.currency)}
+                  {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
                 </p>
               )}
             </>
@@ -845,12 +884,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                   className="flex-1 flex items-center justify-center gap-2 font-bold py-3 px-3 rounded-btn text-[14px] transition-colors active:scale-[0.97] bg-primary hover:bg-primary-dark text-white"
                 >
                   <ExternalLink className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Más info</span>
+                  <span className="truncate">{t('actions.moreInfoShort')}</span>
                 </a>
               )}
               {cls.externalOrganizer.whatsapp && (
                 <a
-                  href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, cls.style, cls.startDate)}
+                  href={resolveExternalWhatsAppUrl(cls.externalOrganizer.whatsapp, styleLabel, cls.startDate, locale)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => triggerContactIncrement(cls.id)}
@@ -884,7 +923,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                   }`}
                 >
                   {justContacted === 'whatsapp' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'whatsapp' ? 'Abriendo…' : 'WhatsApp'}</span>
+                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}</span>
                 </button>
               )}
               {showIg && (
@@ -896,7 +935,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                   }`}
                 >
                   {justContacted === 'instagram' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <InstagramIcon className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? 'Sin cupos' : justContacted === 'instagram' ? 'Abriendo…' : 'Instagram'}</span>
+                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}</span>
                 </button>
               )}
             </>
@@ -909,7 +948,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
 
       {copied && (
         <div role="status" className="lg:hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-neutral-900 text-white text-[13px] font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in">
-          Enlace copiado
+          {t('actions.copiedLink')}
         </div>
       )}
 

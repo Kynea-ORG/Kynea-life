@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { LayoutGrid, MessageCircle, Star, GraduationCap, ArrowRight, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { LayoutGrid, MessageCircle, Star, GraduationCap, ArrowRight, Loader2, PartyPopper } from 'lucide-react';
 
 interface ProfesorUpgradeModalProps {
   stage: 'preparing' | 'success';
@@ -17,10 +18,12 @@ export const PREPARING_MESSAGES = [
 export const MESSAGE_DURATION_MS = 1200;
 export const TOTAL_PREPARING_MIN_TIME_MS = PREPARING_MESSAGES.length * MESSAGE_DURATION_MS;
 
-const BENEFITS = [
-  { Icon: LayoutGrid, text: 'Publica y gestiona tus propias clases independientes' },
-  { Icon: MessageCircle, text: 'Recibe consultas de alumnos directo a tu WhatsApp' },
-  { Icon: Star, text: 'Perfil público de profesor en el catálogo de Kynea' },
+const PREPARING_KEYS = ['preparing1', 'preparing2', 'preparing3'] as const;
+
+const BENEFIT_KEYS = [
+  { Icon: LayoutGrid, key: 'benefit1' as const },
+  { Icon: MessageCircle, key: 'benefit2' as const },
+  { Icon: Star, key: 'benefit3' as const },
 ];
 
 export default function ProfesorUpgradeModal({
@@ -28,6 +31,7 @@ export default function ProfesorUpgradeModal({
   name,
   onGoToDashboard,
 }: ProfesorUpgradeModalProps) {
+  const t = useTranslations('auth.onboarding.upgradeModal');
   const [messageIndex, setMessageIndex] = useState(0);
   const firstName = name?.trim().split(' ')[0] || '';
 
@@ -36,7 +40,7 @@ export default function ProfesorUpgradeModal({
   useEffect(() => {
     if (stage !== 'preparing') return;
 
-    const timeouts = PREPARING_MESSAGES.slice(1).map((_, idx) => {
+    const timeouts = PREPARING_KEYS.slice(1).map((_, idx) => {
       const nextIndex = idx + 1;
       return setTimeout(() => {
         setMessageIndex(nextIndex);
@@ -65,12 +69,12 @@ export default function ProfesorUpgradeModal({
                 key={messageIndex}
                 className="text-lg md:text-xl font-black text-neutral-900 tracking-tight leading-snug animate-fade-in"
               >
-                {PREPARING_MESSAGES[messageIndex]}
+                {t(PREPARING_KEYS[messageIndex])}
               </p>
             </div>
 
             <p className="text-[14px] text-neutral-500 mb-6">
-              Solo tomará unos segundos. Por favor espera.
+              {t('waitMessage')}
             </p>
 
             <div className="w-full bg-neutral-100 rounded-full h-1.5 overflow-hidden">
@@ -84,25 +88,27 @@ export default function ProfesorUpgradeModal({
           </div>
         ) : (
           <div className="animate-fade-in">
-            <p className="text-5xl mb-3 animate-bounce">🎉</p>
+            <div className="w-16 h-16 rounded-2xl bg-primary-bg flex items-center justify-center mx-auto mb-4">
+              <PartyPopper className="w-8 h-8 text-primary" aria-hidden="true" />
+            </div>
             <h2 className="text-2xl font-black text-neutral-900 tracking-tight mb-2">
-              <span className="block">¡Felicidades{firstName ? `, ${firstName}` : ''}!</span>
+              <span className="block">{firstName ? t('congratsName', { name: firstName }) : t('congrats')}</span>
               <span className="block text-xl sm:text-2xl font-black text-neutral-900 mt-1">
-                Ahora eres un profesor
+                {t('nowTeacher')}
               </span>
             </h2>
             <p className="text-[15px] text-neutral-600 mb-6 leading-relaxed">
-              Ya puedes compartir tu talento y publicar tus clases en Kynea.
+              {t('readyDesc')}
             </p>
 
             <ul className="flex flex-col gap-3.5 text-left mb-7">
-              {BENEFITS.map(({ Icon, text }) => (
-                <li key={text} className="flex items-center gap-3.5">
+              {BENEFIT_KEYS.map(({ Icon, key }) => (
+                <li key={key} className="flex items-center gap-3.5">
                   <div className="w-8 h-8 bg-primary-bg rounded-lg flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4 text-primary" />
                   </div>
                   <span className="text-[14px] font-semibold text-neutral-800 leading-snug">
-                    {text}
+                    {t(key)}
                   </span>
                 </li>
               ))}
@@ -113,7 +119,7 @@ export default function ProfesorUpgradeModal({
               onClick={onGoToDashboard}
               className="btn-dark w-full flex items-center justify-center gap-2 cursor-pointer text-[15px] py-3.5"
             >
-              Ir a mi dashboard
+              {t('goToDashboard')}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

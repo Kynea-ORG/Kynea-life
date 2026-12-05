@@ -1,9 +1,10 @@
 'use client';
 import { useState, useRef, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
-import { Mail, Loader2, RefreshCw } from 'lucide-react';
+import { Mail, Loader2, RefreshCw, ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { redirectByRole } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
@@ -15,6 +16,7 @@ const VALID_ROLES = new Set(['alumno', 'profesor', 'academia']);
 
 function ConfirmarEmailContent() {
   const router = useRouter();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const email = searchParams.get('email') ?? '';
   const roleParam = searchParams.get('role') ?? '';
@@ -93,7 +95,7 @@ function ConfirmarEmailContent() {
   async function handleVerify(e?: React.FormEvent) {
     e?.preventDefault();
     if (code.length !== CODE_LENGTH) {
-      setError(`Ingresa el código completo de ${CODE_LENGTH} dígitos.`);
+      setError(t('errors.otpIncomplete', { count: CODE_LENGTH }));
       return;
     }
     setVerifying(true);
@@ -109,7 +111,7 @@ function ConfirmarEmailContent() {
 
     if (verifyError) {
       trackOtpVerifyFailed();
-      setError('Código incorrecto o expirado. Revisa el correo o reenvía uno nuevo.');
+      setError(t('errors.otpInvalid'));
       setVerifying(false);
       return;
     }
@@ -161,9 +163,9 @@ function ConfirmarEmailContent() {
             <div className="w-14 h-14 bg-neutral-100 rounded-2xl flex items-center justify-center mx-auto mb-5">
               <Mail className="w-7 h-7 text-neutral-400" />
             </div>
-            <p className="text-[16px] font-semibold text-neutral-900 mb-2">Enlace no válido</p>
-            <p className="text-[14px] text-neutral-600 mb-6">El enlace de confirmación no es válido o ya expiró.</p>
-            <Link href="/registro" onClick={() => trackAuthCtaClick({ action: 'registro', location: 'confirmar_email_page' })} className="btn-dark inline-block">Volver al registro</Link>
+            <p className="text-[16px] font-semibold text-neutral-900 mb-2">{t('confirmEmail.invalidTitle')}</p>
+            <p className="text-[14px] text-neutral-600 mb-6">{t('confirmEmail.invalidDesc')}</p>
+            <Link href="/registro" onClick={() => trackAuthCtaClick({ action: 'registro', location: 'confirmar_email_page' })} className="btn-dark inline-block">{t('confirmEmail.backToRegister')}</Link>
           </div>
         </div>
       </div>
@@ -184,9 +186,9 @@ function ConfirmarEmailContent() {
             <div className="w-16 h-16 bg-neutral-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
               <Mail className="w-8 h-8 text-neutral-700" />
             </div>
-            <h1 className="text-[24px] font-black text-neutral-900 tracking-snug mb-2">Confirma tu correo</h1>
+            <h1 className="text-[24px] font-black text-neutral-900 tracking-snug mb-2">{t('confirmEmail.title')}</h1>
             <p className="text-[15px] text-neutral-600 mb-1">
-              Enviamos un código de {CODE_LENGTH} dígitos a
+              {t('confirmEmail.sentTo', { count: CODE_LENGTH })}
             </p>
             {email && (
               <p className="text-[15px] font-semibold text-neutral-900 mb-6">{email}</p>
@@ -219,13 +221,13 @@ function ConfirmarEmailContent() {
                 className="w-full btn-dark flex items-center justify-center gap-2 mb-3"
               >
                 {verifying && <Loader2 className="w-4 h-4 animate-spin" />}
-                {verifying ? 'Verificando…' : 'Confirmar cuenta'}
+                {verifying ? t('confirmEmail.verifying') : t('confirmEmail.confirmButton')}
               </button>
             </form>
 
             {resent && (
               <div key="resent" className="bg-green-bg border border-green-dark/20 text-green-text text-[13px] font-semibold px-4 py-3 rounded-lg mb-4 animate-fade-in">
-                ¡Código reenviado! Revisa tu bandeja de entrada.
+                {t('confirmEmail.resentSuccess')}
               </div>
             )}
 
@@ -236,19 +238,23 @@ function ConfirmarEmailContent() {
               className="w-full btn-outline flex items-center justify-center gap-2 mb-4 animate-fade-in disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {resending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              {resending ? 'Enviando…' : cooldown > 0 ? `Reenviar código (${cooldown}s)` : 'Reenviar código'}
+              {resending
+                ? t('confirmEmail.resending')
+                : cooldown > 0
+                  ? t('confirmEmail.resendCooldown', { seconds: cooldown })
+                  : t('confirmEmail.resendButton')}
             </button>
 
             <p className="text-[12px] text-neutral-400 mb-3">
-              Revisa también la carpeta de spam. El código expira en 1 hora.
+              {t('confirmEmail.spamHint')}
             </p>
 
             <Link
               href="/registro"
               onClick={() => trackAuthCtaClick({ action: 'registro', location: 'confirmar_email_page' })}
-              className="text-[13px] text-neutral-600 hover:text-neutral-700 transition-colors"
+              className="text-[13px] text-neutral-600 hover:text-neutral-700 transition-colors inline-flex items-center justify-center gap-1"
             >
-              ← Volver y cambiar email
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> {t('confirmEmail.backChangeEmail')}
             </Link>
           </div>
         </div>

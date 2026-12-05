@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useLocale } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { safeRedirectPath } from '@/lib/utils';
 import { trackAuthAttempt } from '@/lib/analytics';
@@ -33,6 +35,7 @@ function getAuthErrorMessage(msg: string): string {
 // value-prop panel, which stay owned by each page's own component.
 export function useSignupForm(role: 'profesor' | 'academia') {
   const router = useRouter();
+  const locale = useLocale();
   const searchParams = useSearchParams();
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -64,7 +67,7 @@ export function useSignupForm(role: 'profesor' | 'academia') {
       email: form.email,
       password: form.password,
       options: {
-        data: { name: form.name, role },
+        data: { name: form.name, role, locale },
       },
     });
 
@@ -90,8 +93,8 @@ export function useSignupForm(role: 'profesor' | 'academia') {
     trackAuthAttempt({ action: 'registro', method: 'google' });
     const supabase = createClient();
     const callbackUrl = redirectTarget
-      ? `${window.location.origin}/auth/callback?role=${role}&redirect=${encodeURIComponent(redirectTarget)}`
-      : `${window.location.origin}/auth/callback?role=${role}`;
+      ? `${window.location.origin}/auth/callback?role=${role}&locale=${locale}&redirect=${encodeURIComponent(redirectTarget)}`
+      : `${window.location.origin}/auth/callback?role=${role}&locale=${locale}`;
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: callbackUrl },

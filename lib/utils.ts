@@ -1,4 +1,7 @@
 import { getCurrencySymbol } from './currencies';
+import { formatBookingDate } from './i18n/format';
+import { isAppLocale } from './i18n/paths';
+import type { AppLocale } from '@/i18n/routing';
 
 // Portada por defecto que ve una academia en el onboarding/conversión antes
 // de subir la suya — así entiende que puede cambiarla en vez de ver un
@@ -89,15 +92,38 @@ export function formatTimeSlots(slots: { days: string[]; startTime: string; endT
   return slots.map(s => `${s.days.join(', ')} · ${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`).join(' | ');
 }
 
-export function buildWhatsAppMessage(style: string, startDate: string, teacherPhone: string): string {
-  // Append noon to avoid UTC-midnight parsing rolling the date back a day in UTC-5.
-  const date = startDate
-    ? new Date(`${startDate}T12:00:00`).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
-    : '';
-  const text = encodeURIComponent(
-    `Hola, vi tu clase de ${style}${date ? ` en Kynea el ${date}` : ' en Kynea'} y me gustaría asistir. ¿Está disponible?`
-  );
+export function buildWhatsAppMessage(
+  style: string,
+  startDate: string,
+  teacherPhone: string,
+  locale: AppLocale | string = 'es',
+): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  const date = startDate ? formatBookingDate(startDate, resolvedLocale) : '';
+  const rawMessage =
+    resolvedLocale === 'en'
+      ? `Hi, I saw your ${style} class on Kynea${date ? ` on ${date}` : ''} and I'd love to join. Is there still room?`
+      : resolvedLocale === 'pt'
+        ? `Olá, vi sua aula de ${style} na Kynea${date ? ` em ${date}` : ''} e gostaria de participar. Ainda há vagas?`
+        : `Hola, vi tu clase de ${style}${date ? ` en Kynea el ${date}` : ' en Kynea'} y me gustaría asistir. ¿Está disponible?`;
+  const text = encodeURIComponent(rawMessage);
   return `https://wa.me/${teacherPhone.replace(/\s+/g, '')}?text=${text}`;
+}
+
+export function buildExpiredWhatsAppMessage(
+  teacherName: string,
+  style: string,
+  teacherPhone: string,
+  locale: AppLocale | string = 'es',
+): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  const rawMessage =
+    resolvedLocale === 'en'
+      ? `Hi ${teacherName}, I saw your ${style} class on Kynea and wanted to ask about upcoming dates or workshops.`
+      : resolvedLocale === 'pt'
+        ? `Olá ${teacherName}, vi sua aula de ${style} na Kynea e gostaria de saber sobre próximas datas ou workshops.`
+        : `Hola ${teacherName}, vi tu clase de ${style} en Kynea y quisiera consultar por próximas fechas o talleres.`;
+  return `https://wa.me/${teacherPhone.replace(/\s+/g, '')}?text=${encodeURIComponent(rawMessage)}`;
 }
 
 /**
@@ -184,6 +210,7 @@ export function resolveExternalWhatsAppUrl(
   rawValue: string | null | undefined,
   style: string,
   startDate: string,
+  locale: AppLocale | string = 'es',
 ): string {
   if (!rawValue) return '';
   const trimmed = rawValue.trim();
@@ -192,7 +219,7 @@ export function resolveExternalWhatsAppUrl(
   if (/^(?:www\.)?(?:wa\.link|wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i.test(trimmed)) {
     return `https://${trimmed}`;
   }
-  return buildWhatsAppMessage(style, startDate, trimmed);
+  return buildWhatsAppMessage(style, startDate, trimmed, locale);
 }
 
 /**

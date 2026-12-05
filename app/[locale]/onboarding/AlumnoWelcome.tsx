@@ -1,8 +1,9 @@
 'use client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
-import { Sparkles, Compass, MessageCircle, Loader2 } from 'lucide-react';
+import { Sparkles, Compass, MessageCircle, Loader2, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { trackOnboardingComplete } from '@/lib/analytics';
@@ -10,29 +11,19 @@ import { trackOnboardingComplete } from '@/lib/analytics';
 // Pure intro carousel — no data is collected here, just a quick tour of what
 // Kynea offers before dropping the student into /clases. See the profesor/
 // academia wizard in page.tsx for the (very different) data-collecting flow.
-const SLIDES = [
-  {
-    icon: Sparkles,
-    title: '¡Bienvenido a Kynea!',
-    description: 'La plataforma #1 de danza en Latinoamérica. Encuentra tu próxima clase en minutos.',
-  },
-  {
-    icon: Compass,
-    title: 'Cientos de clases, todos los estilos',
-    description: 'Salsa, Heels, Bachata, Hip Hop y +50 estilos más. Filtra por ciudad, nivel y horario.',
-  },
-  {
-    icon: MessageCircle,
-    title: 'Profesores verificados, contacto directo',
-    description: 'Escríbele directo por WhatsApp o Instagram. Sin comisiones, sin intermediarios.',
-  },
-];
+const SLIDE_KEYS = [
+  { icon: Sparkles, titleKey: 'slide1Title', descKey: 'slide1Desc' },
+  { icon: Compass, titleKey: 'slide2Title', descKey: 'slide2Desc' },
+  { icon: MessageCircle, titleKey: 'slide3Title', descKey: 'slide3Desc' },
+] as const;
 
 export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?: string }) {
   const router = useRouter();
+  const t = useTranslations('auth.onboarding.alumno');
+  const tCommon = useTranslations('auth.common');
   const [slide, setSlide] = useState(0);
   const [loading, setLoading] = useState(false);
-  const isLast = slide === SLIDES.length - 1;
+  const isLast = slide === SLIDE_KEYS.length - 1;
   const { baseColor, revealId, revealStyle, shift } = useFunFocusBackground();
 
   async function finish(skipped: boolean) {
@@ -45,7 +36,7 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
     router.push(redirectTo);
   }
 
-  const { icon: Icon, title, description } = SLIDES[slide];
+  const { icon: Icon, titleKey, descKey } = SLIDE_KEYS[slide];
 
   return (
     <div className="min-h-screen relative overflow-hidden flex flex-col">
@@ -65,7 +56,7 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
             disabled={loading}
             className="text-sm font-semibold text-neutral-600 hover:text-neutral-700 transition-colors disabled:opacity-50"
           >
-            Omitir
+            {t('skip')}
           </button>
         </header>
 
@@ -76,12 +67,12 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
                 <div className="w-16 h-16 rounded-2xl bg-primary-bg flex items-center justify-center mx-auto mb-6">
                   <Icon className="w-8 h-8 text-primary" />
                 </div>
-                <h2 className="text-xl font-black text-neutral-900 mb-2">{title}</h2>
-                <p className="text-sm text-neutral-600 leading-relaxed">{description}</p>
+                <h2 className="text-xl font-black text-neutral-900 mb-2">{t(titleKey)}</h2>
+                <p className="text-sm text-neutral-600 leading-relaxed">{t(descKey)}</p>
               </div>
 
               <div className="flex gap-1.5 justify-center mt-8 mb-6">
-                {SLIDES.map((_, i) => (
+                {SLIDE_KEYS.map((_, i) => (
                   <div
                     key={i}
                     className={`h-1.5 rounded-full transition-all ${
@@ -98,7 +89,8 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
                 className="btn-dark w-full flex items-center justify-center gap-2"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                {loading ? 'Cargando…' : isLast ? 'Explorar clases →' : 'Siguiente →'}
+                {loading ? tCommon('loading') : isLast ? t('exploreClasses') : t('next')}
+                {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
               </button>
             </div>
           </div>

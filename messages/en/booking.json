@@ -1,0 +1,37 @@
+{
+  "registerGate": {
+    "close": "Close",
+    "title": "Contact your teacher",
+    "subtitle": "Create an account or log in to see the teacher's contact info and coordinate directly.",
+    "registerFree": "Sign up free",
+    "login": "Log in"
+  },
+  "contactModal": {
+    "title": "Contact the teacher",
+    "close": "Close",
+    "understood": "Got it",
+    "instagramUnavailable": "Instagram unavailable",
+    "whatsappUnavailable": "WhatsApp unavailable",
+    "noContactDescInstagram": "This teacher hasn't added their Instagram yet. Try again later or explore similar classes.",
+    "noContactDescWhatsapp": "This teacher hasn't added their WhatsApp number yet. Try again later or explore similar classes.",
+    "teacherInstagram": "Teacher's Instagram",
+    "teacherWhatsapp": "Teacher's WhatsApp",
+    "openInstagram": "Open Instagram",
+    "openWhatsapp": "Open WhatsApp",
+    "opening": "Opening…"
+  },
+  "verifiedBadge": {
+    "label": "Verified teacher",
+    "title": "Verified profile",
+    "infoAria": "Verified profile information",
+    "dialogAria": "Verified profile definition",
+    "close": "Close",
+    "definition": "Verification confirms that the email address associated with the profile was validated via a code sent by KYNEA. This helps confirm that the profile belongs to someone with access to the registered email. It does not constitute a certification of background, conduct, professional training, or track record.",
+    "viewTerms": "View legal terms"
+  },
+  "whatsapp": {
+    "classMessage": "Hi, I saw your {style} class on Kynea on {date} and I'd love to join. Is there still room?",
+    "classMessageNoDate": "Hi, I saw your {style} class on Kynea and I'd love to join. Is there still room?",
+    "expiredMessage": "Hi {teacher}, I saw your {style} class on Kynea and wanted to ask about upcoming dates or workshops."
+  }
+}

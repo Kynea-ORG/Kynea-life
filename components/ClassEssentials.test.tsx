@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
 import { describe, expect, it, afterEach } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonMessages from '@/messages/es/common.json';
+import catalogMessages from '@/messages/es/catalog.json';
+import classDetailMessages from '@/messages/es/classDetail.json';
 import ClassEssentials from './ClassEssentials';
 import { formatFriendlyDate } from '@/lib/utils';
 import type { DanceClass } from '@/lib/types';
+
+const messages = { common: commonMessages, catalog: catalogMessages, classDetail: classDetailMessages };
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 afterEach(cleanup);
 

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_TIME_ZONE,
+  formatBookingDate,
   formatCurrency,
   formatDate,
   formatNumber,
   formatRelativeTime,
   getIntlLocale,
 } from './format';
+import { buildWhatsAppMessage, buildExpiredWhatsAppMessage } from '@/lib/utils';
 
 describe('lib/i18n/format', () => {
   it('maps app locales to regional BCP-47 tags', () => {
@@ -22,6 +25,26 @@ describe('lib/i18n/format', () => {
     expect(formatDate(sample, 'en', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('06/15/2026');
     expect(formatDate(sample, 'pt', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('15/06/2026');
     expect(formatDate('invalid-date', 'es')).toBe('');
+  });
+
+  it('formats booking dates using America/Lima timezone per locale', () => {
+    expect(BOOKING_TIME_ZONE).toBe('America/Lima');
+    expect(formatBookingDate('2026-06-15', 'en')).toContain('June 15');
+    expect(formatBookingDate('2026-06-15', 'es')).toContain('15 de junio');
+    expect(formatBookingDate('2026-06-15', 'pt')).toContain('15 de junho');
+    expect(formatBookingDate('invalid-date', 'en')).toBe('');
+  });
+
+  it('builds localized WhatsApp booking messages in es, en, and pt', () => {
+    const esUrl = buildWhatsAppMessage('Salsa', '2026-06-15', '+51 999 888 777', 'es');
+    const enUrl = buildWhatsAppMessage('Salsa', '2026-06-15', '+51 999 888 777', 'en');
+    const ptUrl = buildWhatsAppMessage('Salsa', '2026-06-15', '+51 999 888 777', 'pt');
+    expect(decodeURIComponent(esUrl)).toContain('Hola, vi tu clase de Salsa en Kynea el');
+    expect(decodeURIComponent(enUrl)).toContain("Hi, I saw your Salsa class on Kynea on");
+    expect(decodeURIComponent(ptUrl)).toContain('Olá, vi sua aula de Salsa na Kynea em');
+
+    expect(decodeURIComponent(buildExpiredWhatsAppMessage('Ana', 'Heels', '+51999', 'en'))).toContain('Hi Ana, I saw your Heels class on Kynea');
+    expect(decodeURIComponent(buildExpiredWhatsAppMessage('Ana', 'Heels', '+51999', 'pt'))).toContain('Olá Ana, vi sua aula de Heels na Kynea');
   });
 
   it('formats numbers, currencies, and relative time per locale', () => {

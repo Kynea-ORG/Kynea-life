@@ -15,7 +15,7 @@ import { formatRefinedTitle } from '@/lib/ai/refinedTitle';
 import { searchProfilesByName } from '@/lib/profiles/queries';
 import ResultadosClient from './ResultadosClient';
 
-const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog'] as const;
+const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog', 'booking'] as const;
 
 export async function generateMetadata({
   params: routeParams,
