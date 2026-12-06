@@ -1,23 +1,13 @@
+'use client';
+
 import Image from 'next/image';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { InstagramIcon, YouTubeIcon, FacebookIcon } from '@/components/icons/SocialIcons';
 import { FooterLanguageLinks } from '@/components/LanguageSwitcher';
-
-// Columna de estilos populares — mismo curado que HOME_CATEGORY_SLUGS en
-// HomeClient.tsx (independiente del ord real del catálogo), repetido acá
-// porque ese archivo es 'use client' y este footer se usa también desde
-// Server Components. Enlaza solo estilos con clases activas a propósito:
-// linkear una categoría vacía (noindex, ver app/[locale]/categorias/[slug]/page.tsx)
-// gastaría presupuesto de rastreo en una página que Google ya ignora.
-const FOOTER_STYLE_SLUGS = [
-  'salsa',
-  'bachata',
-  'heels',
-  'reggaeton',
-  'hip-hop',
-  'contemporaneo',
-] as const;
+import { useFeaturedStyles, type FooterDanceStyle } from '@/components/FeaturedStylesProvider';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { DbDanceStyle } from '@/lib/types';
 
 // Redes oficiales de Kynea. Las que tengan href vacío no se renderizan
 // (ver SOCIAL_LINKS.filter abajo) para no publicar enlaces muertos.
@@ -28,6 +18,7 @@ const SOCIAL_LINKS = [
 ];
 
 function FooterColumn({ title, links }: { title: string; links: { label: string; href: string }[] }) {
+  if (links.length === 0) return null;
   return (
     <div>
       <h3 className="font-sans text-[13px] font-bold uppercase tracking-wide text-neutral-400 mb-4">{title}</h3>
@@ -44,8 +35,22 @@ function FooterColumn({ title, links }: { title: string; links: { label: string;
   );
 }
 
-export default function Footer() {
+export default function Footer({
+  featuredStyles,
+}: {
+  featuredStyles?: (DbDanceStyle | FooterDanceStyle)[];
+} = {}) {
   const t = useTranslations('common');
+  const locale = useLocale();
+  const contextStyles = useFeaturedStyles();
+
+  const popularStyles = (() => {
+    if (featuredStyles && featuredStyles.length > 0) {
+      const featured = featuredStyles.filter(s => ('is_featured' in s ? s.is_featured === true : true));
+      return (featured.length > 0 ? featured : featuredStyles).slice(0, 6);
+    }
+    return contextStyles.slice(0, 6);
+  })();
 
   const exploreLinks = [
     { label: t('footer.links.exploreClasses'), href: '/clases' },
@@ -97,7 +102,10 @@ export default function Footer() {
           <FooterColumn title={t('footer.explore')} links={exploreLinks} />
           <FooterColumn
             title={t('footer.popularStyles')}
-            links={FOOTER_STYLE_SLUGS.map(slug => ({ label: t(`footer.styles.${slug}`), href: `/categorias/${slug}` }))}
+            links={popularStyles.map(style => ({
+              label: translateStyleName(style, locale),
+              href: `/categorias/${style.slug}`,
+            }))}
           />
           <FooterColumn title={t('footer.forProfessionals')} links={professionalLinks} />
           <FooterColumn title={t('footer.legal')} links={legalLinks} />

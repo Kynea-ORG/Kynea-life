@@ -8,6 +8,8 @@ import ImageProviderHealthCheck from "@/components/ImageProviderHealthCheck";
 import LoginSuccessListener from "@/components/LoginSuccessListener";
 import RouteProgressBar from "@/components/RouteProgressBar";
 import { AuthProvider } from "@/components/AuthProvider";
+import { FeaturedStylesProvider } from "@/components/FeaturedStylesProvider";
+import { fetchDanceStyles } from "@/lib/catalog/queries";
 import { SITE_URL } from "@/lib/constants";
 import { DEFAULT_LOCALE, routing, type AppLocale } from "@/i18n/routing";
 import { pickNamespaces } from "@/i18n/request";
@@ -89,29 +91,38 @@ export default async function LocaleLayout({
 
   // Solo serializar los namespaces compartidos globales al cliente raíz para
   // proteger LCP y mantener el documento HTML SSR por debajo de 35 KB gzipped.
-  const allMessages = await getMessages();
+  const [allMessages, allStyles] = await Promise.all([
+    getMessages(),
+    fetchDanceStyles().catch(() => []),
+  ]);
   const clientMessages = pickNamespaces(allMessages, ROOT_CLIENT_NAMESPACES);
+  const featuredStyles = allStyles.filter((s) => s.is_featured === true);
+  const footerFeaturedStyles = (featuredStyles.length > 0 ? featuredStyles : allStyles)
+    .slice(0, 6)
+    .map(({ name, slug, translations }) => ({ name, slug, translations }));
 
   return (
     <html lang={locale} className={`${hanken.variable} ${figtree.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
-          <RouteProgressBar />
-          <ImageProviderHealthCheck />
-          <LoginSuccessListener />
-          {GTM_ENABLED && (
-            <noscript>
-              <iframe
-                src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
-                height="0"
-                width="0"
-                style={{ display: "none", visibility: "hidden" }}
-              />
-            </noscript>
-          )}
-          <AuthProvider>
-            {children}
-          </AuthProvider>
+          <FeaturedStylesProvider styles={footerFeaturedStyles}>
+            <RouteProgressBar />
+            <ImageProviderHealthCheck />
+            <LoginSuccessListener />
+            {GTM_ENABLED && (
+              <noscript>
+                <iframe
+                  src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+                  height="0"
+                  width="0"
+                  style={{ display: "none", visibility: "hidden" }}
+                />
+              </noscript>
+            )}
+            <AuthProvider>
+              {children}
+            </AuthProvider>
+          </FeaturedStylesProvider>
         </NextIntlClientProvider>
       </body>
       {GTM_ENABLED && (

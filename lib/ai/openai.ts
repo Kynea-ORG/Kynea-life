@@ -1,7 +1,7 @@
 // lib/ai/openai.ts
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
-import { checkQueryDomain } from './domainGuard';
+import { checkQueryDomain, type DomainGuardStyle } from './domainGuard';
 import { getAiConfig } from './config';
 import { buildSystemPrompt, sanitizeSearchQuery } from './gemini';
 import { getAiLanguageName, getFallbackResultsSummary, getOutOfDomainSummary, normalizeAiLocale } from './locale';
@@ -240,6 +240,7 @@ export async function parseSearchQuery(
   query: string,
   options?: {
     danceStyles?: string[];
+    catalogStyles?: DomainGuardStyle[];
     districts?: string[];
     levels?: string[];
     userTimezone?: string;
@@ -277,7 +278,11 @@ export async function parseSearchQuery(
   if (cached !== undefined) return cached;
 
   // Guarda de Dominio: si la consulta es ajena al baile, responde de inmediato en 0ms y $0
-  const domainCheck = checkQueryDomain(sanitized, options?.danceStyles);
+  const knownGuardStyles: DomainGuardStyle[] = [
+    ...(options?.danceStyles ?? []),
+    ...(options?.catalogStyles ?? []),
+  ];
+  const domainCheck = checkQueryDomain(sanitized, knownGuardStyles);
   if (domainCheck.isDefinitelyOutOfDomain) {
     const outResult: AiSearchInterpretation = {
       isOutOfDomain: true,

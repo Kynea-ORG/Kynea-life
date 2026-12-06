@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
@@ -19,7 +19,8 @@ import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { trackSignUp, trackOnboardingStepComplete, trackOnboardingComplete } from '@/lib/analytics';
 import { safeRedirectPath, DEFAULT_ACADEMIA_COVER, extractSocialHandle, formatSocialHandle, buildWebsiteUrl } from '@/lib/utils';
 import { stripLocaleFromPath } from '@/lib/i18n/paths';
-import { translateStyleName } from '@/lib/i18n/catalog';
+import { buildStyleTranslationsMap, translateStyleName } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
 import SmartImage from '@/components/SmartImage';
 import PlacesAddressField from '@/components/PlacesAddressField';
 import SocialHandleInput from '@/components/SocialHandleInput';
@@ -34,7 +35,7 @@ const STEP_KEYS_ACADEMIA = ['publicData', 'contact', 'specialty', 'yourAcademy',
 
 function OnboardingContent() {
   const router = useRouter();
-  const messages = useMessages();
+  const locale = useLocale();
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
   const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
@@ -103,6 +104,7 @@ function OnboardingContent() {
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   const [availableStyles, setAvailableStyles] = useState<string[]>([]);
+  const [styleTranslations, setStyleTranslations] = useState<Record<string, StyleTranslations>>({});
   const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -119,9 +121,11 @@ function OnboardingContent() {
       const supabase = createClient();
       const [{ data: { user } }, stylesResult] = await Promise.all([
         supabase.auth.getUser(),
-        supabase.from('dance_styles').select('name').order('ord'),
+        supabase.from('dance_styles').select('name, translations').is('deleted_at', null).order('name', { ascending: true }),
       ]);
-      setAvailableStyles((stylesResult.data ?? []).map(r => r.name));
+      const styleRows = (stylesResult.data ?? []) as { name: string; translations?: StyleTranslations | null }[];
+      setAvailableStyles(styleRows.map(r => r.name));
+      setStyleTranslations(buildStyleTranslationsMap(styleRows));
       if (!user) { setInitializing(false); return; }
       const { data: profile } = await supabase
         .from('profiles')
@@ -599,7 +603,7 @@ function OnboardingContent() {
                         : 'text-neutral-600 hover:bg-neutral-50'
                     }`}
                   >
-                    {translateStyleName(messages, s)}
+                    {translateStyleName({ name: s, translations: styleTranslations[s] }, locale)}
                   </button>
                 ))}
               </div>
@@ -790,7 +794,7 @@ function OnboardingContent() {
                 {form.styles.length > 0 && (
                   <div className="flex justify-between p-3 bg-neutral-50 rounded-xl text-sm">
                     <span className="text-neutral-600">{t('onboarding.step4.summaryStyles')}</span>
-                    <span className="font-semibold text-neutral-900">{form.styles.map(s => translateStyleName(messages, s)).join(', ')}</span>
+                    <span className="font-semibold text-neutral-900">{form.styles.map(s => translateStyleName({ name: s, translations: styleTranslations[s] }, locale)).join(', ')}</span>
                   </div>
                 )}
                 {waNumber && (

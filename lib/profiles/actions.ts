@@ -124,20 +124,52 @@ export async function updateProfile(updates: {
   }
 
   if (updates.style_names !== undefined) {
-    const styleIds: number[] = [];
-    if (updates.style_names.length > 0) {
-      const { data: rows } = await supabase
-        .from('dance_styles')
-        .select('id')
-        .in('name', updates.style_names);
-      styleIds.push(...(rows ?? []).map(r => r.id));
-    }
-    await supabase.from('profile_styles').delete().eq('profile_id', user.id);
-    if (styleIds.length > 0) {
-      await supabase
+    const [{ data: existingRows }, activeRowsRes] = await Promise.all([
+      supabase
         .from('profile_styles')
-        .insert(styleIds.map(id => ({ profile_id: user.id, style_id: id })));
+        .select('style_id, dance_styles(deleted_at)')
+        .eq('profile_id', user.id),
+      updates.style_names.length > 0
+        ? supabase
+            .from('dance_styles')
+            .select('id')
+            .in('name', updates.style_names)
+            .is('deleted_at', null)
+        : Promise.resolve({ data: [] as { id: number }[] }),
+    ]);
+
+    const activeStyleIds = (activeRowsRes.data ?? []).map(r => r.id);
+    const activeStyleIdSet = new Set(activeStyleIds);
+
+    // Preservar estilos soft-deleted ya asociados al perfil para no borrarlos
+    // silenciosamente cuando el usuario edita otros campos o estilos activos.
+    const existingAllIds = new Set<number>();
+    const toDeleteIds: number[] = [];
+    for (const row of existingRows ?? []) {
+      existingAllIds.add(row.style_id);
+      const ds = Array.isArray(row.dance_styles) ? row.dance_styles[0] : row.dance_styles;
+      const isSoftDeleted = Boolean(ds?.deleted_at);
+      if (!isSoftDeleted && !activeStyleIdSet.has(row.style_id)) {
+        toDeleteIds.push(row.style_id);
+      }
     }
+
+    const toInsertIds = activeStyleIds.filter(id => !existingAllIds.has(id));
+
+    await Promise.all([
+      toDeleteIds.length > 0
+        ? supabase
+            .from('profile_styles')
+            .delete()
+            .eq('profile_id', user.id)
+            .in('style_id', toDeleteIds)
+        : Promise.resolve(),
+      toInsertIds.length > 0
+        ? supabase
+            .from('profile_styles')
+            .insert(toInsertIds.map(id => ({ profile_id: user.id, style_id: id })))
+        : Promise.resolve(),
+    ]);
   }
 
   revalidateLocalizedPath('/dashboard/perfil');

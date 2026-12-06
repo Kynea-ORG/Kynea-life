@@ -26,15 +26,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale, slug } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
-  const [danceStyles, t, allMessages] = await Promise.all([
+  const [danceStyles, t] = await Promise.all([
     fetchDanceStyles(),
     getTranslations({ locale, namespace: 'catalog' }),
-    getMessages(),
   ]);
   const style = danceStyles.find(s => s.slug === slug);
   if (!style) return { title: t('meta.categoryNotFound') };
 
-  const displayStyle = translateStyleName(allMessages as Record<string, unknown>, style.name, style.slug);
+  const displayStyle = translateStyleName(style, locale);
   const title = t('meta.categoryTitle', { style: displayStyle });
   const description = t('meta.categoryDescription', { style: displayStyle });
   const pathname = `/categorias/${slug}`;

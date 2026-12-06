@@ -83,7 +83,7 @@ export default async function ContactosPage({
                 <div className="min-w-0">
                   <p className="font-semibold text-neutral-900 text-sm truncate">{cls.title}</p>
                   <p className="text-xs text-neutral-400 mt-0.5">
-                    {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                    {translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale)} · {translateLevel(messages, cls.level)}
                   </p>
                 </div>
                 <div className="w-20 text-center">

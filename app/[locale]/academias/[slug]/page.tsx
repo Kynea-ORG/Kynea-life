@@ -64,11 +64,7 @@ export default async function AcademiaPage({ params }: { params: Promise<{ local
     getMessages(),
   ]);
   const classes = allClasses.filter(c => isClassActive(c));
-  const catalogStyles = (allMessages.catalog as Record<string, unknown> | undefined)?.styles;
-  const profileMessages = {
-    ...pickNamespaces(allMessages, PROFILE_CLIENT_NAMESPACES),
-    ...(catalogStyles ? { catalog: { styles: catalogStyles } } : {}),
-  };
+  const profileMessages = pickNamespaces(allMessages, PROFILE_CLIENT_NAMESPACES);
 
   const profileUrl = `${SITE_URL}/academias/${slug}`;
   const sameAs = [

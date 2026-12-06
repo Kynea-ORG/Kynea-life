@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
 import { Search, SlidersHorizontal, X, Loader2, ArrowUp, ArrowLeft, List, Map as MapIcon, MapPin, Music } from 'lucide-react';
 import Header from '@/components/Header';
@@ -9,7 +9,7 @@ import Footer from '@/components/Footer';
 import ClassCard from '@/components/ClassCard';
 import FilterPanel from '@/components/FilterPanel';
 import { translateLevel, translateStyleName } from '@/lib/i18n/catalog';
-import type { DanceClass, Teacher } from '@/lib/types';
+import type { DanceClass, StyleTranslations, Teacher } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
 import { useClassFilters } from '@/lib/hooks/useClassFilters';
 import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
@@ -29,6 +29,7 @@ interface ClassBrowserProps {
   includeStyles: boolean;
   /** Required when includeStyles is true — the full catalog to populate the style filter. */
   danceStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   /** ISO codes with at least one published class — see fetchClassCountries. */
   countries?: string[];
   searchPlaceholder: string;
@@ -57,6 +58,7 @@ export default function ClassBrowser({
   levels = [],
   includeStyles,
   danceStyles = [],
+  styleTranslations,
   countries = [],
   searchPlaceholder,
   renderResultsCount,
@@ -69,6 +71,7 @@ export default function ClassBrowser({
   fallbackLocation,
 }: ClassBrowserProps) {
   const t = useTranslations('catalog');
+  const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -384,7 +387,7 @@ export default function ClassBrowser({
             )}
             {filters.styles.map(s => (
               <span key={s} className="flex items-center gap-1 text-[13px] bg-primary text-white font-medium px-3 py-1 rounded-full whitespace-nowrap">
-                {translateStyleName(messages, s)}
+                {translateStyleName({ name: s, translations: styleTranslations?.[s] }, locale)}
                 <button
                   onClick={() => handleFiltersChange({ ...filters, styles: filters.styles.filter(x => x !== s) })}
                   className="p-0.5 rounded-full hover:bg-white/20 active:scale-90 transition-[background-color,transform]"
@@ -417,7 +420,7 @@ export default function ClassBrowser({
             <div className="sticky top-36 max-h-[calc(100vh-9rem-2rem)] flex flex-col">
               <h3 className="font-bold text-neutral-900 text-[15px] mb-4 shrink-0">{t('browser.filters')}</h3>
               <div className="overflow-y-auto pr-1 -mr-1">
-                <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} levels={levels} countries={countries} hideStyles={!includeStyles} />
+                <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} styleTranslations={styleTranslations} levels={levels} countries={countries} hideStyles={!includeStyles} />
               </div>
             </div>
           </aside>
@@ -446,7 +449,7 @@ export default function ClassBrowser({
                   <X className="w-5 h-5 text-neutral-600" />
                 </button>
               </div>
-              <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} levels={levels} countries={countries} hideStyles={!includeStyles} />
+              <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} styleTranslations={styleTranslations} levels={levels} countries={countries} hideStyles={!includeStyles} />
               <button onClick={() => setShowFilters(false)} className="btn-dark w-full mt-5">
                 {t('browser.viewResults', { count: results.length })}
               </button>
@@ -468,7 +471,7 @@ export default function ClassBrowser({
                   </button>
                 </div>
                 <div className="px-6 py-5 overflow-y-auto">
-                  <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} levels={levels} countries={countries} hideStyles={!includeStyles} />
+                  <FilterPanel filters={filters} onChange={handleFiltersChange} danceStyles={danceStyles} styleTranslations={styleTranslations} levels={levels} countries={countries} hideStyles={!includeStyles} />
                 </div>
                 <div className="px-6 py-5 border-t border-neutral-100 shrink-0">
                   <button onClick={() => setShowFilters(false)} className="btn-dark w-full">

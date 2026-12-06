@@ -1,11 +1,11 @@
 'use client';
 import Image from 'next/image';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { ChevronLeft } from 'lucide-react';
 import ClassBrowser from '@/components/ClassBrowser';
 import { translateStyleName } from '@/lib/i18n/catalog';
-import { STYLE_IMAGES, FALLBACK_CATEGORY_IMAGES } from '@/lib/catalog/styleImages';
+import { FALLBACK_CATEGORY_IMAGES } from '@/lib/catalog/styleImages';
 import type { DanceClass, DbDanceStyle } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
 
@@ -25,9 +25,9 @@ export default function CategoriaDetailContent({
   fallbackLocation?: { lat: number; lng: number } | null;
 }) {
   const t = useTranslations('catalog');
-  const messages = useMessages() as Record<string, unknown>;
-  const displayStyle = translateStyleName(messages, style.name, style.slug);
-  const heroImage = STYLE_IMAGES[style.slug] ?? FALLBACK_CATEGORY_IMAGES[0];
+  const locale = useLocale();
+  const displayStyle = translateStyleName(style, locale);
+  const heroImage = style.image_url || FALLBACK_CATEGORY_IMAGES[0];
 
   return (
     <ClassBrowser

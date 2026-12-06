@@ -51,28 +51,6 @@
     "Avanzado": "Advanced",
     "Todos los niveles": "All levels"
   },
-  "styles": {
-    "acroverticales": "Aerial Acrobatics",
-    "ballet": "Ballet",
-    "cha-cha-cha": "Cha-cha-cha",
-    "contemporaneo": "Contemporary",
-    "danzas-arabes": "Belly Dance",
-    "danzas-folkloricas": "Folk Dance",
-    "experimental": "Experimental",
-    "flexibilidad": "Flexibility",
-    "folklore": "Folklore",
-    "jazz-lirico": "Lyrical Jazz",
-    "preparacion-fisica": "Physical Conditioning",
-    "reggaeton": "Reggaeton",
-    "rock-and-roll": "Rock and Roll",
-    "urbano": "Urban",
-    "vals": "Waltz",
-    "salsa": "Salsa",
-    "bachata": "Bachata",
-    "heels": "Heels",
-    "hip-hop": "Hip Hop",
-    "jazz-funk": "Jazz Funk"
-  },
   "meta": {
     "clasesTitle": "Dance classes in Latin America — Kynea",
     "clasesDescription": "Explore and filter dance classes by style, level, modality, and city. Find your next dance class on Kynea.",

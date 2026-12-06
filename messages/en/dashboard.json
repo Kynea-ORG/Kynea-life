@@ -292,5 +292,124 @@
   "importarCsv": {
     "title": "Bulk upload classes",
     "subtitle": "Import multiple classes from a CSV or Excel file"
+  },
+  "admin": {
+    "nav": {
+      "resumen": "Overview",
+      "usuarios": "Users",
+      "academias": "Academy requests",
+      "profesoras": "Women teachers",
+      "blog": "Blog",
+      "categorias": "Categories"
+    },
+    "categorias": {
+      "title": "Categories & styles",
+      "subtitle": "{total} total · {active} active · {deleted} deleted",
+      "newButton": "New category",
+      "searchPlaceholder": "Search by name (ES/EN/PT) or slug…",
+      "searchAria": "Search category",
+      "clearSearch": "Clear search",
+      "filters": {
+        "active": "Active",
+        "deleted": "Deleted",
+        "all": "All"
+      },
+      "columns": {
+        "nameEs": "Name (ES)",
+        "translations": "Translations",
+        "slug": "Slug",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "translations": {
+        "missing": "No translation"
+      },
+      "locales": {
+        "en": "English",
+        "pt": "Portuguese"
+      },
+      "status": {
+        "active": "Active",
+        "deleted": "Deleted"
+      },
+      "badges": {
+        "featured": "Featured",
+        "hasImage": "Image"
+      },
+      "usage": {
+        "classes": "{count} classes",
+        "profiles": "{count} profiles"
+      },
+      "actions": {
+        "edit": "Edit",
+        "delete": "Deactivate",
+        "restore": "Restore"
+      },
+      "empty": {
+        "title": "No categories to show",
+        "filtered": "No matches for the current filters.",
+        "initial": "Create the first category to get started."
+      },
+      "pagination": {
+        "ariaLabel": "Categories pagination",
+        "showing": "Showing {from}-{to} of {total}",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page}"
+      },
+      "modal": {
+        "createTitle": "New category",
+        "editTitle": "Edit category",
+        "closeAria": "Close modal",
+        "nameLabel": "Name (ES)",
+        "namePlaceholder": "e.g. Salsa caleña",
+        "slugLabel": "Slug",
+        "slugPlaceholder": "e.g. salsa-calena",
+        "translationLabel": "{language} name ({code})",
+        "translationPlaceholderFallback": "Name in {code}",
+        "translationPlaceholders": {
+          "en": "e.g. Cali Salsa",
+          "pt": "e.g. Salsa Calenha"
+        },
+        "imageLabel": "Image (optional)",
+        "imagePreviewAlt": "Category image preview",
+        "imageUpload": "Upload image",
+        "imageChange": "Change image",
+        "imageRemove": "Remove image",
+        "imageUploading": "Uploading…",
+        "imageHint": "PNG, JPG, or WEBP (max 5 MB). Uses a fallback image if left empty.",
+        "featuredLabel": "Featured",
+        "emojiLabel": "Emoji (optional)",
+        "emojiPlaceholder": "Optional",
+        "cancel": "Cancel",
+        "save": "Save changes",
+        "create": "Create category",
+        "saving": "Saving…"
+      },
+      "confirmDelete": {
+        "title": "Deactivate category",
+        "description": "\"{name}\" will no longer appear in filters or new selectors. Existing classes and profiles will keep its name, and you can restore it anytime.",
+        "usageNotice": "Currently linked to {classes} classes and {profiles} profiles.",
+        "cancel": "Cancel",
+        "confirm": "Deactivate",
+        "deleting": "Deactivating…"
+      },
+      "errors": {
+        "INVALID_ID": "Invalid category ID.",
+        "INVALID_NAME": "Name is required (max 80 characters).",
+        "INVALID_SLUG": "Slug can only contain lowercase letters, numbers, and hyphens.",
+        "INVALID_IMAGE_URL": "Image URL must be a valid public Supabase Storage URL.",
+        "NO_FILE": "No file was selected.",
+        "EMPTY_FILE": "The image file is empty.",
+        "INVALID_IMAGE_TYPE": "Unsupported format. Use PNG, JPG, or WEBP.",
+        "IMAGE_TOO_LARGE": "Image exceeds the 5 MB maximum size.",
+        "UPLOAD_ERROR": "Could not upload image. Please try again.",
+        "DUPLICATE_NAME": "A category with this name already exists.",
+        "DUPLICATE_SLUG": "A category with this slug already exists.",
+        "NOT_FOUND": "Category not found.",
+        "DB_ERROR": "A database error occurred while saving.",
+        "generic": "Could not complete the operation."
+      }
+    }
   }
 }

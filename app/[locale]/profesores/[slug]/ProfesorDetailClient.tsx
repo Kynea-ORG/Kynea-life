@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { useLocale } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { ChevronLeft, Star, MapPin, Globe, MessageCircle } from 'lucide-react';
@@ -10,6 +11,7 @@ import ClassCard from '@/components/ClassCard';
 import { createClient } from '@/lib/supabase/client';
 import { trackGenerateLead, trackViewProfile, trackTeacherSocialClick } from '@/lib/analytics';
 import { buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, formatExperience, formatPrice, DEFAULT_ACADEMIA_COVER } from '@/lib/utils';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import type { Teacher, DanceClass } from '@/lib/types';
 import LinkifiedText from '@/components/LinkifiedText';
 
@@ -69,6 +71,10 @@ function ProfesorEditorial({
     modalities.length === 0 ? '—' : modalities.length === 1 ? modalities[0] : 'Presencial y online';
   const cities = Array.from(new Set(classes.map(c => c.city).filter(Boolean)));
 
+  const locale = useLocale();
+  const formatStyle = (styleName: string) =>
+    translateStyleName({ name: styleName, translations: teacher.styleTranslations?.[styleName] }, locale);
+  const translatedStyles = teacher.styles.map(formatStyle);
   const visibleStyles = teacher.styles.slice(0, 3);
   const isAcademia = teacher.type === 'academia';
 
@@ -87,13 +93,13 @@ function ProfesorEditorial({
   // clases activas/modalidad, que no aplican a una academia con varias sedes.
   const ficha = isAcademia
     ? [
-        { label: 'Especialidad', value: teacher.styles.join(' · ') || '—' },
+        { label: 'Especialidad', value: translatedStyles.join(' · ') || '—' },
         { label: 'Sedes', value: teacher.branchCount ? `${teacher.branchCount} ${teacher.branchCount === '1' ? 'sede' : 'sedes'}` : '—' },
         { label: 'Equipo', value: teacher.teamSize ? `${teacher.teamSize} profesores` : '—' },
         { label: 'Desde', value: priceLabel },
       ]
     : [
-        { label: 'Especialidad', value: teacher.styles.join(' · ') || '—' },
+        { label: 'Especialidad', value: translatedStyles.join(' · ') || '—' },
         { label: 'Clases activas', value: `${classes.length} publicadas` },
         { label: 'Modalidad', value: modalityLabel + (cities.length === 1 ? ` · ${cities[0]}` : '') },
         { label: 'Desde', value: priceLabel },
@@ -167,7 +173,7 @@ function ProfesorEditorial({
               <div className="flex flex-wrap items-center gap-2 mb-3.5">
                 {visibleStyles.map(s => (
                   <span key={s} className="border border-white/50 rounded-full px-3.5 py-1 text-xs font-bold text-white">
-                    {s}
+                    {formatStyle(s)}
                   </span>
                 ))}
                 {teacher.rating && (

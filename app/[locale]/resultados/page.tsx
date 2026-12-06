@@ -10,6 +10,8 @@ import { searchClassesWithAi } from '@/lib/ai/searchService';
 import { parseFilterParams } from '@/lib/ai/filterParams';
 import { findRelaxations } from '@/lib/ai/relaxations';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
+import { fetchDanceStyles } from '@/lib/catalog/queries';
+import { buildStyleTranslationsMap } from '@/lib/i18n/catalog';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
 import { formatRefinedTitle } from '@/lib/ai/refinedTitle';
 import { searchProfilesByName } from '@/lib/profiles/queries';
@@ -109,7 +111,7 @@ export default async function ResultadosPage({
 
   const noClasses = allClasses.length === 0;
   const interpreted = aiSearchResult.interpretation;
-  const [relaxations, suggestedStyles] = noClasses
+  const [relaxations, suggestedStyles, styleTranslations] = noClasses
     ? await Promise.all([
         !isOutOfDomain
           ? findRelaxations({
@@ -124,8 +126,11 @@ export default async function ResultadosPage({
         fetchPublishedClasses({ city })
           .then(cs => computeCatalogSignals(cs).styles.slice(0, 6).map(s => s.name))
           .catch(() => [] as string[]),
+        fetchDanceStyles()
+          .then(buildStyleTranslationsMap)
+          .catch(() => ({})),
       ])
-    : [[], [] as string[]];
+    : [[], [] as string[], {}];
 
   const [t, allMessages] = await Promise.all([
     getTranslations({ locale, namespace: 'catalog' }),
@@ -152,6 +157,7 @@ export default async function ResultadosPage({
         isOutOfDomain={isOutOfDomain}
         relaxations={relaxations}
         suggestedStyles={suggestedStyles}
+        styleTranslations={styleTranslations}
         interpretedFilters={aiSearchResult.interpretation?.filters ?? null}
         interpretedTags={aiSearchResult.interpretation?.matchBadges ?? []}
         classes={allClasses}

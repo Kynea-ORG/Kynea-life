@@ -6,7 +6,29 @@ export type Modality = 'Presencial' | 'Online';
 export type PriceType = 'Gratis' | 'Por clase' | 'Mensual' | 'Paquete';
 
 // Catalog types returned by fetch functions (DB tables)
-export interface DbDanceStyle { id: number; name: string; slug: string; emoji: string; }
+export type StyleTranslations = Partial<Record<string, string>>;
+export interface DbDanceStyle {
+  id: number;
+  name: string;
+  slug: string;
+  emoji: string;
+  translations?: StyleTranslations;
+  is_featured?: boolean;
+  image_url?: string | null;
+  deleted_at?: string | null;
+}
+export interface AdminDanceStyle {
+  id: number;
+  name: string;
+  slug: string;
+  emoji: string | null;
+  translations: StyleTranslations;
+  is_featured: boolean;
+  image_url: string | null;
+  deleted_at: string | null;
+  classCount: number;
+  profileCount: number;
+}
 export interface DbLevel { id: number; name: string; }
 
 export interface Teacher {
@@ -21,6 +43,7 @@ export interface Teacher {
   bio: string;
   experience: number;
   styles: DanceStyle[];
+  styleTranslations?: Record<string, StyleTranslations>;
   whatsapp: string;
   showSpots: boolean;
   email: string;
@@ -63,6 +86,7 @@ export interface DanceClass {
   slug: string;
   style: DanceStyle;
   styleSlug: string;
+  styleTranslations?: StyleTranslations;
   secondaryStyles?: DanceStyle[];
   level: Level;
   shortDescription: string;

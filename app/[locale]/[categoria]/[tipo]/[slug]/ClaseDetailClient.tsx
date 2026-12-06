@@ -45,7 +45,7 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const messages = useMessages();
   const t = useTranslations('classDetail');
   const isExpired = isClassExpired(cls);
-  const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
+  const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const typeLabel = translateClassType(messages, cls.type);
   const levelLabel = translateLevel(messages, cls.level);
   const modalityLabel = translateModality(messages, cls.modality);

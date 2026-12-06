@@ -15,7 +15,7 @@ async function getHomeStats(): Promise<HomeStats> {
     supabase.from('classes').select('*', { count: 'exact', head: true }).eq('status', 'published')
       .or('end_date.is.null,end_date.gte.today'),
     supabase.from('profiles').select('*', { count: 'exact', head: true }).in('role', ['profesor', 'academia']),
-    supabase.from('dance_styles').select('*', { count: 'exact', head: true }),
+    supabase.from('dance_styles').select('*', { count: 'exact', head: true }).is('deleted_at', null),
     // City count reflects where classes actually are (venues.city), not a
     // pre-seeded catalog — see migration 25.
     supabase.from('classes').select('venue:venues(city)').eq('status', 'published')

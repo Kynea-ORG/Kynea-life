@@ -6,8 +6,9 @@ async function getDanceStyles(): Promise<DbDanceStyle[]> {
   const supabase = getPublicClient();
   const { data, error } = await supabase
     .from('dance_styles')
-    .select('id, name, slug, emoji')
-    .order('ord');
+    .select('id, name, slug, emoji, translations, is_featured, image_url')
+    .is('deleted_at', null)
+    .order('name', { ascending: true });
   if (error) return [];
   return (data ?? []) as DbDanceStyle[];
 }

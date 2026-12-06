@@ -6,6 +6,7 @@ import esCatalog from '@/messages/es/catalog.json';
 import enCatalog from '@/messages/en/catalog.json';
 import ptCatalog from '@/messages/pt/catalog.json';
 import {
+  buildStyleTranslationsMap,
   formatLocalizedFriendlyDate,
   formatLocalizedPrice,
   formatLocalizedTimeSlots,
@@ -54,12 +55,32 @@ describe('lib/i18n/catalog', () => {
     expect(translateTimeOfDay(ptMessages, 'Mañana (6–12)')).toBe('Manhã (6–12)');
   });
 
-  it('translates dance styles by slug or DB name and falls back to original name', () => {
-    expect(translateStyleName(enMessages, 'Contemporáneo', 'contemporaneo')).toBe('Contemporary');
-    expect(translateStyleName(ptMessages, 'Ballet', 'ballet')).toBe('Balé');
-    expect(translateStyleName(enMessages, 'Danzas Árabes')).toBe('Belly Dance');
-    expect(translateStyleName(ptMessages, 'Danzas Árabes')).toBe('Dança do Ventre');
-    expect(translateStyleName(enMessages, 'Marinera', 'marinera')).toBe('Marinera');
+  it('translates dance styles from DB translations by locale and falls back to style.name', () => {
+    const contemporaneo = { name: 'Contemporáneo', translations: { en: 'Contemporary', pt: 'Contemporâneo' } };
+    const ballet = { name: 'Ballet', translations: { en: 'Ballet', pt: 'Balé' } };
+    const danzasArabes = { name: 'Danzas árabes', translations: { en: 'Belly Dance', pt: 'Dança do Ventre' } };
+    const marinera = { name: 'Marinera', translations: {} };
+
+    expect(translateStyleName(contemporaneo, 'es')).toBe('Contemporáneo');
+    expect(translateStyleName(contemporaneo, 'en')).toBe('Contemporary');
+    expect(translateStyleName(ballet, 'pt')).toBe('Balé');
+    expect(translateStyleName(danzasArabes, 'en')).toBe('Belly Dance');
+    expect(translateStyleName(danzasArabes, 'pt')).toBe('Dança do Ventre');
+    expect(translateStyleName(marinera, 'en')).toBe('Marinera');
+    expect(translateStyleName({ name: 'Tondero' }, 'pt')).toBe('Tondero');
+    expect(translateStyleName({ name: 'Festejo', translations: { en: '   ', pt: '' } }, 'en')).toBe('Festejo');
+    expect(translateStyleName({ name: 'Festejo', translations: { en: '  Festejo Dance  ' } }, 'en')).toBe('Festejo Dance');
+  });
+
+  it('builds a compact style translations map excluding empty entries', () => {
+    const map = buildStyleTranslationsMap([
+      { name: 'Contemporáneo', translations: { en: 'Contemporary', pt: 'Contemporâneo' } },
+      { name: 'Marinera', translations: {} },
+      { name: 'Tondero' },
+    ]);
+    expect(map).toEqual({
+      'Contemporáneo': { en: 'Contemporary', pt: 'Contemporâneo' },
+    });
   });
 
   it('works with only common messages (e.g. Home SSR payload without catalog)', () => {
@@ -68,7 +89,6 @@ describe('lib/i18n/catalog', () => {
     expect(translateLevel(homeOnly, 'Principiante')).toBe('Beginner');
     expect(translateModality(homeOnly, 'Presencial')).toBe('In-person');
     expect(translateDay(homeOnly, 'Lunes')).toBe('Monday');
-    expect(translateStyleName(homeOnly, 'Contemporáneo', 'contemporaneo')).toBe('Contemporary');
   });
 
   it('formats localized prices, dates and time slots', () => {

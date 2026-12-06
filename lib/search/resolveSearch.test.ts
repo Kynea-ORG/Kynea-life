@@ -22,7 +22,14 @@ function profile(overrides: Partial<Teacher>): Teacher {
   };
 }
 
-const danceStyles = [{ name: 'Salsa' }, { name: 'Bachata' }, { name: 'Flamenco' }, { name: 'Hip Hop' }];
+const danceStyles = [
+  { name: 'Salsa' },
+  { name: 'Bachata' },
+  { name: 'Flamenco' },
+  { name: 'Hip Hop' },
+  { name: 'Danzas árabes', translations: { en: 'Belly Dance', pt: 'Dança do Ventre' } },
+  { name: 'Ballet', translations: { en: 'Ballet', pt: 'Balé' } },
+];
 
 beforeEach(() => {
   mockedSearch.mockReset();
@@ -42,6 +49,17 @@ describe('resolveSearch — direct name/style matches', () => {
   it('is accent- and case-insensitive for style matches', async () => {
     const result = await resolveSearch('  FLAMÉNCO  ', danceStyles);
     expect(result).toEqual({ type: 'style', styleName: 'Flamenco', hasResults: true });
+  });
+
+  it('matches style translations in EN and PT and resolves to the canonical DB name', async () => {
+    const enResult = await resolveSearch('belly dance', danceStyles);
+    expect(enResult).toEqual({ type: 'style', styleName: 'Danzas árabes', hasResults: true });
+
+    const ptResult = await resolveSearch('danca do ventre', danceStyles);
+    expect(ptResult).toEqual({ type: 'style', styleName: 'Danzas árabes', hasResults: true });
+
+    const ptBallet = await resolveSearch('bale', danceStyles);
+    expect(ptBallet).toEqual({ type: 'style', styleName: 'Ballet', hasResults: true });
   });
 
   it('flags hasResults: false when the style currently has zero published classes', async () => {

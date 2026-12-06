@@ -1,6 +1,7 @@
 // lib/ai/gateway.ts
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
+import type { DomainGuardStyle } from './domainGuard';
 import { getAiConfig } from './config';
 import * as gemini from './gemini';
 import * as openai from './openai';
@@ -54,6 +55,7 @@ export async function parseSearchQuery(
   query: string,
   options?: {
     danceStyles?: string[];
+    catalogStyles?: DomainGuardStyle[];
     districts?: string[];
     levels?: string[];
     userTimezone?: string;

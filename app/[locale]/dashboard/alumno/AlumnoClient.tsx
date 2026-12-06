@@ -1,5 +1,5 @@
 'use client';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Bookmark, BookOpen, MapPin, Clock, ArrowRight, Hand } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import { Link } from '@/i18n/navigation';
@@ -16,6 +16,7 @@ export default function AlumnoClient({
   userName: string;
 }) {
   const t = useTranslations('dashboard.alumno');
+  const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const firstName = userName.split(' ')[0] || t('fallbackName');
 
@@ -77,7 +78,7 @@ export default function AlumnoClient({
                   <p className="font-bold text-neutral-900 text-[15px] leading-snug">{cls.title}</p>
                   <p className="text-[13px] text-neutral-600 mt-0.5">{cls.teacher.name}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="badge-pink text-[11px]">{translateStyleName(messages, cls.style, cls.styleSlug)}</span>
+                    <span className="badge-pink text-[11px]">{translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale)}</span>
                     {cls.district && (
                       <span className="text-[12px] text-neutral-400 flex items-center gap-1">
                         <MapPin className="w-3 h-3" />

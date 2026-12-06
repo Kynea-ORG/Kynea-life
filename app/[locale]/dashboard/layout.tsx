@@ -37,11 +37,7 @@ export default async function DashboardLayout({
   // User authenticated but no profile row (trigger failed) — redirect with error param to break loop
   if (!profile) return redirect({ href: '/login?error=cuenta_incompleta', locale });
 
-  const catalogStyles = (allMessages.catalog as Record<string, unknown> | undefined)?.styles;
-  const clientMessages = {
-    ...pickNamespaces(allMessages, DASHBOARD_CLIENT_NAMESPACES),
-    ...(catalogStyles ? { catalog: { styles: catalogStyles } } : {}),
-  };
+  const clientMessages = pickNamespaces(allMessages, DASHBOARD_CLIENT_NAMESPACES);
 
   return (
     <NextIntlClientProvider locale={locale} messages={clientMessages}>

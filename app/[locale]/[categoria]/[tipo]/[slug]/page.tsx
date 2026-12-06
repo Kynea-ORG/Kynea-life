@@ -35,14 +35,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale, slug } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
-  const [cls, t, allMessages] = await Promise.all([
+  const [cls, t] = await Promise.all([
     resolveClass(slug),
     getTranslations({ locale, namespace: 'classDetail' }),
-    getMessages({ locale }),
   ]);
   if (!cls || cls.status !== 'published') return { title: t('meta.notFoundTitle') };
 
-  const styleLabel = translateStyleName(allMessages, cls.style, cls.styleSlug);
+  const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const title = t('meta.title', { title: cls.title, style: styleLabel, city: cls.city });
   const description = cls.shortDescription
     ? truncateForMeta(cls.shortDescription)

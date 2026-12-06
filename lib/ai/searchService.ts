@@ -15,6 +15,7 @@ import {
   normalizeAiLocale,
 } from './locale';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
+import type { DbDanceStyle } from '@/lib/types';
 import type { AiSearchResult, AiSearchInterpretation, AiSearchFilters } from './types';
 
 const COMMON_DISTRICTS = [
@@ -50,8 +51,15 @@ export async function searchClassesWithAi(
   }
 
   // 0. Si la consulta está inequívocamente fuera del dominio de baile (ej. "que es json", programación, etc.)
+  //    Inyectamos los estilos activos de dance_styles (name, slug, translations en/pt) desde caché.
+  let catalogStyles: DbDanceStyle[] = [];
   if (!options?.refinement) {
-    const domainCheck = checkQueryDomain(trimmed);
+    try {
+      catalogStyles = await fetchDanceStyles();
+    } catch {
+      // Silencioso: domainGuard sigue evaluando términos genéricos de baile
+    }
+    const domainCheck = checkQueryDomain(trimmed, catalogStyles);
     if (domainCheck.isDefinitelyOutOfDomain) {
       const outSummary = getOutOfDomainSummary(locale);
       return {
@@ -102,10 +110,15 @@ export async function searchClassesWithAi(
       // Silencioso: la IA igual puede interpretar sin el contexto del catálogo
     }
     if (danceStyles.length === 0) {
-      try {
-        danceStyles = (await fetchDanceStyles()).map(s => s.name);
-      } catch {
-        // Silencioso
+      if (catalogStyles.length > 0) {
+        danceStyles = catalogStyles.map(s => s.name);
+      } else {
+        try {
+          catalogStyles = await fetchDanceStyles();
+          danceStyles = catalogStyles.map(s => s.name);
+        } catch {
+          // Silencioso
+        }
       }
     }
 
@@ -113,6 +126,7 @@ export async function searchClassesWithAi(
     try {
       interpretation = await parseSearchQuery(trimmed, {
         danceStyles,
+        catalogStyles,
         districts,
         levels,
         userTimezone: options?.userTimezone,

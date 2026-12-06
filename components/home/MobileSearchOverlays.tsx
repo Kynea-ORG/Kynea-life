@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useTranslations, useMessages } from 'next-intl';
+import { useLocale, useTranslations, useMessages } from 'next-intl';
 import { Search, MapPin, ArrowLeft, ArrowRight, Loader2, X, Music } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import { createClient } from '@/lib/supabase/client';
 import { translateClassType, translateStyleName } from '@/lib/i18n/catalog';
+import { normalizeText } from '@/lib/search/normalize';
 import type { DbDanceStyle } from '@/lib/types';
 import type { SearchClass, SearchProfile } from '@/app/[locale]/HomeClient';
 import { getMainStyle } from '@/app/[locale]/HomeClient';
@@ -45,6 +46,7 @@ export function MobileStyleSearchOverlay({
   rotatingPlaceholder,
 }: MobileStyleSearchOverlayProps) {
   const t = useTranslations('home');
+  const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const resolvedQuickPrompts = quickPrompts ?? (t.raw('search.aiFallbackPrompts') as string[]);
   // Estado local aislado: escribir aquí NO re-renderiza HomeClient ni las 50+ tarjetas
@@ -70,7 +72,7 @@ export function MobileStyleSearchOverlay({
         const [{ data: classes }, { data: profiles }] = await Promise.all([
           supabase
             .from('classes')
-            .select('id, slug, title, type, class_styles(is_main, dance_styles(name, slug))')
+            .select('id, slug, title, type, class_styles(is_main, dance_styles(name, slug, translations))')
             .eq('status', 'published')
             .or('end_date.is.null,end_date.gte.today')
             .ilike('title', `%${safeQ}%`)
@@ -102,10 +104,20 @@ export function MobileStyleSearchOverlay({
   }, [localQuery, isAiMode]);
 
   const matchingStyles = useMemo(() => {
-    const q = localQuery.trim().toLowerCase();
-    return q.length > 0
-      ? danceStylesWithClasses.filter(s => s.name.toLowerCase().includes(q)).slice(0, 4)
-      : danceStylesWithClasses.slice(0, 4);
+    const q = normalizeText(localQuery);
+    if (!q) return danceStylesWithClasses.slice(0, 4);
+    return danceStylesWithClasses
+      .filter(s => {
+        if (normalizeText(s.name).includes(q)) return true;
+        if (s.slug && normalizeText(s.slug.replace(/-/g, ' ')).includes(q)) return true;
+        if (s.translations) {
+          return Object.values(s.translations).some(
+            tr => typeof tr === 'string' && normalizeText(tr).includes(q),
+          );
+        }
+        return false;
+      })
+      .slice(0, 4);
   }, [localQuery, danceStylesWithClasses]);
 
   const activeSuggestions = !isAiMode && localQuery.trim().length >= 2
@@ -220,7 +232,7 @@ export function MobileStyleSearchOverlay({
                 <div className="w-[34px] h-[34px] rounded-[10px] bg-primary-bg flex items-center justify-center shrink-0">
                   <Search className="w-[17px] h-[17px] text-primary" />
                 </div>
-                <span className="text-[14.5px] text-neutral-900">{translateStyleName(messages, s.name, s.slug)}</span>
+                <span className="text-[14.5px] text-neutral-900">{translateStyleName(s, locale)}</span>
               </button>
             ))}
           </div>
@@ -255,7 +267,7 @@ export function MobileStyleSearchOverlay({
                   <div className="min-w-0 flex-1">
                     <p className="text-[14.5px] font-semibold text-neutral-900 truncate">{cls.title}</p>
                     <p className="text-[11.5px] text-neutral-400">
-                      {mainStyle?.name ? `${translateStyleName(messages, mainStyle.name, mainStyle.slug)} · ` : ''}
+                      {mainStyle?.name ? `${translateStyleName(mainStyle, locale)} · ` : ''}
                       {translateClassType(messages, cls.type)}
                     </p>
                   </div>

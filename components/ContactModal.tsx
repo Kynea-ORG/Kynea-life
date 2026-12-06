@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { X, MessageCircle, Phone, Check } from 'lucide-react';
@@ -174,12 +174,11 @@ interface ContactModalProps {
 
 export default function ContactModal({ cls, onClose, isLoggedIn = false, contactType = 'whatsapp' }: ContactModalProps) {
   const locale = useLocale();
-  const messages = useMessages();
   if (!isLoggedIn) {
     return <RegisterGate cls={cls} onClose={onClose} />;
   }
 
-  const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
+  const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const hasWhatsapp = !!cls.teacher.whatsapp;
   const hasInstagram = !!cls.teacher.instagram;
   const whatsappUrl = hasWhatsapp
