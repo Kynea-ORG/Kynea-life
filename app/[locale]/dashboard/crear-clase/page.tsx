@@ -48,7 +48,7 @@ export default async function CrearClasePage({ params: routeParams, searchParams
       key={params.edit ?? 'new'}
       classId={params.edit ?? null}
       editClass={editClass as DanceClass | null}
-      danceStyles={danceStyles.map(s => s.name)}
+      danceStyles={danceStyles}
       levels={levels.map(l => l.name)}
       academiaPending={isAcademiaPending}
       isSuperuser={isSuperuser}

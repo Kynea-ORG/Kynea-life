@@ -1,5 +1,6 @@
 'use client';
-import { useState, useRef, useTransition } from 'react';
+import { useState, useRef, useTransition, useMemo } from 'react';
+import { useLocale } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import {
   ChevronLeft, ChevronRight, Plus, Trash2, Save,
@@ -19,7 +20,8 @@ import {
 import PlacesAddressField from '@/components/PlacesAddressField';
 import CurrencySelect from '@/components/CurrencySelect';
 import { getCurrencySymbol } from '@/lib/currencies';
-import type { DanceClass } from '@/lib/types';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { DanceClass, DbDanceStyle, StyleTranslations } from '@/lib/types';
 import WizardShell from './WizardShell';
 import YearMonthPicker from './YearMonthPicker';
 import AssignableProfileSelect from './AssignableProfileSelect';
@@ -211,7 +213,7 @@ function NativeSelect({ children, ...props }: React.SelectHTMLAttributes<HTMLSel
 interface Props {
   classId: string | null;
   editClass: DanceClass | null;
-  danceStyles: string[];
+  danceStyles: Pick<DbDanceStyle, 'name' | 'translations'>[];
   levels: string[];
   academiaPending?: boolean;
   isSuperuser?: boolean;
@@ -228,7 +230,21 @@ export default function CrearClaseForm({
   assignableProfiles = [],
 }: Props) {
   useRouter();
+  const locale = useLocale();
   const isEdit = Boolean(classId);
+
+  const styleOptions = useMemo(() => {
+    const base: Array<{ name: string; translations?: StyleTranslations | null; archived?: boolean }> =
+      danceStyles.map(s => ({ name: s.name, translations: s.translations }));
+    if (isEdit && editClass?.style && !base.some(s => s.name === editClass.style)) {
+      base.unshift({
+        name: editClass.style,
+        translations: editClass.styleTranslations ?? null,
+        archived: true,
+      });
+    }
+    return base;
+  }, [danceStyles, isEdit, editClass]);
   const [step, setStep] = useState(0);
   const [isPending, startTransition] = useTransition();
   const [pendingAction, setPendingAction] = useState<'draft' | 'published' | null>(null);
@@ -706,7 +722,11 @@ export default function CrearClaseForm({
           <FieldLabel>Estilo de baile *</FieldLabel>
           <NativeSelect value={form.style} onChange={e => set('style', e.target.value)}>
             <option value="">Seleccionar estilo…</option>
-            {danceStyles.map(s => <option key={s}>{s}</option>)}
+            {styleOptions.map(s => (
+              <option key={s.name} value={s.name}>
+                {translateStyleName(s, locale)}{s.archived ? ' (desactivado)' : ''}
+              </option>
+            ))}
           </NativeSelect>
           {fieldErrors.style && <p className="text-xs text-red mt-1">{fieldErrors.style}</p>}
         </div>
@@ -1415,7 +1435,13 @@ export default function CrearClaseForm({
               : []),
             { label: 'Tipo', value: form.type },
             { label: 'Título', value: form.title || '—' },
-            { label: 'Estilo', value: form.style || '—' },
+            {
+              label: 'Estilo',
+              value: (() => {
+                const selected = styleOptions.find(s => s.name === form.style);
+                return selected ? translateStyleName(selected, locale) : (form.style || '—');
+              })(),
+            },
             { label: 'Nivel', value: form.level || '—' },
             ...(seriesCount > 0
               ? [{ label: 'Copias', value: `${seriesCount} ${seriesCount === 1 ? 'mes' : 'meses'}: ${seriesLabels}` }]

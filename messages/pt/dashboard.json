@@ -292,5 +292,124 @@
   "importarCsv": {
     "title": "Enviar aulas em massa",
     "subtitle": "Importe várias aulas de um arquivo CSV ou Excel"
+  },
+  "admin": {
+    "nav": {
+      "resumen": "Resumo",
+      "usuarios": "Usuários",
+      "academias": "Solicitações de academia",
+      "profesoras": "Professoras",
+      "blog": "Blog",
+      "categorias": "Categorias"
+    },
+    "categorias": {
+      "title": "Categorias e estilos",
+      "subtitle": "{total} no total · {active} ativas · {deleted} desativadas",
+      "newButton": "Nova categoria",
+      "searchPlaceholder": "Buscar por nome (ES/EN/PT) ou slug…",
+      "searchAria": "Buscar categoria",
+      "clearSearch": "Limpar busca",
+      "filters": {
+        "active": "Ativos",
+        "deleted": "Desativados",
+        "all": "Todos"
+      },
+      "columns": {
+        "nameEs": "Nome (ES)",
+        "translations": "Traduções",
+        "slug": "Slug",
+        "status": "Status",
+        "actions": "Ações"
+      },
+      "translations": {
+        "missing": "Sem tradução"
+      },
+      "locales": {
+        "en": "Inglês",
+        "pt": "Português"
+      },
+      "status": {
+        "active": "Ativa",
+        "deleted": "Desativada"
+      },
+      "badges": {
+        "featured": "Destaque",
+        "hasImage": "Imagem"
+      },
+      "usage": {
+        "classes": "{count} aulas",
+        "profiles": "{count} perfis"
+      },
+      "actions": {
+        "edit": "Editar",
+        "delete": "Desativar",
+        "restore": "Restaurar"
+      },
+      "empty": {
+        "title": "Nenhuma categoria para exibir",
+        "filtered": "Não há correspondências para os filtros atuais.",
+        "initial": "Crie a primeira categoria para começar."
+      },
+      "pagination": {
+        "ariaLabel": "Paginação de categorias",
+        "showing": "Mostrando {from}-{to} de {total}",
+        "previous": "Anterior",
+        "next": "Próxima",
+        "page": "Página {page}"
+      },
+      "modal": {
+        "createTitle": "Nova categoria",
+        "editTitle": "Editar categoria",
+        "closeAria": "Fechar modal",
+        "nameLabel": "Nome (ES)",
+        "namePlaceholder": "Ex. Salsa caleña",
+        "slugLabel": "Slug",
+        "slugPlaceholder": "Ex. salsa-calena",
+        "translationLabel": "Nome em {language} ({code})",
+        "translationPlaceholderFallback": "Nome em {code}",
+        "translationPlaceholders": {
+          "en": "Ex. Cali Salsa",
+          "pt": "Ex. Salsa Calenha"
+        },
+        "imageLabel": "Imagem (opcional)",
+        "imagePreviewAlt": "Pré-visualização da categoria",
+        "imageUpload": "Enviar imagem",
+        "imageChange": "Trocar imagem",
+        "imageRemove": "Remover imagem",
+        "imageUploading": "Enviando…",
+        "imageHint": "PNG, JPG ou WEBP (máx. 5 MB). Usa imagem padrão se ficar vazia.",
+        "featuredLabel": "Destaque",
+        "emojiLabel": "Emoji (opcional)",
+        "emojiPlaceholder": "Opcional",
+        "cancel": "Cancelar",
+        "save": "Salvar alterações",
+        "create": "Criar categoria",
+        "saving": "Salvando…"
+      },
+      "confirmDelete": {
+        "title": "Desativar categoria",
+        "description": "\"{name}\" deixará de aparecer em filtros e seletores novos. As aulas e perfis existentes manterão o nome e você poderá restaurá-la quando quiser.",
+        "usageNotice": "Atualmente vinculada a {classes} aulas e {profiles} perfis.",
+        "cancel": "Cancelar",
+        "confirm": "Desativar",
+        "deleting": "Desativando…"
+      },
+      "errors": {
+        "INVALID_ID": "ID de categoria inválido.",
+        "INVALID_NAME": "O nome é obrigatório (máximo de 80 caracteres).",
+        "INVALID_SLUG": "O slug só pode conter letras minúsculas, números e hífens.",
+        "INVALID_IMAGE_URL": "A URL da imagem deve ser uma URL pública válida do Supabase Storage.",
+        "NO_FILE": "Nenhum arquivo foi selecionado.",
+        "EMPTY_FILE": "O arquivo de imagem está vazio.",
+        "INVALID_IMAGE_TYPE": "Formato não permitido. Use PNG, JPG ou WEBP.",
+        "IMAGE_TOO_LARGE": "A imagem ultrapassa o tamanho máximo de 5 MB.",
+        "UPLOAD_ERROR": "Não foi possível enviar a imagem. Tente novamente.",
+        "DUPLICATE_NAME": "Já existe uma categoria com esse nome.",
+        "DUPLICATE_SLUG": "Já existe uma categoria com esse slug.",
+        "NOT_FOUND": "Categoria não encontrada.",
+        "DB_ERROR": "Ocorreu um erro ao salvar no banco de dados.",
+        "generic": "Não foi possível concluir a operação."
+      }
+    }
   }
 }

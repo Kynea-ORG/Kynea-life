@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import SmartImage from '@/components/SmartImage';
-import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
@@ -24,11 +24,11 @@ import { startRouteProgress } from '@/lib/navigation/progress';
 import type { AiSuggestions } from '@/lib/search/catalogSignals';
 import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
 import { useRotatingPlaceholder } from '@/lib/hooks/useRotatingPlaceholder';
-import { STYLE_IMAGES, FALLBACK_CATEGORY_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
-import type { DanceClass, DanceStyle, Teacher, DbDanceStyle } from '@/lib/types';
+import { FALLBACK_CATEGORY_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
+import type { DanceClass, DanceStyle, Teacher, DbDanceStyle, StyleTranslations } from '@/lib/types';
 import type { HomeStats } from '@/lib/stats/queries';
 
-export type SearchClass   = { id: string; slug: string; title: string; type: string; class_styles: { is_main: boolean; dance_styles: { name: string; slug: string } | null }[] | null };
+export type SearchClass   = { id: string; slug: string; title: string; type: string; class_styles: { is_main: boolean; dance_styles: { name: string; slug: string; translations?: StyleTranslations | null } | null }[] | null };
 export type SearchProfile = { id: string; slug: string; name: string; role: string; photo_url: string | null };
 
 export function getMainStyle(cls: SearchClass) {
@@ -46,18 +46,10 @@ const AVATAR_PALETTE = [
   { bg: 'bg-yellow-bg',      text: 'text-yellow-dark' },
 ];
 
-// Which styles show in the Home category strip, and in what order — purely
-// a display choice for this page, independent of dance_styles.ord (which
-// still governs the Crear Clase dropdown, filters, etc. elsewhere). Swap
-// entries here instead of touching the catalog's real ordering.
-const HOME_CATEGORY_SLUGS = [
-  'salsa', 'bachata', 'heels', 'reggaeton', 'hip-hop',
-  'urbano', 'contemporaneo', 'ballet', 'jazz-funk',
-];
-
 // ── Props ─────────────────────────────────────────────────────────────────
 interface FeaturedCategory {
   style:   DanceStyle;
+  styleTranslations?: StyleTranslations;
   classes: DanceClass[];
 }
 
@@ -100,13 +92,13 @@ function SeeAllTile({ href }: { href: string }) {
   );
 }
 
-export function FeaturedCategoryRow({ style, classes }: FeaturedCategory) {
+export function FeaturedCategoryRow({ style, styleTranslations, classes }: FeaturedCategory) {
   const t = useTranslations('home');
-  const messages = useMessages() as Record<string, unknown>;
+  const locale = useLocale();
   const scrollRef = useRef<HTMLDivElement>(null);
   if (classes.length === 0) return null;
 
-  const displayStyle = translateStyleName(messages, style);
+  const displayStyle = translateStyleName({ name: style, translations: styleTranslations }, locale);
 
   return (
     <section className="bg-white py-6 md:py-16 border-t border-neutral-100">
@@ -170,7 +162,6 @@ const MobileCitySearchOverlay = dynamic(
 export default function HomeClient({ recommendedClasses, featuredCategories, initialTeachers, initialAcademias = [], danceStyles, danceStylesWithClasses, stats, userRole, aiSuggestions, womenTeachersClassCount, blogHighlight }: Props) {
   const t = useTranslations('home');
   const locale = useLocale();
-  const messages = useMessages() as Record<string, unknown>;
   const aiPlaceholders = useMemo(() => t.raw('search.aiPlaceholders') as string[], [t]);
   const classicPlaceholders = useMemo(() => t.raw('search.classicPlaceholders') as string[], [t]);
   const fallbackQuickPrompts = useMemo(() => t.raw('search.aiFallbackPrompts') as string[], [t]);
@@ -229,14 +220,11 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     isPlaceholderPaused
   );
 
-  // Home category strip: fixed display order (HOME_CATEGORY_SLUGS), not the
-  // catalog's own ord — falls back to the first 9 by ord if a slug isn't
-  // found (e.g. not seeded yet in this environment).
+  // Home category strip: estilos destacados desde BD (ya vienen ordenados
+  // alfabéticamente por nombre). Fallback a los primeros 9 si ninguno está marcado.
   const displayedCategories = useMemo(() => {
-    const homeCategories = HOME_CATEGORY_SLUGS
-      .map(slug => danceStyles.find(s => s.slug === slug))
-      .filter((s): s is DbDanceStyle => !!s);
-    return homeCategories.length > 0 ? homeCategories : danceStyles.slice(0, 9);
+    const featured = danceStyles.filter(s => s.is_featured === true);
+    return featured.length > 0 ? featured : danceStyles.slice(0, 9);
   }, [danceStyles]);
 
   // Read only on mount (client-only, localStorage) — never during SSR, to
@@ -308,7 +296,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         const [{ data: classes }, { data: profiles }] = await Promise.all([
           supabase
             .from('classes')
-            .select('id, slug, title, type, class_styles(is_main, dance_styles(name, slug))')
+            .select('id, slug, title, type, class_styles(is_main, dance_styles(name, slug, translations))')
             .eq('status', 'published')
             .or('end_date.is.null,end_date.gte.today')
             .ilike('title', `%${safeQ}%`)
@@ -874,7 +862,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     style={{ background: CATEGORY_GRADIENTS[i % CATEGORY_GRADIENTS.length] }}
                   />
                   <SmartImage
-                    src={STYLE_IMAGES[style.slug] ?? FALLBACK_CATEGORY_IMAGES[i % FALLBACK_CATEGORY_IMAGES.length]}
+                    src={style.image_url || FALLBACK_CATEGORY_IMAGES[i % FALLBACK_CATEGORY_IMAGES.length]}
                     alt=""
                     aria-hidden="true"
                     fill
@@ -889,7 +877,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 {/* Content: name bottom-left */}
                 <div className="relative z-10 p-4 h-full flex flex-col justify-end">
                   <p className="text-[17px] font-black text-white tracking-tight leading-none drop-shadow-sm transition-transform duration-300 group-hover:-translate-y-0.5">
-                    {translateStyleName(messages, style.name, style.slug)}
+                    {translateStyleName(style, locale)}
                   </p>
                 </div>
               </Link>
@@ -1103,7 +1091,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                           key={s}
                           className="text-[10.5px] font-semibold text-white/90 border border-white/25 bg-white/5 rounded-full px-2.5 py-0.5"
                         >
-                          {translateStyleName(messages, s)}
+                          {translateStyleName({ name: s, translations: academia.styleTranslations?.[s] }, locale)}
                         </span>
                       ))}
                       {academia.styles.length > 3 && (
@@ -1197,7 +1185,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                       {teacher.nationality && <p className="text-[12.5px] text-neutral-500 font-medium mb-2.5 truncate">{teacher.nationality}</p>}
                       <div className="flex flex-wrap gap-1.5 mb-3 min-h-[26px]">
                         {teacher.styles.slice(0, 2).map(s => (
-                          <span key={s} className="badge-pink text-[11.5px] px-2.5 py-1">{translateStyleName(messages, s)}</span>
+                          <span key={s} className="badge-pink text-[11.5px] px-2.5 py-1">{translateStyleName({ name: s, translations: teacher.styleTranslations?.[s] }, locale)}</span>
                         ))}
                       </div>
                       <span className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-primary">
@@ -1269,7 +1257,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         </section>
       )}
 
-      <Footer />
+      <Footer featuredStyles={danceStyles} />
 
       <BottomSignupRibbon />
     </main>

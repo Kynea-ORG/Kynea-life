@@ -1,14 +1,14 @@
 import Image from 'next/image';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
-import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { buildAlternates } from '@/lib/i18n/metadata';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import Header from '@/components/Header';
 import { fetchDanceStyles, fetchStyleClassCounts } from '@/lib/catalog/queries';
-import { STYLE_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
+import { FALLBACK_CATEGORY_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
 
 // Rotates across Kynea's small accent palette — the same four hues as the
 // profile avatar initials (AVATAR_PALETTE in HomeClient.tsx) — so text-only
@@ -39,19 +39,13 @@ export default async function CategoriasPage({
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
 
-  const [danceStyles, classCounts, t, allMessages] = await Promise.all([
+  const [danceStyles, classCounts, t] = await Promise.all([
     fetchDanceStyles(),
     fetchStyleClassCounts(),
     getTranslations({ locale, namespace: 'catalog' }),
-    getMessages(),
   ]);
-  const messages = allMessages as Record<string, unknown>;
-  // Only styles with a real curated photo get the photo-tile treatment —
-  // the rest used to fall back to 1 of 2 generic stock photos repeated
-  // across 50+ tiles, which read as near-duplicates. Text-only tiles below
-  // are honest about not having a photo instead of faking one.
-  const featured = danceStyles.filter(s => STYLE_IMAGES[s.slug]);
-  const rest = danceStyles.filter(s => !STYLE_IMAGES[s.slug]);
+  const featured = danceStyles.filter(s => s.is_featured === true);
+  const rest = danceStyles.filter(s => s.is_featured !== true);
 
   return (
     <div className="min-h-screen bg-white">
@@ -71,7 +65,7 @@ export default async function CategoriasPage({
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                   {featured.map((style, i) => {
                     const count = classCounts[style.id] ?? 0;
-                    const displayStyle = translateStyleName(messages, style.name, style.slug);
+                    const displayStyle = translateStyleName(style, locale);
                     return (
                       <Link
                         key={style.id}
@@ -84,7 +78,7 @@ export default async function CategoriasPage({
                             style={{ background: CATEGORY_GRADIENTS[i % CATEGORY_GRADIENTS.length] }}
                           />
                           <Image
-                            src={STYLE_IMAGES[style.slug]}
+                            src={style.image_url || FALLBACK_CATEGORY_IMAGES[i % FALLBACK_CATEGORY_IMAGES.length]}
                             alt=""
                             aria-hidden="true"
                             fill
@@ -122,7 +116,7 @@ export default async function CategoriasPage({
                   {rest.map((style, i) => {
                     const isBig = i % 6 === 2;
                     const count = classCounts[style.id] ?? 0;
-                    const displayStyle = translateStyleName(messages, style.name, style.slug);
+                    const displayStyle = translateStyleName(style, locale);
                     return (
                       <Link
                         key={style.id}

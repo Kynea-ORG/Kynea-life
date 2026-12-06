@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
+import { hasLocale } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import Header from '@/components/Header';
@@ -24,7 +28,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function AcademiasPage() {
+export default async function AcademiasPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const academias = await fetchFeaturedProfiles('academia');
 
   return (
@@ -70,7 +82,9 @@ export default async function AcademiasPage() {
                     {t.nationality && <p className="text-[12px] text-neutral-400 mt-0.5">{t.nationality}</p>}
                     <div className="flex flex-wrap gap-1 mt-2">
                       {t.styles.slice(0, 3).map(s => (
-                        <span key={s} className="badge-pink text-[11px] px-2 py-0.5">{s}</span>
+                        <span key={s} className="badge-pink text-[11px] px-2 py-0.5">
+                          {translateStyleName({ name: s, translations: t.styleTranslations?.[s] }, locale)}
+                        </span>
                       ))}
                       {t.styles.length > 3 && (
                         <span className="text-[11px] text-neutral-400 px-1">+{t.styles.length - 3}</span>

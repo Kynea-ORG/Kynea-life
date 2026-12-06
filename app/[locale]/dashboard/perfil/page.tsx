@@ -26,7 +26,7 @@ export default async function PerfilPage({
   const [profileResult, danceStyles, venueResult] = await Promise.all([
     supabase
       .from('profiles')
-      .select('role, name, bio, nationality, years_experience, ruc, whatsapp, instagram, tiktok, youtube, website, photo_url, photo_position, photo_zoom, team_size, branch_count, cover_image_url, cover_image_position, cover_image_zoom, profile_styles(style_id, dance_styles(name))')
+      .select('role, name, bio, nationality, years_experience, ruc, whatsapp, instagram, tiktok, youtube, website, photo_url, photo_position, photo_zoom, team_size, branch_count, cover_image_url, cover_image_position, cover_image_zoom, profile_styles(style_id, dance_styles(name, translations))')
       .eq('id', user.id)
       .single(),
     fetchDanceStyles(),
@@ -58,7 +58,7 @@ export default async function PerfilPage({
           profile_styles: null,
         }}
         primaryVenue={primaryVenue ?? null}
-        danceStyles={danceStyles.map(s => s.name)}
+        danceStyles={danceStyles}
       />
     </Suspense>
   );

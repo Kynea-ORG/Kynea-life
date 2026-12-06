@@ -471,9 +471,19 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   const isPresencial = modality !== 'Online';
 
+  const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
+    supabase.from('class_styles').select('style_id, dance_styles(name)').eq('class_id', classId),
+    supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
+  ]);
+
+  const isPreservingExistingStyle = (oldStyleRows ?? []).some(r => {
+    const ds = Array.isArray(r.dance_styles) ? r.dance_styles[0] : r.dance_styles;
+    return ds?.name === styleName;
+  });
+
   const [levelId, styleId] = await Promise.all([
     lookupLevelId(supabase, levelName),
-    lookupStyleId(supabase, styleName),
+    lookupStyleId(supabase, styleName, { includeDeleted: isPreservingExistingStyle }),
   ]);
 
   // `venues` is a to-one FK relation, but PostgREST types it as an array when
@@ -532,14 +542,6 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // back. (createClass has an explicit rollback for the same reason; here we
   // just avoid ever needing one.)
 
-  // Capture the old rows' ids before writing the new ones, so if the new
-  // insert fails we throw with the previous style/schedule still intact
-  // instead of losing them to a delete that already committed.
-  const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
-    supabase.from('class_styles').select('style_id').eq('class_id', classId),
-    supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
-  ]);
-
   const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   let newScheduleKeys: { day_of_week: number; start_time: string; end_time: string }[] = [];
   try {
@@ -563,7 +565,9 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // duplicated — only truly stale rows from before this edit need deleting.
   // class_styles has no surrogate id (PK is the composite class_id+style_id),
   // so stale rows are deleted by that composite key, not by an `id` column.
-  const oldStyleIds = (oldStyleRows ?? []).filter(r => r.style_id !== styleId).map(r => r.style_id);
+  const oldStyleIds = styleId !== null
+    ? (oldStyleRows ?? []).filter(r => r.style_id !== styleId).map(r => r.style_id)
+    : [];
   // Postgres `time` columns round-trip through PostgREST as "HH:MM:SS", but
   // the client only ever sends "HH:MM" — comparing the raw strings meant an
   // unchanged slot's key never matched its own DB row, so every save deleted

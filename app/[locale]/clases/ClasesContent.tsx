@@ -1,13 +1,14 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import ClassBrowser from '@/components/ClassBrowser';
-import type { DanceClass, Teacher } from '@/lib/types';
+import type { DanceClass, StyleTranslations, Teacher } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
 
 export default function ClasesContent({
   initialClasses,
   academias = [],
   danceStyles = [],
+  styleTranslations,
   levels = [],
   countries = [],
   locationOptions = [],
@@ -16,6 +17,7 @@ export default function ClasesContent({
   initialClasses: DanceClass[];
   academias?: Teacher[];
   danceStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   levels?: string[];
   countries?: string[];
   locationOptions?: LocationOption[];
@@ -29,6 +31,7 @@ export default function ClasesContent({
       initialClasses={initialClasses}
       includeStyles
       danceStyles={danceStyles}
+      styleTranslations={styleTranslations}
       levels={levels}
       countries={countries}
       searchPlaceholder={t('browser.searchPlaceholder')}

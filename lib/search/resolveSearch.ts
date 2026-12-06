@@ -6,6 +6,7 @@
 
 import { searchProfilesByName } from '@/lib/profiles/queries';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
+import type { StyleTranslations } from '@/lib/types';
 import { normalizeText, extractKeywords } from './normalize';
 
 export type SearchResolution =
@@ -13,11 +14,22 @@ export type SearchResolution =
   | { type: 'profile'; role: 'profesor' | 'academia'; slug: string; name: string }
   | { type: 'ambiguous' };
 
+type ResolvableStyle = {
+  name: string;
+  translations?: StyleTranslations | null;
+};
+
 async function matchStyle(
   normalizedTarget: string,
-  danceStyles: { name: string }[]
+  danceStyles: ResolvableStyle[]
 ): Promise<SearchResolution | null> {
-  const styleMatch = danceStyles.find(s => normalizeText(s.name) === normalizedTarget);
+  const styleMatch = danceStyles.find(s => {
+    if (normalizeText(s.name) === normalizedTarget) return true;
+    if (!s.translations) return false;
+    return Object.values(s.translations).some(
+      tr => typeof tr === 'string' && tr.trim() !== '' && normalizeText(tr) === normalizedTarget,
+    );
+  });
   if (!styleMatch) return null;
   // Whether there's anything to actually show at /clases?style=X right now —
   // used only to decide if this counts as a "successful" search worth
@@ -64,7 +76,7 @@ async function matchProfile(
 //     caller manda a /resultados con todo agrupado por tipo.
 export async function resolveSearch(
   query: string,
-  danceStyles: { name: string }[]
+  danceStyles: ResolvableStyle[]
 ): Promise<SearchResolution> {
   const raw = query.trim();
   if (!raw) return { type: 'ambiguous' };

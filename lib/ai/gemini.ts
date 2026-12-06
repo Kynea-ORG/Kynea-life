@@ -1,7 +1,7 @@
 // lib/ai/gemini.ts
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
-import { checkQueryDomain } from './domainGuard';
+import { checkQueryDomain, type DomainGuardStyle } from './domainGuard';
 import {
   getAiLanguageName,
   getFallbackResultsSummary,
@@ -336,6 +336,7 @@ export async function parseSearchQuery(
   query: string,
   options?: {
     danceStyles?: string[];
+    catalogStyles?: DomainGuardStyle[];
     districts?: string[];
     levels?: string[];
     userTimezone?: string;
@@ -374,7 +375,11 @@ export async function parseSearchQuery(
 
   // Guarda de Dominio de Alta Precisión: si la consulta es inequívocamente ajena al baile
   // (ej. "que es json", "sql", recetas, etc.), respondemos de inmediato en 0ms y $0 costo
-  const domainCheck = checkQueryDomain(sanitized, options?.danceStyles);
+  const knownGuardStyles: DomainGuardStyle[] = [
+    ...(options?.danceStyles ?? []),
+    ...(options?.catalogStyles ?? []),
+  ];
+  const domainCheck = checkQueryDomain(sanitized, knownGuardStyles);
   if (domainCheck.isDefinitelyOutOfDomain) {
     const outResult: AiSearchInterpretation = {
       isOutOfDomain: true,

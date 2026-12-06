@@ -46,10 +46,13 @@ Tablas de solo lectura desde el cliente (escritura solo vía SQL admin).
 | Columna | Tipo | Descripción |
 |---------|------|-------------|
 | `id` | smallserial | PK |
-| `name` | text | Nombre único |
-| `slug` | text | Slug único |
-| `emoji` | text | Emoji representativo |
-| `ord` | smallint | Orden de listado |
+| `name` | text | Nombre único canónico en español (`es`) |
+| `slug` | text | Slug único (usado en URLs `/categorias/[slug]` y `/[categoria]/[tipo]/[slug]`) |
+| `emoji` | text | Emoji representativo (nullable) |
+| `translations` | jsonb | `NOT NULL DEFAULT '{}'` — traducciones i18n por locale (`{"en": "...", "pt": "..."}`, migración 70) |
+| `deleted_at` | timestamptz | `NULL` = activa; timestamp = desactivada con soft delete (migración 71). Se conserva en clases/perfiles existentes pero se oculta de filtros y selectores nuevos |
+| `is_featured` | boolean | `NOT NULL DEFAULT false` — marca si aparece en la franja inicial, categorías destacadas y el footer (migración 73) |
+| `image_url` | text | URL pública de imagen en Supabase Storage (`style-images`) o ruta legacy `/categorias/*.webp` (nullable, migraciones 73–74) |
 
 #### `class_levels`
 | Columna | Tipo | Descripción |

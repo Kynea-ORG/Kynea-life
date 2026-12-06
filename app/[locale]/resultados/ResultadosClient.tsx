@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useLocale, useMessages, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { normalizeAiLocale } from '@/lib/ai/locale';
 import Header from '@/components/Header';
@@ -17,7 +17,7 @@ import { trackRecentSearchAdded } from '@/lib/analytics';
 import { getValidClassBadges } from '@/lib/ai/badges';
 import { buildFilterChips, buildRefinementHref, removeChip } from '@/lib/ai/filterParams';
 import ResultadosSearchBar from './ResultadosSearchBar';
-import type { DanceClass, Teacher } from '@/lib/types';
+import type { DanceClass, StyleTranslations, Teacher } from '@/lib/types';
 import type { AiSearchFilters } from '@/lib/ai/types';
 import type { Relaxation } from '@/lib/ai/relaxations';
 
@@ -25,17 +25,18 @@ import type { Relaxation } from '@/lib/ai/relaxations';
 type Tab = 'clases' | 'profesores' | 'academias';
 
 function EmptySection({
-  query, tab, relaxations = [], suggestedStyles = [], isOutOfDomain = false, onRefine,
+  query, tab, relaxations = [], suggestedStyles = [], styleTranslations, isOutOfDomain = false, onRefine,
 }: {
   query: string;
   tab: Tab;
   relaxations?: Relaxation[];
   suggestedStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   isOutOfDomain?: boolean;
   onRefine?: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
 }) {
   const t = useTranslations('catalog');
-  const messages = useMessages() as Record<string, unknown>;
+  const locale = useLocale();
   const tabTitles: Record<Tab, { title: string; subtitle: string }> = {
     clases: {
       title: t('results.empty.classesTitle', { query }),
@@ -108,7 +109,7 @@ function EmptySection({
                 href={`/resultados?q=${encodeURIComponent(style)}`}
                 className="text-[13px] font-semibold bg-white hover:bg-neutral-100 text-neutral-700 px-3.5 py-1.5 rounded-full border border-neutral-200 shadow-2xs transition-colors active:scale-95"
               >
-                {translateStyleName(messages, style)}
+                {translateStyleName({ name: style, translations: styleTranslations?.[style] }, locale)}
               </Link>
             ))}
           </div>
@@ -128,7 +129,7 @@ function EmptySection({
 
 function ProfileResultCard({ teacher, listName }: { teacher: Teacher; listName: string }) {
   const t = useTranslations('catalog');
-  const messages = useMessages() as Record<string, unknown>;
+  const locale = useLocale();
   const href = teacher.type === 'academia' ? `/academias/${teacher.slug}` : `/profesores/${teacher.slug}`;
   return (
     <TrackedProfileLink
@@ -165,7 +166,7 @@ function ProfileResultCard({ teacher, listName }: { teacher: Teacher; listName: 
         {teacher.styles.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1.5">
             {teacher.styles.slice(0, 3).map(s => (
-              <span key={s} className="badge-pink text-[11px] px-2 py-0.5">{translateStyleName(messages, s)}</span>
+              <span key={s} className="badge-pink text-[11px] px-2 py-0.5">{translateStyleName({ name: s, translations: teacher.styleTranslations?.[s] }, locale)}</span>
             ))}
           </div>
         )}
@@ -183,6 +184,7 @@ export default function ResultadosClient({
   interpretedTags,
   relaxations = [],
   suggestedStyles = [],
+  styleTranslations,
   classes,
   teacherClasses = [],
   otherClasses = [],
@@ -203,6 +205,7 @@ export default function ResultadosClient({
   relaxations?: Relaxation[];
   /** Solo con 0 clases: estilos que hoy tienen clases publicadas. */
   suggestedStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   classes: DanceClass[];
   teacherClasses?: DanceClass[];
   otherClasses?: DanceClass[];
@@ -453,6 +456,7 @@ export default function ResultadosClient({
                   isOutOfDomain={isOutOfDomain}
                   relaxations={relaxations}
                   suggestedStyles={suggestedStyles}
+                  styleTranslations={styleTranslations}
                   onRefine={handleRefineLink}
                 />
               ) : teacherClasses.length > 0 && targetProfileName ? (

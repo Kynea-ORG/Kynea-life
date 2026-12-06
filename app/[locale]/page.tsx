@@ -240,11 +240,20 @@ export default async function Page({
   }
 
   const danceStylesWithClasses = danceStyles.filter(s => styleNamesWithClasses.has(s.name));
+  const styleTranslationsByName = new Map(
+    danceStyles
+      .filter(s => s.translations && Object.keys(s.translations).length > 0)
+      .map(s => [s.name, s.translations!]),
+  );
 
   const featuredCategories = [...classesByStyle.entries()]
     .filter(([, styleClasses]) => styleClasses.length > MIN_CLASSES_FOR_FEATURED_ROW)
     .sort(([, a], [, b]) => b.length - a.length)
-    .map(([style, styleClasses]) => ({ style, classes: styleClasses }));
+    .map(([style, styleClasses]) => ({
+      style,
+      ...(styleTranslationsByName.has(style) ? { styleTranslations: styleTranslationsByName.get(style) } : {}),
+      classes: styleClasses,
+    }));
 
   // "Clases de baile para ti" — un subset acotado y con tope por profesor.
   // Ya no se serializan todas las clases al cliente, ahorrando ~81 KB de payload.
@@ -341,11 +350,7 @@ export default async function Page({
     ],
   };
 
-  const catalogStyles = (allMessages.catalog as Record<string, unknown> | undefined)?.styles;
-  const homeClientMessages = {
-    ...pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES),
-    ...(catalogStyles ? { catalog: { styles: catalogStyles } } : {}),
-  };
+  const homeClientMessages = pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES);
 
   return (
     <>

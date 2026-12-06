@@ -196,7 +196,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-neutral-100 shrink-0">
+      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-neutral-100 shrink-0 sticky top-0 h-screen overflow-y-auto self-start">
         <div className="p-6 border-b border-neutral-100">
           <Link href="/" className="flex items-center">
             <Image src="/logo.png" alt="Kynea" width={100} height={32} priority />

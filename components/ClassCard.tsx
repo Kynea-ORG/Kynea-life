@@ -59,7 +59,7 @@ export default function ClassCard({
   const spotsLeft = cls.availableSpots;
   const isFullyBooked = spotsLeft === 0;
   const isAlmostFull = spotsLeft !== undefined && spotsLeft <= 3 && spotsLeft > 0;
-  const displayStyle = translateStyleName(messages, cls.style, cls.styleSlug);
+  const displayStyle = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const displayLevel = translateLevel(messages, cls.level);
   const displayType = translateClassType(messages, cls.type);
 
@@ -83,7 +83,7 @@ export default function ClassCard({
     }
     const mode = cls.contactMode ?? 'whatsapp';
     if ((mode === 'whatsapp' || mode === 'both') && cls.teacher.whatsapp) {
-      const styleLabel = translateStyleName(messages, cls.style, cls.styleSlug);
+      const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
       const url = isExpired
         ? buildExpiredWhatsAppMessage(cls.teacher.name, styleLabel, cls.teacher.whatsapp, locale)
         : buildWhatsAppMessage(styleLabel, cls.startDate, cls.teacher.whatsapp, locale);

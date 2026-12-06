@@ -6,8 +6,16 @@ export async function lookupLevelId(supabase: SupabaseClient, name: string): Pro
   return data?.id ?? null;
 }
 
-export async function lookupStyleId(supabase: SupabaseClient, name: string): Promise<number | null> {
+export async function lookupStyleId(
+  supabase: SupabaseClient,
+  name: string,
+  options?: { includeDeleted?: boolean },
+): Promise<number | null> {
   if (!name) return null;
-  const { data } = await supabase.from('dance_styles').select('id').eq('name', name).single();
+  let query = supabase.from('dance_styles').select('id').eq('name', name);
+  if (!options?.includeDeleted) {
+    query = query.is('deleted_at', null);
+  }
+  const { data } = await query.single();
   return data?.id ?? null;
 }

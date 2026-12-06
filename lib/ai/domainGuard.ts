@@ -5,6 +5,12 @@
 // Esta guarda previene falsos positivos y falsos negativos al detectar consultas
 // fuera de dominio (ej. programación, recetas, medicina, tareas escolares).
 
+import type { DbDanceStyle } from '@/lib/types';
+
+export type DomainGuardStyle =
+  | string
+  | Pick<DbDanceStyle, 'name' | 'slug' | 'translations'>;
+
 // 1. Estilos y verbos de baile inequívocos (máxima prioridad)
 const CORE_DANCE_TERMS = [
   'bailar',
@@ -21,6 +27,9 @@ const CORE_DANCE_TERMS = [
   'instructor',
   'instructora',
   'coreografia',
+  'coreografias',
+  'bailes',
+  'danzas',
   'salsa',
   'bachata',
   'heels',
@@ -132,17 +141,66 @@ function normalizeText(text: string): string {
     .trim();
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWordBoundaryMatch(normalizedQuery: string, term: string): boolean {
+  const escaped = escapeRegex(term);
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(normalizedQuery);
+}
+
+/**
+ * Extrae y normaliza todos los términos reconocibles de un estilo del catálogo:
+ * nombre base (ES), slug (con guiones y con espacios) y traducciones (EN, PT, etc.).
+ */
+export function extractStyleTerms(styles: readonly DomainGuardStyle[]): string[] {
+  const terms = new Set<string>();
+
+  const add = (value?: string | null) => {
+    if (!value) return;
+    const normalized = normalizeText(value);
+    if (normalized.length > 2) {
+      terms.add(normalized);
+    }
+  };
+
+  for (const style of styles) {
+    if (typeof style === 'string') {
+      add(style);
+      continue;
+    }
+
+    add(style.name);
+    if (style.slug) {
+      add(style.slug);
+      if (style.slug.includes('-')) {
+        add(style.slug.replace(/-/g, ' '));
+      }
+    }
+    if (style.translations && typeof style.translations === 'object') {
+      for (const translated of Object.values(style.translations)) {
+        if (typeof translated === 'string') {
+          add(translated);
+        }
+      }
+    }
+  }
+
+  return Array.from(terms);
+}
+
 /**
  * Evalúa si una consulta está definitivamente fuera del dominio del baile y la danza.
  * Política de Alta Precisión:
- * 1. Si la consulta contiene un estilo o término explícito de baile (Salsa, Bachata, bailar, coreografía),
- *    NUNCA se considera fuera de dominio (isDefinitelyOutOfDomain: false).
+ * 1. Si la consulta contiene un estilo activo del catálogo (nombre, slug o traducción en/pt)
+ *    o un término genérico de baile, NUNCA se considera fuera de dominio.
  * 2. Si la consulta coincide con patrones ajenos (programación, recetas, matemáticas, etc.)
  *    y no menciona ningún estilo ni acción de baile, se marca con certeza como fuera de dominio.
  */
 export function checkQueryDomain(
   query: string,
-  knownStyles: string[] = []
+  knownStyles: readonly DomainGuardStyle[] = []
 ): { isDefinitelyOutOfDomain: boolean; category?: string } {
   if (!query || !query.trim()) {
     return { isDefinitelyOutOfDomain: false };
@@ -150,17 +208,15 @@ export function checkQueryDomain(
 
   const norm = normalizeText(query);
 
-  // 1. Si contiene algún estilo de baile del catálogo activo -> SIEMPRE dentro de dominio
-  const hasCatalogStyle = knownStyles.some(style => {
-    const sNorm = normalizeText(style);
-    return sNorm.length > 2 && norm.includes(sNorm);
-  });
+  // 1. Si contiene algún estilo de baile del catálogo activo (name, slug o translations en/pt) -> SIEMPRE dentro de dominio
+  const styleTerms = extractStyleTerms(knownStyles);
+  const hasCatalogStyle = styleTerms.some(term => hasWordBoundaryMatch(norm, term));
   if (hasCatalogStyle) {
     return { isDefinitelyOutOfDomain: false };
   }
 
   // 2. Si contiene términos inequívocos de baile -> SIEMPRE dentro de dominio
-  const hasCoreDanceTerm = CORE_DANCE_TERMS.some(term => norm.includes(term));
+  const hasCoreDanceTerm = CORE_DANCE_TERMS.some(term => hasWordBoundaryMatch(norm, term));
   if (hasCoreDanceTerm) {
     return { isDefinitelyOutOfDomain: false };
   }

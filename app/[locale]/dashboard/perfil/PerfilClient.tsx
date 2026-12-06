@@ -1,6 +1,6 @@
 'use client';
 import { useState, useTransition, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Save, Upload, Loader2, LogOut, X, Building2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
@@ -18,6 +18,8 @@ import { DEFAULT_ACADEMIA_COVER, extractSocialHandle, buildWebsiteUrl } from '@/
 import ErrorBanner from '@/components/ErrorBanner';
 import SocialHandleInput from '@/components/SocialHandleInput';
 import { startRouteProgress } from '@/lib/navigation/progress';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { DbDanceStyle, StyleTranslations } from '@/lib/types';
 
 // Extracts the storage object path from a public Supabase Storage URL
 // (".../object/public/class-images/<path>" -> "<path>") so a replaced or
@@ -31,7 +33,7 @@ function storagePathFromUrl(url: string): string | null {
 
 interface ProfileStyleRow {
   style_id: number;
-  dance_styles: { name: string } | null;
+  dance_styles: { name: string; translations?: StyleTranslations | null } | null;
 }
 
 interface Profile {
@@ -73,8 +75,9 @@ export default function PerfilClient({
   role: Role;
   profile: Profile;
   primaryVenue: PrimaryVenue | null;
-  danceStyles: string[];
+  danceStyles: Pick<DbDanceStyle, 'name' | 'translations'>[];
 }) {
+  const locale = useLocale();
   const t = useTranslations('dashboard.perfil');
   const tSidebar = useTranslations('dashboard.sidebar');
   const isTeacher = role !== 'alumno';
@@ -574,9 +577,9 @@ export default function PerfilClient({
             <h2 className="text-lg font-bold text-neutral-900 mb-4">{isAcademia ? 'Estilos que ofrece la academia' : 'Estilos que enseñas'}</h2>
             <div className="flex flex-wrap gap-2">
               {danceStyles.map(s => (
-                <button key={s} onClick={() => toggleStyle(s)}
-                  className={styles.includes(s) ? 'tag-active' : 'tag'}>
-                  {s}
+                <button key={s.name} type="button" onClick={() => toggleStyle(s.name)}
+                  className={styles.includes(s.name) ? 'tag-active' : 'tag'}>
+                  {translateStyleName(s, locale)}
                 </button>
               ))}
             </div>

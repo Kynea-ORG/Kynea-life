@@ -66,7 +66,7 @@ export default function ClassCardMobile({
     ? translateModality(messages, 'Online')
     : cardPlaceLabel(cls);
   const typeLabel = translateClassType(messages, cls.type);
-  const displayStyle = translateStyleName(messages, cls.style, cls.styleSlug);
+  const displayStyle = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const displayLevel = cls.level ? translateLevel(messages, cls.level) : '';
 
   const handleOpen = () =>

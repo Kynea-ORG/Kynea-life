@@ -5,6 +5,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { localizePath } from '@/lib/i18n/paths';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import Header from '@/components/Header';
@@ -80,7 +81,9 @@ export default async function ProfesoresPage({
                     {t.nationality && <p className="text-[12px] text-neutral-400 mt-0.5">{t.nationality}</p>}
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {t.styles.slice(0, 2).map(s => (
-                        <span key={s} className="badge-pink text-[11px] px-2 py-0.5">{s}</span>
+                        <span key={s} className="badge-pink text-[11px] px-2 py-0.5">
+                          {translateStyleName({ name: s, translations: t.styleTranslations?.[s] }, locale)}
+                        </span>
                       ))}
                     </div>
                   </div>

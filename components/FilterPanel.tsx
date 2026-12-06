@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { ChevronDown, Sparkles, X, Search } from 'lucide-react';
 import { findCountryByCode, normalizeSearchText } from '@/lib/countries';
 import {
@@ -11,6 +11,7 @@ import {
   translateStyleName,
   translateTimeOfDay,
 } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
 
 export interface Filters {
   city: string;
@@ -41,6 +42,7 @@ interface FilterPanelProps {
   onChange: (f: Filters) => void;
   className?: string;
   danceStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   levels?: string[];
   hideStyles?: boolean;
   /** ISO codes with at least one published class — see fetchClassCountries.
@@ -188,8 +190,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function FilterPanel({ filters, onChange, className = '', danceStyles = [], levels = [], hideStyles = false, countries = [] }: FilterPanelProps) {
+export default function FilterPanel({ filters, onChange, className = '', danceStyles = [], styleTranslations, levels = [], hideStyles = false, countries = [] }: FilterPanelProps) {
   const t = useTranslations('catalog');
+  const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const [visibleStylesCount, setVisibleStylesCount] = useState(STYLES_GROUP_SIZE);
   const set = (key: keyof Filters, value: unknown) => onChange({ ...filters, [key]: value });
@@ -282,7 +285,7 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
                 onClick={() => toggleIn('styles', s)}
                 className={chipClass(filters.styles.includes(s))}
               >
-                {translateStyleName(messages, s)}
+                {translateStyleName({ name: s, translations: styleTranslations?.[s] }, locale)}
               </button>
             ))}
             {hasMoreStyles && (

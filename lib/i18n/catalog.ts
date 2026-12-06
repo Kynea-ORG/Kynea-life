@@ -1,8 +1,14 @@
 import { getCurrencySymbol } from '@/lib/currencies';
 import { getIntlLocale } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
+import type { StyleTranslations } from '@/lib/types';
 
 type MessagesMap = Record<string, unknown>;
+
+export interface TranslatableStyle {
+  name: string;
+  translations?: StyleTranslations | null;
+}
 
 function readNested(obj: unknown, path: readonly string[]): string | undefined {
   let curr: unknown = obj;
@@ -15,9 +21,7 @@ function readNested(obj: unknown, path: readonly string[]): string | undefined {
 
 /**
  * Normalizes a dance style name or slug into its canonical slug form
- * (e.g. "Contemporáneo" -> "contemporaneo", "Danzas Árabes" -> "danzas-arabes")
- * so components that only receive the DB name can still look up translations
- * in `catalog.styles` without altering DB values.
+ * (e.g. "Contemporáneo" -> "contemporaneo", "Danzas Árabes" -> "danzas-arabes").
  */
 export function normalizeStyleSlug(value: string): string {
   return value
@@ -84,17 +88,23 @@ export function translateTimeOfDay(messages: MessagesMap | undefined, slot: stri
 }
 
 export function translateStyleName(
-  messages: MessagesMap | undefined,
-  name: string,
-  slug?: string,
+  style: TranslatableStyle,
+  locale: AppLocale | string = DEFAULT_LOCALE,
 ): string {
-  const key = slug ? normalizeStyleSlug(slug) : normalizeStyleSlug(name);
-  if (!key) return name;
-  return (
-    readNested(messages, ['catalog', 'styles', key]) ??
-    readNested(messages, ['common', 'footer', 'styles', key]) ??
-    name
-  );
+  if (!style?.name) return '';
+  return style.translations?.[locale]?.trim() || style.name;
+}
+
+export function buildStyleTranslationsMap(
+  styles: readonly TranslatableStyle[],
+): Record<string, StyleTranslations> {
+  const map: Record<string, StyleTranslations> = {};
+  for (const s of styles) {
+    if (s.name && s.translations && Object.keys(s.translations).length > 0) {
+      map[s.name] = s.translations;
+    }
+  }
+  return map;
 }
 
 export function formatLocalizedPrice(

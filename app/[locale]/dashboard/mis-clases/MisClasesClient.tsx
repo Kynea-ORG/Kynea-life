@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useTransition } from 'react';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import SmartImage from '@/components/SmartImage';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -35,6 +35,7 @@ interface MisClasesClientProps {
 
 export default function MisClasesClient({ initialClasses, academiaPending = false, isSuperuser = false }: MisClasesClientProps) {
   const t = useTranslations('dashboard.misClases');
+  const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -307,7 +308,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   <div className="min-w-0">
                     <p className="font-semibold text-neutral-900 text-sm truncate">{cls.title}</p>
                     <p className="text-xs text-neutral-600 truncate">
-                      {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                      {translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale)} · {translateLevel(messages, cls.level)}
                     </p>
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5 truncate">
@@ -469,7 +470,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   <div>
                     <p className="font-bold text-neutral-900 text-sm">{cls.title}</p>
                     <p className="text-xs text-neutral-600">
-                      {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                      {translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale)} · {translateLevel(messages, cls.level)}
                     </p>
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5">

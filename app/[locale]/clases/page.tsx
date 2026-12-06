@@ -10,6 +10,7 @@ import { fetchAcademiasWithLocation } from '@/lib/profiles/queries';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { pickNamespaces } from '@/i18n/request';
 import { buildAlternates } from '@/lib/i18n/metadata';
+import { buildStyleTranslationsMap } from '@/lib/i18n/catalog';
 import ClasesCatalogSkeleton from '@/components/skeletons/ClasesCatalogSkeleton';
 import ClasesContent from './ClasesContent';
 
@@ -102,6 +103,7 @@ export default async function ClasesPage({
           initialClasses={classes}
           academias={academias}
           danceStyles={danceStyles.map(s => s.name)}
+          styleTranslations={buildStyleTranslationsMap(danceStyles)}
           levels={levels.map(l => l.name)}
           countries={countries}
           locationOptions={locationOptions}
