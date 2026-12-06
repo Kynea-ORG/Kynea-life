@@ -1,6 +1,7 @@
 'use client';
 import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslations } from 'next-intl';
 import { Search, ChevronDown, Check, X, Loader2 } from 'lucide-react';
 import type { AssignableProfile } from '@/lib/classes/queries';
 
@@ -62,10 +63,12 @@ export default function AssignableProfileSelect({
   onChange,
   profiles,
   onSearch,
-  placeholder = 'Seleccionar profesor o academia…',
+  placeholder,
   error,
   disabled = false,
 }: AssignableProfileSelectProps) {
+  const t = useTranslations('dashboard.assignableSelect');
+  const effectivePlaceholder = placeholder ?? t('placeholder');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -218,7 +221,7 @@ export default function AssignableProfileSelect({
             : 'bg-neutral-100 text-neutral-700 border-neutral-200'
         }`}
       >
-        {isAcademia ? 'Academia' : 'Profesor'}
+        {isAcademia ? t('roleAcademia') : t('roleProfesor')}
       </span>
     );
   }
@@ -251,12 +254,12 @@ export default function AssignableProfileSelect({
               </span>
               {!selectedProfile.hasWhatsapp && !selectedProfile.hasInstagram && (
                 <span className="text-[10px] font-bold bg-red-bg text-red border border-red/20 px-1.5 py-0.5 rounded-full shrink-0">
-                  Sin WhatsApp/IG
+                  {t('noContactBadge')}
                 </span>
               )}
             </>
           ) : (
-            <span className="text-neutral-400 truncate">{placeholder}</span>
+            <span className="text-neutral-400 truncate">{effectivePlaceholder}</span>
           )}
         </div>
         <ChevronDown
@@ -284,7 +287,7 @@ export default function AssignableProfileSelect({
               type="text"
               value={search}
               onChange={handleSearchChange}
-              placeholder="Buscar profesor o academia por nombre…"
+              placeholder={t('searchPlaceholder')}
               className="w-full bg-transparent text-sm text-neutral-900 placeholder-neutral-400 outline-none"
             />
             {search && (
@@ -296,7 +299,7 @@ export default function AssignableProfileSelect({
                   searchInputRef.current?.focus();
                 }}
                 className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer"
-                title="Limpiar búsqueda"
+                title={t('clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -339,7 +342,7 @@ export default function AssignableProfileSelect({
                       <span className="font-semibold text-neutral-900 truncate">{p.name}</span>
                       {missingContact && (
                         <span className="text-[10px] font-bold bg-red-bg text-red border border-red/20 px-1.5 py-0.5 rounded-full shrink-0">
-                          Sin WhatsApp/IG
+                          {t('noContactBadge')}
                         </span>
                       )}
                     </div>
@@ -350,8 +353,8 @@ export default function AssignableProfileSelect({
             ) : (
               <div className="py-6 text-center text-sm text-neutral-400">
                 {isSearching
-                  ? 'Buscando cuentas…'
-                  : `No se encontraron cuentas para "${search}"`}
+                  ? t('searching')
+                  : t('noResults', { query: search })}
               </div>
             )}
           </div>
@@ -379,16 +382,16 @@ export default function AssignableProfileSelect({
             <div className="px-5 py-3 flex items-center justify-between border-b border-neutral-100 shrink-0">
               <div>
                 <h3 id="assignable-profile-modal-title" className="text-base font-bold text-neutral-900">
-                  Asignar a cuenta registrada
+                  {t('modalTitle')}
                 </h3>
                 <p className="text-xs text-neutral-500">
-                  {displayedProfiles.length} {displayedProfiles.length === 1 ? 'cuenta disponible' : 'cuentas disponibles'}
+                  {t('availableCount', { count: displayedProfiles.length })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                aria-label="Cerrar modal"
+                aria-label={t('closeModal')}
                 className="w-10 h-10 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-600 hover:bg-neutral-200 active:scale-95 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -407,7 +410,7 @@ export default function AssignableProfileSelect({
                   type="text"
                   value={search}
                   onChange={handleSearchChange}
-                  placeholder="Buscar profesor o academia por nombre…"
+                  placeholder={t('searchPlaceholder')}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -421,7 +424,7 @@ export default function AssignableProfileSelect({
                       setHighlightedIndex(0);
                       searchInputRef.current?.focus();
                     }}
-                    aria-label="Limpiar búsqueda"
+                    aria-label={t('clearSearch')}
                     className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer ml-1"
                   >
                     <X className="w-4 h-4" />
@@ -459,7 +462,7 @@ export default function AssignableProfileSelect({
                         </span>
                         {missingContact && (
                           <span className="text-[10px] font-bold bg-red-bg text-red border border-red/20 px-1.5 py-0.5 rounded-full shrink-0">
-                            Sin WhatsApp/IG
+                            {t('noContactBadge')}
                           </span>
                         )}
                       </div>
@@ -474,8 +477,8 @@ export default function AssignableProfileSelect({
               ) : (
                 <div className="py-12 text-center text-sm text-neutral-400">
                   {isSearching
-                    ? 'Buscando cuentas…'
-                    : `No se encontraron cuentas para "${search}"`}
+                    ? t('searching')
+                    : t('noResults', { query: search })}
                 </div>
               )}
             </div>

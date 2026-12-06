@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { hasLocale } from 'next-intl';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
 import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { fetchHomeStats } from '@/lib/stats/queries';
 import { SITE_URL } from '@/lib/constants';
@@ -35,10 +36,16 @@ export default async function ProfesoresUnetePage({
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
 
-  const stats = await fetchHomeStats();
+  const [stats, allMessages] = await Promise.all([
+    fetchHomeStats(),
+    getMessages(),
+  ]);
+  const clientMessages = pickNamespaces(allMessages, ['common', 'header', 'auth']);
   return (
-    <Suspense>
-      <UneteClient teacherCount={stats.teachers} />
-    </Suspense>
+    <NextIntlClientProvider locale={locale} messages={clientMessages}>
+      <Suspense>
+        <UneteClient teacherCount={stats.teachers} />
+      </Suspense>
+    </NextIntlClientProvider>
   );
 }

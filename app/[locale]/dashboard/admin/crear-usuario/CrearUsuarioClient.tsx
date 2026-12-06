@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { BookOpen, Building2, Check, CheckCircle, Copy, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { createUserAsAdmin } from '@/lib/admin/actions';
 import ErrorBanner from '@/components/ErrorBanner';
@@ -31,6 +32,7 @@ function CopyButton({ value }: { value: string }) {
 }
 
 export default function CrearUsuarioClient() {
+  const t = useTranslations('dashboard.admin.crearUsuario');
   const [role, setRole] = useState<Role>('profesor');
   const [form, setForm] = useState({ name: '', email: '', password: DEFAULT_PASSWORD });
   const [showPass, setShowPass] = useState(true);
@@ -53,7 +55,7 @@ export default function CrearUsuarioClient() {
       // No leemos e.message a propósito: en producción Next.js reemplaza el
       // mensaje real de un Server Function por un digest opaco (ver
       // sdd/admin-create-user/design ADR-3).
-      setError('No se pudo crear la cuenta. Intenta de nuevo.');
+      setError(t('genericError'));
     } finally {
       setLoading(false);
     }
@@ -68,8 +70,8 @@ export default function CrearUsuarioClient() {
   return (
     <div className="p-6 lg:p-8 max-w-2xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-black text-neutral-900">Crear usuario</h1>
-        <p className="text-neutral-600 text-sm mt-1">Crea una cuenta de profesor lista para usar de inmediato, sin confirmar correo.</p>
+        <h1 className="text-2xl font-black text-neutral-900">{t('title')}</h1>
+        <p className="text-neutral-600 text-sm mt-1">{t('subtitle')}</p>
       </div>
 
       {created ? (
@@ -79,26 +81,26 @@ export default function CrearUsuarioClient() {
               <CheckCircle className="w-5 h-5 text-green-text" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-neutral-900">Cuenta creada</h2>
+              <h2 className="text-lg font-bold text-neutral-900">{t('createdTitle')}</h2>
               <p className="text-xs text-neutral-600">{created.name}</p>
             </div>
           </div>
 
           <div className="bg-green-bg border-l-4 border-green text-[13px] font-medium px-4 py-3 rounded-lg text-green-text mb-4">
-            La cuenta ya está activa — puede iniciar sesión de inmediato, no hace falta confirmar el correo.
+            {t('activeNotice')}
           </div>
 
           <div className="space-y-3 mb-5">
             <div className="flex items-center justify-between gap-3 bg-neutral-50 rounded-lg px-4 py-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-wide">Correo</p>
+                <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-wide">{t('emailLabel')}</p>
                 <p className="text-sm font-semibold text-neutral-900 truncate">{created.email}</p>
               </div>
               <CopyButton value={created.email} />
             </div>
             <div className="flex items-center justify-between gap-3 bg-neutral-50 rounded-lg px-4 py-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-wide">Contraseña</p>
+                <p className="text-[11px] font-semibold text-neutral-600 uppercase tracking-wide">{t('passwordLabel')}</p>
                 <p className="text-sm font-semibold text-neutral-900 truncate">{created.password}</p>
               </div>
               <CopyButton value={created.password} />
@@ -106,11 +108,11 @@ export default function CrearUsuarioClient() {
           </div>
 
           <ErrorBanner className="mb-5">
-            Guarda o comparte estos datos ahora — la contraseña no se vuelve a mostrar si recargas la página.
+            {t('saveCredentialsWarning')}
           </ErrorBanner>
 
           <button type="button" onClick={handleCreateAnother} className="btn-primary w-full">
-            Crear otra
+            {t('createAnother')}
           </button>
         </div>
       ) : (
@@ -118,31 +120,31 @@ export default function CrearUsuarioClient() {
           {error && <ErrorBanner>{error}</ErrorBanner>}
 
           <div>
-            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Nombre completo</label>
+            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('fullNameLabel')}</label>
             <input
               type="text"
               value={form.name}
               onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="Nombre del profesor"
+              placeholder={t('fullNamePlaceholder')}
               required
               className="input"
             />
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Correo electrónico</label>
+            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('emailFieldLabel')}</label>
             <input
               type="email"
               value={form.email}
               onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-              placeholder="profesor@correo.com"
+              placeholder={t('emailPlaceholder')}
               required
               className="input"
             />
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Contraseña</label>
+            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('passwordFieldLabel')}</label>
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
@@ -163,7 +165,7 @@ export default function CrearUsuarioClient() {
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Tipo de cuenta</label>
+            <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('accountTypeLabel')}</label>
             <div className="flex flex-col gap-3">
               <button
                 type="button"
@@ -178,8 +180,8 @@ export default function CrearUsuarioClient() {
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-neutral-900 text-[15px]">Profesor</p>
-                  <p className="text-[13px] text-neutral-600">Da clases de manera independiente</p>
+                  <p className="font-bold text-neutral-900 text-[15px]">{t('roleProfesorTitle')}</p>
+                  <p className="text-[13px] text-neutral-600">{t('roleProfesorDesc')}</p>
                 </div>
               </button>
 
@@ -194,11 +196,11 @@ export default function CrearUsuarioClient() {
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-neutral-900 text-[15px]">Academia</p>
-                  <p className="text-[13px] text-neutral-600">Gestiona un estudio o academia</p>
+                  <p className="font-bold text-neutral-900 text-[15px]">{t('roleAcademiaTitle')}</p>
+                  <p className="text-[13px] text-neutral-600">{t('roleAcademiaDesc')}</p>
                 </div>
                 <span className="text-[10px] font-bold uppercase tracking-wide bg-neutral-100 text-neutral-400 rounded-full px-2 py-1 shrink-0">
-                  No disponible
+                  {t('unavailable')}
                 </span>
               </button>
             </div>
@@ -210,7 +212,7 @@ export default function CrearUsuarioClient() {
             className="btn-primary w-full mt-1 flex items-center justify-center gap-2"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            {loading ? 'Creando cuenta…' : 'Crear cuenta'}
+            {loading ? t('creating') : t('submit')}
           </button>
         </form>
       )}

@@ -78,6 +78,14 @@ interface StyleFormState {
   image_url: string;
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function sortStyles(list: AdminDanceStyle[]): AdminDanceStyle[] {
   return [...list].sort((a, b) =>
     a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
@@ -153,18 +161,18 @@ export default function AdminStylesClient({
   }, [styles]);
 
   const filteredStyles = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeSearchText(search);
     return styles.filter(style => {
       if (filter === 'active' && style.deleted_at) return false;
       if (filter === 'deleted' && !style.deleted_at) return false;
       if (!q) return true;
-      const haystack = [
-        style.name,
-        style.slug,
-        ...TRANSLATABLE_LOCALES.map(locale => style.translations?.[locale] ?? ''),
-      ]
-        .join(' ')
-        .toLowerCase();
+      const haystack = normalizeSearchText(
+        [
+          style.name,
+          style.slug,
+          ...TRANSLATABLE_LOCALES.map(locale => style.translations?.[locale] ?? ''),
+        ].join(' '),
+      );
       return haystack.includes(q);
     });
   }, [styles, search, filter]);

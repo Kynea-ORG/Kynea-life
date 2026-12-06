@@ -50,18 +50,73 @@ export function getTypeLabel(type: string): string {
   return map[type] ?? type;
 }
 
-export function formatPrice(priceType: string, price: number, currency: string): string {
-  if (priceType === 'Gratis') return 'Gratis';
+const FREE_LABEL: Record<AppLocale, string> = {
+  es: 'Gratis',
+  en: 'Free',
+  pt: 'Grátis',
+};
+
+const PRICE_SUFFIX: Record<AppLocale, { monthly: string; perClass: string }> = {
+  es: { monthly: '/mes', perClass: '/clase' },
+  en: { monthly: '/mo', perClass: '/class' },
+  pt: { monthly: '/mês', perClass: '/aula' },
+};
+
+const DAY_NAMES_BY_LOCALE: Record<AppLocale, Record<string, string>> = {
+  es: {
+    Lunes: 'Lunes',
+    Martes: 'Martes',
+    Miércoles: 'Miércoles',
+    Jueves: 'Jueves',
+    Viernes: 'Viernes',
+    Sábado: 'Sábado',
+    Domingo: 'Domingo',
+  },
+  en: {
+    Lunes: 'Monday',
+    Martes: 'Tuesday',
+    Miércoles: 'Wednesday',
+    Jueves: 'Thursday',
+    Viernes: 'Friday',
+    Sábado: 'Saturday',
+    Domingo: 'Sunday',
+  },
+  pt: {
+    Lunes: 'Segunda',
+    Martes: 'Terça',
+    Miércoles: 'Quarta',
+    Jueves: 'Quinta',
+    Viernes: 'Sexta',
+    Sábado: 'Sábado',
+    Domingo: 'Domingo',
+  },
+};
+
+export function formatPrice(
+  priceType: string,
+  price: number,
+  currency: string,
+  locale: AppLocale | string = 'es',
+): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  if (priceType === 'Gratis') return FREE_LABEL[resolvedLocale];
   const symbol = getCurrencySymbol(currency);
-  const suffix = priceType === 'Mensual' ? '/mes' : priceType === 'Por clase' ? '/clase' : '';
+  const suffixes = PRICE_SUFFIX[resolvedLocale];
+  const suffix = priceType === 'Mensual' ? suffixes.monthly : priceType === 'Por clase' ? suffixes.perClass : '';
   const needsSpace = /[a-zA-Z]$/.test(symbol);
   return `${symbol}${needsSpace ? ' ' : ''}${price}${suffix}`;
 }
 
 // Bare price for space-constrained UI (map pin pills) — no periodicity
 // suffix, since that varies per class and doesn't fit a small pill.
-export function formatPriceShort(priceType: string, price: number, currency: string): string {
-  if (priceType === 'Gratis') return 'Gratis';
+export function formatPriceShort(
+  priceType: string,
+  price: number,
+  currency: string,
+  locale: AppLocale | string = 'es',
+): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  if (priceType === 'Gratis') return FREE_LABEL[resolvedLocale];
   const symbol = getCurrencySymbol(currency);
   const needsSpace = /[a-zA-Z]$/.test(symbol);
   return `${symbol}${needsSpace ? ' ' : ''}${price}`;
@@ -82,14 +137,30 @@ export function formatFriendlyDate(dateStr: string): string {
 // El onboarding guarda el rango "10+ años" como el número 10 (colapsa
 // 1-2/3-5/5-10/10+ a 1/3/5/10) — sin este piso, un profesor con 10+ años
 // se ve como si tuviera exactamente 10.
-export function formatExperience(years: number): string {
+export function formatExperience(years: number, locale: AppLocale | string = 'es'): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  if (resolvedLocale === 'en') {
+    if (years >= 10) return '10+ years';
+    return `${years} ${years === 1 ? 'year' : 'years'}`;
+  }
+  if (resolvedLocale === 'pt') {
+    if (years >= 10) return '10+ anos';
+    return `${years} ${years === 1 ? 'ano' : 'anos'}`;
+  }
   if (years >= 10) return '+de 10 años';
   return `${years} ${years === 1 ? 'año' : 'años'}`;
 }
 
-export function formatTimeSlots(slots: { days: string[]; startTime: string; endTime: string }[]): string {
+export function formatTimeSlots(
+  slots: { days: string[]; startTime: string; endTime: string }[],
+  locale: AppLocale | string = 'es',
+): string {
+  const resolvedLocale: AppLocale = isAppLocale(locale) ? locale : 'es';
+  const dayMap = DAY_NAMES_BY_LOCALE[resolvedLocale];
   // DB `time` columns come back as "HH:MM:SS" — trim to "HH:MM" for display.
-  return slots.map(s => `${s.days.join(', ')} · ${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`).join(' | ');
+  return slots
+    .map(s => `${s.days.map(d => dayMap[d] ?? d).join(', ')} · ${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`)
+    .join(' | ');
 }
 
 export function buildWhatsAppMessage(

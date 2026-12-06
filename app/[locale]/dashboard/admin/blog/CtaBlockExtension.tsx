@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { ArrowRight, ImagePlus, Loader2, Trash2 } from 'lucide-react';
@@ -21,6 +22,7 @@ interface CtaAttrs {
 // config en JSON — no HTML embebido — así el post sigue siendo Markdown
 // portable y legible fuera de esta app.
 function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
+  const t = useTranslations('dashboard.admin.blog.ctaBlock');
   const attrs = node.attrs as CtaAttrs;
   const [uploading, setUploading] = useState(false);
 
@@ -42,7 +44,7 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
       data-drag-handle
     >
       <div className="flex items-center justify-between gap-3 mb-3">
-        <span className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">Bloque de CTA</span>
+        <span className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">{t('title')}</span>
         <div className="flex items-center gap-2">
           <div className="flex rounded-md border border-neutral-200 overflow-hidden">
             {(['grande', 'compacto'] as const).map(styleOption => (
@@ -52,15 +54,15 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
                 onClick={() => updateAttributes({ style: styleOption })}
                 className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${attrs.style === styleOption ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-600 hover:bg-neutral-50'}`}
               >
-                {styleOption === 'grande' ? 'Grande' : 'Compacto'}
+                {styleOption === 'grande' ? t('styleLarge') : t('styleCompact')}
               </button>
             ))}
           </div>
           <button
             type="button"
             onClick={deleteNode}
-            title="Quitar bloque"
-            aria-label="Quitar bloque"
+            title={t('removeBlock')}
+            aria-label={t('removeBlock')}
             className="flex items-center justify-center w-7 h-7 rounded-md text-neutral-400 hover:bg-red-bg hover:text-red transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -72,13 +74,13 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
         <input
           value={attrs.label}
           onChange={e => updateAttributes({ label: e.target.value })}
-          placeholder="Texto del botón — ej. Ver clases de Salsa"
+          placeholder={t('labelPlaceholder')}
           className="text-[13px] px-3 py-2 border border-neutral-200 rounded-lg focus:outline-none focus:border-neutral-900 transition-colors"
         />
         <input
           value={attrs.href}
           onChange={e => updateAttributes({ href: e.target.value })}
-          placeholder="Enlace — ej. /clases?style=Salsa"
+          placeholder={t('hrefPlaceholder')}
           className="text-[13px] px-3 py-2 border border-neutral-200 rounded-lg focus:outline-none focus:border-neutral-900 transition-colors"
         />
       </div>
@@ -91,7 +93,7 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
           ) : null}
           <label className="inline-flex items-center gap-1.5 mt-2 text-[12px] font-semibold text-neutral-600 border border-neutral-300 rounded-lg px-3 py-1.5 cursor-pointer hover:bg-neutral-50 transition-colors">
             {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
-            {attrs.image ? 'Cambiar imagen de fondo' : 'Imagen de fondo (opcional)'}
+            {attrs.image ? t('changeBgImage') : t('bgImageOptional')}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleImage} disabled={uploading} />
           </label>
         </div>
@@ -99,7 +101,7 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
 
       {/* Vista previa real del estilo elegido */}
       <div className="mt-3 pointer-events-none">
-        <CtaPreview attrs={attrs} />
+        <CtaPreview attrs={attrs} fallbackLabel={t('previewFallback')} />
       </div>
     </NodeViewWrapper>
   );
@@ -108,8 +110,8 @@ function CtaBlockView({ node, updateAttributes, deleteNode, selected }: NodeView
 // Compartido con el render público (BlogPostClient) para que la vista
 // previa en el editor sea exactamente el resultado final, no una
 // aproximación — mismas clases, ambos lados.
-export function CtaPreview({ attrs }: { attrs: CtaAttrs }) {
-  const label = attrs.label || 'Texto del botón';
+export function CtaPreview({ attrs, fallbackLabel = 'Texto del botón' }: { attrs: CtaAttrs; fallbackLabel?: string }) {
+  const label = attrs.label || fallbackLabel;
   if (attrs.style === 'compacto') {
     return (
       <div className="group inline-flex items-center gap-2 rounded-full border-2 border-neutral-900 pl-4 pr-3 py-2 text-[13px] font-bold text-neutral-900">

@@ -100,5 +100,78 @@
       "Sábado": "Saturday",
       "Domingo": "Sunday"
     }
+  },
+  "map": {
+    "yourLocation": "Your location",
+    "loadError": "Could not load the map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "myLocation": "My location",
+    "goToMyLocation": "Go to my location",
+    "enableMyLocation": "Enable my location",
+    "centerMap": "Center map",
+    "viewMap": "View map"
+  },
+  "selectors": {
+    "country": {
+      "placeholder": "Select country…",
+      "other": "Other",
+      "searchPlaceholder": "Search country...",
+      "mobileSearchPlaceholder": "Search by name or code...",
+      "clearSearch": "Clear search",
+      "empty": "No countries found",
+      "modalTitle": "Select country",
+      "availableCount": "{count, plural, one {# country} other {# countries available}}",
+      "closeModal": "Close modal"
+    },
+    "currency": {
+      "placeholder": "Select currency…",
+      "searchPlaceholder": "Search by currency, country, or code...",
+      "clearSearch": "Clear search",
+      "empty": "No currencies found",
+      "emptyForQuery": "No currencies found for “{query}”",
+      "modalTitle": "Select currency",
+      "availableCount": "{count, plural, one {# currency} other {# currencies available}}",
+      "closeModal": "Close modal"
+    },
+    "phoneCountry": {
+      "searchPlaceholder": "Search country or dial code (+51)...",
+      "clearSearch": "Clear search",
+      "empty": "No countries found",
+      "modalTitle": "Country code",
+      "modalSubtitle": "Select the dial code for your WhatsApp",
+      "closeModal": "Close modal"
+    },
+    "imagePosition": {
+      "previewAlt": "Preview",
+      "removePhoto": "Remove photo",
+      "dragHint": "Drag the photo to center it",
+      "reset": "Reset"
+    },
+    "socialHandle": {
+      "clearLabel": "Clear {label}",
+      "extractedHandle": "Handle extracted:",
+      "willConnectTo": "Will link to",
+      "willOpen": "Will open",
+      "test": "Test",
+      "platforms": {
+        "instagram": {
+          "placeholder": "username or paste your Instagram link",
+          "hint": "Handle or link"
+        },
+        "tiktok": {
+          "placeholder": "username or paste your TikTok link",
+          "hint": "Handle or link"
+        },
+        "youtube": {
+          "placeholder": "channel or paste your YouTube link",
+          "hint": "Channel or link"
+        },
+        "website": {
+          "placeholder": "youracademy.com",
+          "hint": "Website link"
+        }
+      }
+    }
   }
 }

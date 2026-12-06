@@ -219,9 +219,12 @@ export default function ResultadosClient({
   // Selección inteligente de pestaña inicial:
   // Si encontramos una academia o profesor relevante, priorizamos esa pestaña
   // para que el usuario vea de inmediato la entidad que buscó por nombre.
-  const defaultTab: Tab = (academias.length > 0 && query.toLowerCase().includes('academia'))
+  const qLower = query.toLowerCase();
+  const hasAcademyIntent = /\b(academi[ae]s?|studio|est[uú]dio|escuela|escola|school)\b/.test(qLower);
+  const hasTeacherIntent = /\b(profe|profesor(?:a|es)?|professor(?:a|es)?|teacher|instructor(?:a|es)?|instrutor(?:a|es)?)\b/.test(qLower);
+  const defaultTab: Tab = (academias.length > 0 && hasAcademyIntent)
     ? 'academias'
-    : (profesores.length > 0 && (query.toLowerCase().includes('profe') || query.toLowerCase().includes('profesor')))
+    : (profesores.length > 0 && hasTeacherIntent)
       ? 'profesores'
       : classes.length > 0
         ? 'clases'
@@ -283,7 +286,7 @@ export default function ResultadosClient({
   }, [query, totalResults]);
 
   const activeLocale = normalizeAiLocale(useLocale());
-  const chips = interpretedFilters ? buildFilterChips(interpretedFilters, interpretedTags, activeLocale) : [];
+  const chips = interpretedFilters ? buildFilterChips(interpretedFilters, interpretedTags, activeLocale, styleTranslations) : [];
   const chipHref = (chip: (typeof chips)[number]) => {
     const next = removeChip(interpretedFilters!, interpretedTags, chip);
     return buildRefinementHref(query, city, next.filters, next.tags);

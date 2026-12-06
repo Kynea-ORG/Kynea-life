@@ -1,6 +1,7 @@
 'use client';
 import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslations } from 'next-intl';
 import { Search, ChevronDown, Check, X } from 'lucide-react';
 import {
   COUNTRIES,
@@ -38,12 +39,15 @@ function getServerMobileSnapshot() {
 export default function CountrySelect({
   value,
   onChange,
-  placeholder = 'Seleccionar país…',
+  placeholder,
   className = '',
   error,
   disabled = false,
   id,
 }: CountrySelectProps) {
+  const t = useTranslations('common.selectors.country');
+  const resolvedPlaceholder = placeholder ?? t('placeholder');
+  const otherLabel = t('other');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -100,16 +104,19 @@ export default function CountrySelect({
 
   // Lista de todos los ítems visibles (países filtrados + 'Otro' si aplica)
   const allItems = useMemo(() => {
+    const q = normalizeSearchText(search);
     const showOtro =
-      !search.trim() || normalizeSearchText('Otro').includes(normalizeSearchText(search));
+      !search.trim() ||
+      normalizeSearchText('Otro').includes(q) ||
+      normalizeSearchText(otherLabel).includes(q);
     if (showOtro) {
       return [
         ...filteredCountries,
-        { name: 'Otro', flag: '🌐', code: 'OTRO', dialCode: '' },
+        { name: 'Otro', displayName: otherLabel, flag: '🌐', code: 'OTRO', dialCode: '' },
       ];
     }
     return filteredCountries;
-  }, [filteredCountries, search]);
+  }, [filteredCountries, search, otherLabel]);
 
   const selectedCountry = useMemo(() => {
     return findCountryByName(value);
@@ -206,12 +213,12 @@ export default function CountrySelect({
           ) : value === 'Otro' ? (
             <>
               <span className="text-base leading-none shrink-0">🌐</span>
-              <span className="font-medium text-neutral-900 truncate">Otro</span>
+              <span className="font-medium text-neutral-900 truncate">{otherLabel}</span>
             </>
           ) : value ? (
             <span className="font-medium text-neutral-900 truncate">{value}</span>
           ) : (
-            <span className="text-neutral-400">{placeholder}</span>
+            <span className="text-neutral-400">{resolvedPlaceholder}</span>
           )}
         </div>
         <ChevronDown
@@ -235,7 +242,7 @@ export default function CountrySelect({
               type="text"
               value={search}
               onChange={handleSearchChange}
-              placeholder="Buscar país..."
+              placeholder={t('searchPlaceholder')}
               className="w-full bg-transparent text-sm text-neutral-900 placeholder-neutral-400 outline-none"
             />
             {search && (
@@ -247,7 +254,7 @@ export default function CountrySelect({
                   searchInputRef.current?.focus();
                 }}
                 className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer"
-                title="Limpiar búsqueda"
+                title={t('clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -286,7 +293,7 @@ export default function CountrySelect({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-lg leading-none shrink-0">{country.flag}</span>
-                      <span className="truncate">{country.name}</span>
+                      <span className="truncate">{'displayName' in country && country.displayName ? country.displayName : country.name}</span>
                     </div>
                     {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
                   </button>
@@ -294,7 +301,7 @@ export default function CountrySelect({
               })
             ) : (
               <div className="py-6 text-center text-sm text-neutral-400">
-                No se encontraron países
+                {t('empty')}
               </div>
             )}
           </div>
@@ -326,16 +333,16 @@ export default function CountrySelect({
             <div className="px-5 py-3 flex items-center justify-between border-b border-neutral-100 shrink-0">
               <div>
                 <h3 id="country-modal-title" className="text-base font-bold text-neutral-900">
-                  Seleccionar país
+                  {t('modalTitle')}
                 </h3>
                 <p className="text-xs text-neutral-500">
-                  {allItems.length} {allItems.length === 1 ? 'país' : 'países disponibles'}
+                  {t('availableCount', { count: allItems.length })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                aria-label="Cerrar modal"
+                aria-label={t('closeModal')}
                 className="w-10 h-10 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-600 hover:bg-neutral-200 active:scale-95 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -351,7 +358,7 @@ export default function CountrySelect({
                   type="text"
                   value={search}
                   onChange={handleSearchChange}
-                  placeholder="Buscar por nombre o código..."
+                  placeholder={t('mobileSearchPlaceholder')}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -365,7 +372,7 @@ export default function CountrySelect({
                       setHighlightedIndex(0);
                       searchInputRef.current?.focus();
                     }}
-                    aria-label="Limpiar búsqueda"
+                    aria-label={t('clearSearch')}
                     className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer ml-1"
                   >
                     <X className="w-4 h-4" />
@@ -405,7 +412,7 @@ export default function CountrySelect({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="text-2xl leading-none shrink-0">{country.flag}</span>
-                        <span className="text-base truncate font-normal">{country.name}</span>
+                        <span className="text-base truncate font-normal">{'displayName' in country && country.displayName ? country.displayName : country.name}</span>
                       </div>
                       {isSelected && <Check className="w-5 h-5 text-primary shrink-0 ml-2" />}
                     </button>
@@ -413,7 +420,7 @@ export default function CountrySelect({
                 })
               ) : (
                 <div className="py-12 text-center text-sm text-neutral-400">
-                  No se encontraron países
+                  {t('empty')}
                 </div>
               )}
             </div>

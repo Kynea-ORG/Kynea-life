@@ -1,6 +1,6 @@
 'use client';
 import { useState, useRef, useTransition, useMemo } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import {
   ChevronLeft, ChevronRight, Plus, Trash2, Save,
@@ -20,12 +20,14 @@ import {
 import PlacesAddressField from '@/components/PlacesAddressField';
 import CurrencySelect from '@/components/CurrencySelect';
 import { getCurrencySymbol } from '@/lib/currencies';
-import { translateStyleName } from '@/lib/i18n/catalog';
+import { translateDay, translateLevel, translateStyleName } from '@/lib/i18n/catalog';
+import { getIntlLocale } from '@/lib/i18n/format';
+import { getLocalizedShortMonth } from '@/lib/i18n/actionErrors';
 import type { DanceClass, DbDanceStyle, StyleTranslations } from '@/lib/types';
 import WizardShell from './WizardShell';
 import YearMonthPicker from './YearMonthPicker';
 import AssignableProfileSelect from './AssignableProfileSelect';
-import { limaToday, monthLabel, parseSeriesMonths } from '@/lib/classes/series';
+import { limaToday, parseSeriesMonths } from '@/lib/classes/series';
 import { slugifyTitle, sanitizeSlugInput } from '@/lib/classes/slug';
 
 // Maps a validator field name to the wizard step where it's editable, so a
@@ -38,13 +40,6 @@ const FIELD_STEP: Record<string, number> = {
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const STEPS = [
-  { label: 'Información básica' },
-  { label: 'Horario y ubicación' },
-  { label: 'Precio y detalles' },
-  { label: 'Revisión y publicación' },
-];
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
@@ -231,7 +226,19 @@ export default function CrearClaseForm({
 }: Props) {
   useRouter();
   const locale = useLocale();
+  const messages = useMessages() as Record<string, unknown>;
+  const t = useTranslations('dashboard.wizard');
   const isEdit = Boolean(classId);
+
+  const steps = useMemo(
+    () => [
+      { label: t('steps.basic') },
+      { label: t('steps.schedule') },
+      { label: t('steps.pricing') },
+      { label: t('steps.review') },
+    ],
+    [t],
+  );
 
   const styleOptions = useMemo(() => {
     const base: Array<{ name: string; translations?: StyleTranslations | null; archived?: boolean }> =
@@ -288,16 +295,16 @@ export default function CrearClaseForm({
     if (!file) return;
     // Fast client-side UX hint only — the server is the authoritative check
     // (re-validates size + MIME + magic bytes independently).
-    if (file.size > 5 * 1024 * 1024) { setUploadError('Imagen mayor a 5MB'); return; }
+    if (file.size > 5 * 1024 * 1024) { setUploadError(t('errors.imageTooLarge')); return; }
     setUploadError('');
     try {
       const { width, height } = await getImageDimensions(file);
       if (Math.min(width, height) < MIN_IMAGE_DIMENSION) {
-        setUploadError(`La imagen es muy pequeña (${width}×${height}px). Sube una de al menos ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION}px para que se vea bien en las tarjetas.`);
+        setUploadError(t('errors.imageTooSmall', { width, height, min: MIN_IMAGE_DIMENSION }));
         return;
       }
     } catch {
-      setUploadError('No se pudo leer la imagen. Intenta con otro archivo.');
+      setUploadError(t('errors.imageReadError'));
       return;
     }
     setUploadingImage(true);
@@ -320,7 +327,7 @@ export default function CrearClaseForm({
       if (payload?.code === 'INVALID_IMAGE') {
         setUploadError(payload.message);
       } else {
-        setUploadError(err instanceof Error ? err.message : 'Error al subir imagen');
+        setUploadError(err instanceof Error ? err.message : t('errors.uploadError'));
       }
     } finally {
       setUploadingImage(false);
@@ -341,8 +348,8 @@ export default function CrearClaseForm({
     );
 
   const goNext = () => {
-    trackCreateClassStepComplete({ stepNumber: step, stepName: STEPS[step].label, isEdit: Boolean(classId) });
-    setStep(s => Math.min(s + 1, STEPS.length - 1));
+    trackCreateClassStepComplete({ stepNumber: step, stepName: steps[step].label, isEdit: Boolean(classId) });
+    setStep(s => Math.min(s + 1, steps.length - 1));
   };
   const goBack = () => setStep(s => Math.max(s - 1, 0));
 
@@ -408,14 +415,14 @@ export default function CrearClaseForm({
           fd.set('externalInstagram', form.externalInstagram);
 
           if (form.superuserMode === 'assigned' && !form.assignedTeacherId.trim()) {
-            setFieldErrors({ assignedTeacherId: 'Selecciona un profesor o academia registrado' });
-            setSubmitError('Selecciona a qué profesor o academia pertenece esta clase.');
+            setFieldErrors({ assignedTeacherId: t('errors.selectAssignedField') });
+            setSubmitError(t('errors.selectAssignedSubmit'));
             setStep(0);
             return;
           }
           if (form.superuserMode === 'external' && !form.externalOrganizerName.trim()) {
-            setFieldErrors({ externalOrganizerName: 'El nombre del organizador externo es obligatorio' });
-            setSubmitError('Ingresa el nombre del organizador externo.');
+            setFieldErrors({ externalOrganizerName: t('errors.externalNameField') });
+            setSubmitError(t('errors.externalNameSubmit'));
             setStep(0);
             return;
           }
@@ -423,12 +430,12 @@ export default function CrearClaseForm({
 
         // Draft saves stay permissive — only publish attempts are gated.
         if (status === 'published') {
-          const result = validateForPublish(formDataToValidationInput(fd), { isEdit: Boolean(classId) });
+          const result = validateForPublish(formDataToValidationInput(fd), { isEdit: Boolean(classId), locale });
           if (!result.ok) {
             const errorsByField: Record<string, string> = {};
             result.errors.forEach(e => { errorsByField[e.field] = e.message; });
             setFieldErrors(errorsByField);
-            setSubmitError('Completa los campos obligatorios antes de publicar.');
+            setSubmitError(t('errors.completeRequired'));
             const firstStep = FIELD_STEP[result.errors[0].field] ?? 0;
             setStep(firstStep);
             return;
@@ -481,7 +488,7 @@ export default function CrearClaseForm({
             setSubmitError(payload.message);
             return;
           }
-          setSubmitError(payload.message || 'Error al guardar');
+          setSubmitError(payload.message || t('errors.saveError'));
           return;
         }
       } catch (err: unknown) {
@@ -508,7 +515,7 @@ export default function CrearClaseForm({
           setSubmitError(payload.message);
           return;
         }
-        setSubmitError(payload?.message ?? (err instanceof Error ? err.message : 'Error al guardar'));
+        setSubmitError(payload?.message ?? (err instanceof Error ? err.message : t('errors.saveError')));
       } finally {
         setPendingAction(null);
       }
@@ -525,7 +532,7 @@ export default function CrearClaseForm({
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-primary shrink-0" />
             <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">
-              Asignación de la clase (Modo Superusuario)
+              {t('superuser.heading')}
             </p>
           </div>
 
@@ -541,9 +548,9 @@ export default function CrearClaseForm({
             >
               <UserCheck className={`w-4 h-4 mt-0.5 shrink-0 ${form.superuserMode === 'assigned' ? 'text-primary' : 'text-neutral-400'}`} />
               <div>
-                <p className="text-[13px] font-bold text-neutral-900 leading-tight">Asignar a cuenta registrada</p>
+                <p className="text-[13px] font-bold text-neutral-900 leading-tight">{t('superuser.assignedTitle')}</p>
                 <p className="text-[11px] text-neutral-600 leading-snug mt-0.5">
-                  Profesor o academia con cuenta en Kynea
+                  {t('superuser.assignedDesc')}
                 </p>
               </div>
             </button>
@@ -559,9 +566,9 @@ export default function CrearClaseForm({
             >
               <Building2 className={`w-4 h-4 mt-0.5 shrink-0 ${form.superuserMode === 'external' ? 'text-primary' : 'text-neutral-400'}`} />
               <div>
-                <p className="text-[13px] font-bold text-neutral-900 leading-tight">Organizador externo (informativo)</p>
+                <p className="text-[13px] font-bold text-neutral-900 leading-tight">{t('superuser.externalTitle')}</p>
                 <p className="text-[11px] text-neutral-600 leading-snug mt-0.5">
-                  Entidad sin cuenta (ej. Ministerio de Cultura)
+                  {t('superuser.externalDesc')}
                 </p>
               </div>
             </button>
@@ -569,7 +576,7 @@ export default function CrearClaseForm({
 
           {form.superuserMode === 'assigned' ? (
             <div className="space-y-2 pt-1">
-              <FieldLabel>Profesor o academia asignado *</FieldLabel>
+              <FieldLabel>{t('superuser.assignedLabel')}</FieldLabel>
               <AssignableProfileSelect
                 value={form.assignedTeacherId}
                 onChange={profileId => set('assignedTeacherId', profileId)}
@@ -578,10 +585,13 @@ export default function CrearClaseForm({
               />
               {selectedAssignableProfile && (
                 <p className="text-[11px] text-neutral-600">
-                  Asignada a <span className="font-bold text-neutral-900">{selectedAssignableProfile.name}</span> ({selectedAssignableProfile.role === 'academia' ? 'Academia' : 'Profesor'}).
+                  {t('superuser.assignedTo', {
+                    name: selectedAssignableProfile.name,
+                    role: selectedAssignableProfile.role === 'academia' ? t('superuser.roleAcademia') : t('superuser.roleProfesor'),
+                  })}
                   {!selectedAssignableProfile.hasWhatsapp && !selectedAssignableProfile.hasInstagram && (
                     <span className="text-red font-semibold ml-1">
-                      Atención: esta cuenta aún no tiene WhatsApp ni Instagram configurado en su perfil (solo podrás guardar como borrador).
+                      {t('superuser.missingContactWarning')}
                     </span>
                   )}
                 </p>
@@ -593,12 +603,12 @@ export default function CrearClaseForm({
           ) : (
             <div className="grid sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <FieldLabel>Nombre del organizador externo *</FieldLabel>
+                <FieldLabel>{t('superuser.externalNameLabel')}</FieldLabel>
                 <input
                   className="input bg-white"
                   value={form.externalOrganizerName}
                   onChange={e => set('externalOrganizerName', e.target.value)}
-                  placeholder="Ej: Ministerio de Cultura"
+                  placeholder={t('superuser.externalNamePlaceholder')}
                   maxLength={100}
                 />
                 {fieldErrors.externalOrganizerName && (
@@ -606,7 +616,7 @@ export default function CrearClaseForm({
                 )}
               </div>
               <div>
-                <FieldLabel>Enlace oficial para más información *</FieldLabel>
+                <FieldLabel>{t('superuser.externalInfoUrlLabel')}</FieldLabel>
                 <input
                   className="input bg-white"
                   value={form.externalInfoUrl}
@@ -618,7 +628,7 @@ export default function CrearClaseForm({
                 )}
               </div>
               <div>
-                <FieldLabel>Enlace de WhatsApp <span className="font-normal text-neutral-400">(opcional)</span></FieldLabel>
+                <FieldLabel>{t('superuser.externalWhatsappLabel')} <span className="font-normal text-neutral-400">{t('superuser.optional')}</span></FieldLabel>
                 <input
                   className="input bg-white"
                   value={form.externalWhatsapp}
@@ -627,7 +637,7 @@ export default function CrearClaseForm({
                 />
               </div>
               <div>
-                <FieldLabel>Enlace de Instagram <span className="font-normal text-neutral-400">(opcional)</span></FieldLabel>
+                <FieldLabel>{t('superuser.externalInstagramLabel')} <span className="font-normal text-neutral-400">{t('superuser.optional')}</span></FieldLabel>
                 <input
                   className="input bg-white"
                   value={form.externalInstagram}
@@ -636,7 +646,7 @@ export default function CrearClaseForm({
                 />
               </div>
               <p className="sm:col-span-2 text-[11px] text-neutral-500">
-                Esta publicación se mostrará de forma informativa con el botón hacia el canal oficial, y opcionalmente botones adicionales de WhatsApp e Instagram si los completas.
+                {t('superuser.externalHint')}
               </p>
             </div>
           )}
@@ -644,53 +654,57 @@ export default function CrearClaseForm({
       )}
 
       <div>
-        <FieldLabel>Tipo de publicación</FieldLabel>
+        <FieldLabel>{t('step0.typeLabel')}</FieldLabel>
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {[
-            { value: 'clase-suelta', label: 'Clase suelta', desc: 'Sesión única', emoji: '🎯' },
-            { value: 'taller', label: 'Taller', desc: 'Taller puntual', emoji: '🛠️' },
-            { value: 'programa', label: 'Programa', desc: 'Programa completo', emoji: '📚' },
-            { value: 'masterclass', label: 'Masterclass', desc: 'Clase magistral', emoji: '⭐' },
-            { value: 'evento', label: 'Evento', desc: 'Varios días seguidos', emoji: '🔥' },
-            { value: 'workshop', label: 'Workshop', desc: 'Sesión intensiva', emoji: '🚀' },
-          ].map(opt => (
-            <button key={opt.value} type="button" onClick={() => set('type', opt.value)}
-              title={opt.desc}
-              className={`text-left px-3 py-2 rounded-xl border-2 transition-[border-color,background-color] ${
-                form.type === opt.value ? 'border-primary bg-primary-bg' : 'border-neutral-200 hover:bg-neutral-50'
-              }`}>
-              <p className="font-bold text-[13px] text-neutral-900 leading-tight">
-                <span className="mr-1">{opt.emoji}</span>{opt.label}
-              </p>
-              <p className="hidden sm:block text-[11px] text-neutral-600 leading-tight mt-0.5">{opt.desc}</p>
-            </button>
-          ))}
+            { value: 'clase-suelta', emoji: '🎯' },
+            { value: 'taller', emoji: '🛠️' },
+            { value: 'programa', emoji: '📚' },
+            { value: 'masterclass', emoji: '⭐' },
+            { value: 'evento', emoji: '🔥' },
+            { value: 'workshop', emoji: '🚀' },
+          ].map(opt => {
+            const label = t(`step0.types.${opt.value}.label`);
+            const desc = t(`step0.types.${opt.value}.desc`);
+            return (
+              <button key={opt.value} type="button" onClick={() => set('type', opt.value)}
+                title={desc}
+                className={`text-left px-3 py-2 rounded-xl border-2 transition-[border-color,background-color] ${
+                  form.type === opt.value ? 'border-primary bg-primary-bg' : 'border-neutral-200 hover:bg-neutral-50'
+                }`}>
+                <p className="font-bold text-[13px] text-neutral-900 leading-tight">
+                  <span className="mr-1">{opt.emoji}</span>{label}
+                </p>
+                <p className="hidden sm:block text-[11px] text-neutral-600 leading-tight mt-0.5">{desc}</p>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="grid md:grid-cols-2 gap-x-4 gap-y-4">
         <div>
-          <CountLabel count={form.title.length} max={80}>Título de la clase *</CountLabel>
+          <CountLabel count={form.title.length} max={80}>{t('step0.titleLabel')}</CountLabel>
           <input className="input" value={form.title} onChange={e => onTitleChange(e.target.value)}
-            placeholder="Ej: Salsa Básico desde cero" maxLength={80} />
+            placeholder={t('step0.titlePlaceholder')} maxLength={80} />
           {fieldErrors.title && <p className="text-xs text-red mt-1">{fieldErrors.title}</p>}
         </div>
 
         <div>
-          <FieldLabel>URL de la clase</FieldLabel>
+          <FieldLabel>{t('step0.urlLabel')}</FieldLabel>
           {isEdit && editClass && (
             <div className="space-y-0.5 mb-1">
               <p className="text-[11px] text-neutral-500 truncate">
-                URL actual: /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold text-neutral-700">{editClass.slug}</span>
+                {t('step0.currentUrl')} /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold text-neutral-700">{editClass.slug}</span>
               </p>
               {form.slug.trim() && form.slug.trim() !== editClass.slug && (
                 <p className="text-[11px] text-primary truncate">
-                  Nueva URL: /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold">{form.slug.trim()}</span>
+                  {t('step0.newUrl')} /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold">{form.slug.trim()}</span>
                 </p>
               )}
               {!form.slug.trim() && (
                 <p className="text-[11px] text-amber-600 truncate">
-                  Se regenerará automáticamente a partir del título actual.
+                  {t('step0.urlRegenerateNotice')}
                 </p>
               )}
             </div>
@@ -700,17 +714,17 @@ export default function CrearClaseForm({
               set('slug', sanitizeSlugInput(e.target.value));
               setSlugTouched(true);
             }}
-            placeholder={isEdit ? 'Vacío = regenerar del título actual' : 'Se crea sola al escribir el título'} />
+            placeholder={isEdit ? t('step0.slugPlaceholderEdit') : t('step0.slugPlaceholderCreate')} />
           <Hint>
             {isEdit
-              ? 'Cambiarla mueve la URL: los links ya compartidos con la anterior dejarán de funcionar.'
+              ? t('step0.slugHintEdit')
               : (
                 <>
-                  Se crea sola con el título; puedes ajustarla (ej: mi-clase-02).
+                  {t('step0.slugHintCreate')}
                   {slugTouched && form.slug !== autoSlug && (
                     <button type="button" className="ml-1 font-semibold text-primary hover:underline"
                       onClick={() => { set('slug', autoSlug); setSlugTouched(false); }}>
-                      Volver a la del título
+                      {t('step0.slugReset')}
                     </button>
                   )}
                 </>
@@ -719,22 +733,22 @@ export default function CrearClaseForm({
         </div>
 
         <div>
-          <FieldLabel>Estilo de baile *</FieldLabel>
+          <FieldLabel>{t('step0.styleLabel')}</FieldLabel>
           <NativeSelect value={form.style} onChange={e => set('style', e.target.value)}>
-            <option value="">Seleccionar estilo…</option>
+            <option value="">{t('step0.stylePlaceholder')}</option>
             {styleOptions.map(s => (
               <option key={s.name} value={s.name}>
-                {translateStyleName(s, locale)}{s.archived ? ' (desactivado)' : ''}
+                {translateStyleName(s, locale)}{s.archived ? t('step0.archivedSuffix') : ''}
               </option>
             ))}
           </NativeSelect>
           {fieldErrors.style && <p className="text-xs text-red mt-1">{fieldErrors.style}</p>}
         </div>
         <div>
-          <FieldLabel>Nivel *</FieldLabel>
+          <FieldLabel>{t('step0.levelLabel')}</FieldLabel>
           <NativeSelect value={form.level} onChange={e => set('level', e.target.value)}>
-            <option value="">Seleccionar nivel…</option>
-            {levels.map(l => <option key={l}>{l}</option>)}
+            <option value="">{t('step0.levelPlaceholder')}</option>
+            {levels.map(l => <option key={l} value={l}>{translateLevel(messages, l)}</option>)}
           </NativeSelect>
           {fieldErrors.level && <p className="text-xs text-red mt-1">{fieldErrors.level}</p>}
         </div>
@@ -742,18 +756,18 @@ export default function CrearClaseForm({
 
       <div>
         <CountLabel count={form.shortDesc.length} max={120}>
-          Descripción corta <span className="font-normal text-neutral-400">(se muestra en la tarjeta)</span>
+          {t('step0.shortDescLabel')} <span className="font-normal text-neutral-400">{t('step0.shortDescHint')}</span>
         </CountLabel>
         <input className="input" value={form.shortDesc} onChange={e => set('shortDesc', e.target.value)}
-          placeholder="Aprende los fundamentos en un ambiente divertido…" maxLength={120} />
+          placeholder={t('step0.shortDescPlaceholder')} maxLength={120} />
       </div>
 
       {/* Descripción completa + portada lado a lado en pantallas grandes */}
       <div className="grid lg:grid-cols-[1fr_20rem] gap-x-4 gap-y-4">
         <div className="flex flex-col">
-          <CountLabel count={form.fullDesc.length} max={MAX_FULL_DESC}>Descripción completa</CountLabel>
+          <CountLabel count={form.fullDesc.length} max={MAX_FULL_DESC}>{t('step0.fullDescLabel')}</CountLabel>
           <textarea rows={4} value={form.fullDesc} onChange={e => set('fullDesc', e.target.value)}
-            placeholder="Cuéntanos todo sobre la clase: qué aprenderán, para quién es, dinámica, requisitos…"
+            placeholder={t('step0.fullDescPlaceholder')}
             maxLength={MAX_FULL_DESC}
             className="input resize-none flex-1 lg:min-h-[10.5rem]" />
           {fieldErrors.fullDesc && <p className="text-xs text-red mt-1">{fieldErrors.fullDesc}</p>}
@@ -761,7 +775,7 @@ export default function CrearClaseForm({
 
         {/* Cover image upload */}
         <div>
-          <FieldLabel>Imagen de portada *</FieldLabel>
+          <FieldLabel>{t('step0.coverLabel')}</FieldLabel>
           <input
             ref={fileInputRef}
             type="file"
@@ -783,7 +797,7 @@ export default function CrearClaseForm({
               />
               <button
                 type="button"
-                aria-label="Quitar imagen de portada"
+                aria-label={t('step0.removeCoverAria')}
                 onClick={() => {
                   setCoverImageUrl('');
                   setCoverImagePosition('50% 50%');
@@ -807,9 +821,9 @@ export default function CrearClaseForm({
               )}
               <div>
                 <p className="text-sm font-semibold text-neutral-600">
-                  {uploadingImage ? 'Subiendo imagen…' : 'Arrastra tu imagen o haz clic'}
+                  {uploadingImage ? t('step0.uploadingImage') : t('step0.dropImage')}
                 </p>
-                <p className="text-[11px] text-neutral-400">PNG, JPG, WebP · Máx. 5 MB · 1200×630 px</p>
+                <p className="text-[11px] text-neutral-400">{t('step0.imageHint')}</p>
               </div>
             </div>
           )}
@@ -831,12 +845,12 @@ export default function CrearClaseForm({
 
       {/* Recurrence type — FIRST */}
       <div>
-        <FieldLabel>Tipo de recurrencia</FieldLabel>
+        <FieldLabel>{t('step1.recurrenceLabel')}</FieldLabel>
         <div className="flex flex-wrap gap-2">
           {[
-            { value: 'unica', label: 'Clase única' },
-            { value: 'mensual', label: 'Mensual' },
-            { value: 'personalizado', label: 'Personalizado', disabled: true, badge: 'Próximamente' },
+            { value: 'unica', label: t('step1.recurrence.unica') },
+            { value: 'mensual', label: t('step1.recurrence.mensual') },
+            { value: 'personalizado', label: t('step1.recurrence.personalizado'), disabled: true, badge: t('step1.comingSoon') },
           ].map(opt => (
             <Pill key={opt.value} active={form.recurrence === opt.value} disabled={opt.disabled} badge={opt.badge} onClick={() => {
               if (opt.disabled || form.recurrence === opt.value) return;
@@ -854,7 +868,7 @@ export default function CrearClaseForm({
         <>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div className="col-span-2 sm:col-span-1">
-              <FieldLabel>Fecha de la clase</FieldLabel>
+              <FieldLabel>{t('step1.classDateLabel')}</FieldLabel>
               <input type="date" className="input" value={form.startDate}
                 onChange={e => {
                   set('startDate', e.target.value);
@@ -869,21 +883,23 @@ export default function CrearClaseForm({
               {fieldErrors.startDate && <p className="text-xs text-red mt-1">{fieldErrors.startDate}</p>}
             </div>
             <div>
-              <FieldLabel>Hora inicio</FieldLabel>
+              <FieldLabel>{t('step1.startTimeLabel')}</FieldLabel>
               <input type="time" className="input" value={slots[0].startTime}
                 onChange={e => updateSlot(0, 'startTime', e.target.value)} />
             </div>
             <div>
-              <FieldLabel>Hora fin</FieldLabel>
+              <FieldLabel>{t('step1.endTimeLabel')}</FieldLabel>
               <input type="time" className="input" value={slots[0].endTime}
                 onChange={e => updateSlot(0, 'endTime', e.target.value)} />
             </div>
           </div>
           {form.startDate && (
             <p className="text-xs text-neutral-600">
-              1 sesión el <span className="font-semibold">
-                {new Date(form.startDate + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
-              </span> de {slots[0].startTime} a {slots[0].endTime}
+              {t('step1.singleSessionSummary', {
+                date: new Date(form.startDate + 'T12:00:00').toLocaleDateString(getIntlLocale(locale), { weekday: 'long', day: 'numeric', month: 'long' }),
+                start: slots[0].startTime,
+                end: slots[0].endTime,
+              })}
             </p>
           )}
         </>
@@ -894,13 +910,13 @@ export default function CrearClaseForm({
         <>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <FieldLabel>Fecha de inicio</FieldLabel>
+              <FieldLabel>{t('step1.startDateLabel')}</FieldLabel>
               <input type="date" className="input" value={form.startDate}
                 onChange={e => set('startDate', e.target.value)} />
               {fieldErrors.startDate && <p className="text-xs text-red mt-1">{fieldErrors.startDate}</p>}
             </div>
             <div>
-              <FieldLabel>Fecha de fin</FieldLabel>
+              <FieldLabel>{t('step1.endDateLabel')}</FieldLabel>
               <input type="date" className="input" value={form.endDate}
                 onChange={e => set('endDate', e.target.value)} />
               {fieldErrors.endDate && <p className="text-xs text-red mt-1">{fieldErrors.endDate}</p>}
@@ -911,7 +927,7 @@ export default function CrearClaseForm({
               <div key={i} className="border border-neutral-200 rounded-xl p-3 space-y-3 bg-neutral-50/50">
                 {slots.length > 1 && (
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-neutral-700">Horario {i + 1}</p>
+                    <p className="text-xs font-bold text-neutral-700">{t('step1.scheduleNumber', { index: i + 1 })}</p>
                     <button type="button" onClick={() => removeSlot(i)} className="text-neutral-400 hover:text-red transition-colors">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -919,26 +935,26 @@ export default function CrearClaseForm({
                 )}
                 <div className="grid md:grid-cols-[1fr_21rem] gap-x-4 gap-y-3 items-end">
                   <div>
-                    <p className="text-xs font-semibold text-neutral-600 mb-1">Días de la semana</p>
+                    <p className="text-xs font-semibold text-neutral-600 mb-1">{t('step1.daysOfWeekLabel')}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {DAYS.map(d => (
                         <button key={d} type="button" onClick={() => toggleSlotDay(i, d)}
                           className={`text-xs px-2.5 py-1.5 rounded-full border-2 font-semibold transition-colors ${
                             slot.days.includes(d) ? 'bg-neutral-900 text-white border-neutral-900' : 'border-neutral-200 text-neutral-600 hover:border-neutral-900'
                           }`}>
-                          {d.slice(0, 3)}
+                          {translateDay(messages, d, true)}
                         </button>
                       ))}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <FieldLabel>Hora inicio</FieldLabel>
+                      <FieldLabel>{t('step1.startTimeLabel')}</FieldLabel>
                       <input type="time" className="input" value={slot.startTime}
                         onChange={e => updateSlot(i, 'startTime', e.target.value)} />
                     </div>
                     <div>
-                      <FieldLabel>Hora fin</FieldLabel>
+                      <FieldLabel>{t('step1.endTimeLabel')}</FieldLabel>
                       <input type="time" className="input" value={slot.endTime}
                         onChange={e => updateSlot(i, 'endTime', e.target.value)} />
                     </div>
@@ -946,7 +962,11 @@ export default function CrearClaseForm({
                 </div>
                 {slot.days.length > 0 && (
                   <p className="text-xs text-neutral-600">
-                    Los <span className="font-semibold">{slot.days.join(', ')}</span> de {slot.startTime} a {slot.endTime}
+                    {t('step1.monthlySummary', {
+                      days: slot.days.map(d => translateDay(messages, d)).join(', '),
+                      start: slot.startTime,
+                      end: slot.endTime,
+                    })}
                   </p>
                 )}
               </div>
@@ -954,7 +974,7 @@ export default function CrearClaseForm({
           </div>
           <button type="button" onClick={addSlot}
             className="flex items-center gap-1.5 text-xs text-neutral-900 font-semibold hover:bg-neutral-100 px-3 py-1.5 rounded-lg transition-colors border border-neutral-200">
-            <Plus className="w-3.5 h-3.5" /> Agregar otro horario
+            <Plus className="w-3.5 h-3.5" /> {t('step1.addSchedule')}
           </button>
           {!isEdit && form.startDate && form.endDate && (
             <YearMonthPicker
@@ -975,12 +995,12 @@ export default function CrearClaseForm({
         <>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <FieldLabel>Inicio del rango</FieldLabel>
+              <FieldLabel>{t('step1.rangeStartLabel')}</FieldLabel>
               <input type="date" className="input" value={form.startDate}
                 onChange={e => set('startDate', e.target.value)} />
             </div>
             <div>
-              <FieldLabel>Fin del rango</FieldLabel>
+              <FieldLabel>{t('step1.rangeEndLabel')}</FieldLabel>
               <input type="date" className="input" value={form.endDate}
                 onChange={e => set('endDate', e.target.value)} />
             </div>
@@ -988,20 +1008,20 @@ export default function CrearClaseForm({
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold text-neutral-700">Segmentos de horario</p>
+              <p className="text-xs font-bold text-neutral-700">{t('step1.segmentsTitle')}</p>
               <button type="button" onClick={addSlot}
                 className="flex items-center gap-1.5 text-xs text-neutral-900 font-semibold hover:bg-neutral-100 px-3 py-1.5 rounded-lg transition-colors border border-neutral-200">
-                <Plus className="w-3.5 h-3.5" /> Agregar segmento
+                <Plus className="w-3.5 h-3.5" /> {t('step1.addSegment')}
               </button>
             </div>
             <p className="text-xs text-neutral-400 mb-3">
-              Cada segmento define un rango de fechas + días + horario. Útil para saltar semanas o cambiar horarios dentro del período.
+              {t('step1.segmentsHint')}
             </p>
             <div className="space-y-4">
               {slots.map((slot, i) => (
                 <div key={i} className="border border-neutral-200 rounded-xl p-4 space-y-4 bg-neutral-50/50">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-neutral-700">Segmento {i + 1}</p>
+                    <p className="text-xs font-bold text-neutral-700">{t('step1.segmentNumber', { index: i + 1 })}</p>
                     {slots.length > 1 && (
                       <button type="button" onClick={() => removeSlot(i)} className="text-neutral-400 hover:text-red transition-colors">
                         <Trash2 className="w-4 h-4" />
@@ -1010,46 +1030,46 @@ export default function CrearClaseForm({
                   </div>
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">Desde</p>
+                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">{t('step1.fromLabel')}</p>
                       <input type="date" className="input" value={slot.startDate ?? ''}
                         onChange={e => updateSlot(i, 'startDate', e.target.value)} />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">Hasta</p>
+                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">{t('step1.toLabel')}</p>
                       <input type="date" className="input" value={slot.endDate ?? ''}
                         onChange={e => updateSlot(i, 'endDate', e.target.value)} />
                     </div>
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-neutral-600 mb-2">Días</p>
+                    <p className="text-xs font-semibold text-neutral-600 mb-2">{t('step1.daysLabel')}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {DAYS.map(d => (
                         <button key={d} type="button" onClick={() => toggleSlotDay(i, d)}
                           className={`text-xs px-2.5 py-1.5 rounded-full border border-neutral-900 font-semibold transition-colors ${
                             slot.days.includes(d) ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-50'
                           }`}>
-                          {d.slice(0, 3)}
+                          {translateDay(messages, d, true)}
                         </button>
                       ))}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">Hora inicio</p>
+                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">{t('step1.startTimeLabel')}</p>
                       <input type="time" className="input" value={slot.startTime}
                         onChange={e => updateSlot(i, 'startTime', e.target.value)} />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">Hora fin</p>
+                      <p className="text-xs font-semibold text-neutral-600 mb-1.5">{t('step1.endTimeLabel')}</p>
                       <input type="time" className="input" value={slot.endTime}
                         onChange={e => updateSlot(i, 'endTime', e.target.value)} />
                     </div>
                   </div>
                   {(slot.startDate || slot.days.length > 0) && (
                     <p className="text-xs text-neutral-600 bg-white px-3 py-2.5 rounded-lg border border-neutral-200">
-                      {slot.startDate && <>Del {slot.startDate} al {slot.endDate || slot.startDate}, </>}
-                      {slot.days.length > 0 && <>los <span className="font-semibold">{slot.days.join(', ')}</span> </>}
-                      de {slot.startTime} a {slot.endTime}
+                      {slot.startDate && t('step1.segmentDateRange', { start: slot.startDate, end: slot.endDate || slot.startDate })}
+                      {slot.days.length > 0 && t('step1.segmentDaysPrefix', { days: slot.days.map(d => translateDay(messages, d)).join(', ') })}
+                      {t('step1.segmentTimeRange', { start: slot.startTime, end: slot.endTime })}
                     </p>
                   )}
                 </div>
@@ -1061,11 +1081,11 @@ export default function CrearClaseForm({
 
       {/* Modality — 2 options only */}
       <div>
-        <FieldLabel>Modalidad</FieldLabel>
+        <FieldLabel>{t('step1.modalityLabel')}</FieldLabel>
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           {[
-            { value: 'Presencial', label: 'Presencial', desc: 'En un estudio o academia', icon: MapPin },
-            { value: 'Online', label: 'Online', desc: 'Por videollamada', icon: Monitor },
+            { value: 'Presencial', icon: MapPin },
+            { value: 'Online', icon: Monitor },
           ].map(opt => (
             <button key={opt.value} type="button" onClick={() => set('modality', opt.value)}
               className={`text-left px-3 py-2.5 rounded-xl border-2 transition-[border-color,background-color] flex items-center gap-3 ${
@@ -1073,8 +1093,8 @@ export default function CrearClaseForm({
               }`}>
               <opt.icon className={`w-5 h-5 shrink-0 ${form.modality === opt.value ? 'text-primary' : 'text-neutral-400'}`} />
               <div>
-                <p className="font-bold text-sm text-neutral-900">{opt.label}</p>
-                <p className="hidden sm:block text-xs text-neutral-600">{opt.desc}</p>
+                <p className="font-bold text-sm text-neutral-900">{t(`step1.modalities.${opt.value}.label`)}</p>
+                <p className="hidden sm:block text-xs text-neutral-600">{t(`step1.modalities.${opt.value}.desc`)}</p>
               </div>
             </button>
           ))}
@@ -1084,12 +1104,12 @@ export default function CrearClaseForm({
       {/* Location — address first */}
       {form.modality !== 'Online' && (
         <div className="space-y-3 border border-neutral-200 rounded-xl p-3 sm:p-4 bg-neutral-50/50">
-          <p className="text-xs font-bold text-neutral-700">Ubicación presencial</p>
+          <p className="text-xs font-bold text-neutral-700">{t('step1.inPersonLocationTitle')}</p>
           <div>
-            <FieldLabel>Dirección</FieldLabel>
+            <FieldLabel>{t('step1.addressLabel')}</FieldLabel>
             <PlacesAddressField
               value={form.address}
-              placeholder="Ej: Av. Benavides 1234, piso 3"
+              placeholder={t('step1.addressPlaceholder')}
               onManualChange={v => {
                 set('address', v);
                 set('placeId', '');
@@ -1112,38 +1132,38 @@ export default function CrearClaseForm({
             />
             {fieldErrors.address && <p className="text-xs text-red mt-1">{fieldErrors.address}</p>}
             {!addressFallback && (fieldErrors.city || fieldErrors.district) && (
-              <p className="text-xs text-red mt-1">No se pudo determinar la ciudad/distrito de esa dirección — elegí otra opción de la lista de Google.</p>
+              <p className="text-xs text-red mt-1">{t('step1.googleAddressError')}</p>
             )}
           </div>
           {addressFallback && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <FieldLabel>Ciudad</FieldLabel>
+                <FieldLabel>{t('step1.cityLabel')}</FieldLabel>
                 <input className="input" value={form.city} onChange={e => set('city', e.target.value)}
-                  placeholder="Ej: Lima" />
+                  placeholder={t('step1.cityPlaceholder')} />
                 {fieldErrors.city && <p className="text-xs text-red mt-1">{fieldErrors.city}</p>}
               </div>
               <div>
-                <FieldLabel>Distrito</FieldLabel>
+                <FieldLabel>{t('step1.districtLabel')}</FieldLabel>
                 <input className="input" value={form.district} onChange={e => set('district', e.target.value)}
-                  placeholder="Ej: Miraflores" />
+                  placeholder={t('step1.districtPlaceholder')} />
                 {fieldErrors.district && <p className="text-xs text-red mt-1">{fieldErrors.district}</p>}
               </div>
               <p className="col-span-2 text-xs text-neutral-400">
-                No pudimos cargar el buscador de direcciones — completa ciudad y distrito manualmente.
+                {t('step1.manualAddressHint')}
               </p>
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
             <div>
-              <FieldLabel>Nombre del local <span className="font-normal text-neutral-400">(opcional)</span></FieldLabel>
+              <FieldLabel>{t('step1.venueNameLabel')} <span className="font-normal text-neutral-400">{t('superuser.optional')}</span></FieldLabel>
               <input className="input" value={form.venueName} onChange={e => set('venueName', e.target.value)}
-                placeholder="Ej: Danxestudio" />
+                placeholder={t('step1.venueNamePlaceholder')} />
             </div>
             <div>
-              <FieldLabel>Referencia <span className="font-normal text-neutral-400">(opcional)</span></FieldLabel>
+              <FieldLabel>{t('step1.referenceLabel')} <span className="font-normal text-neutral-400">{t('superuser.optional')}</span></FieldLabel>
               <input className="input" value={form.reference} onChange={e => set('reference', e.target.value)}
-                placeholder="Ej: Frente al parque Kennedy" />
+                placeholder={t('step1.referencePlaceholder')} />
             </div>
           </div>
         </div>
@@ -1151,25 +1171,25 @@ export default function CrearClaseForm({
 
       {form.modality !== 'Presencial' && (
         <div className="space-y-3 border border-neutral-200 rounded-xl p-3 sm:p-4 bg-neutral-50/50">
-          <p className="text-xs font-bold text-neutral-700">Acceso online</p>
+          <p className="text-xs font-bold text-neutral-700">{t('step1.onlineAccessTitle')}</p>
           <div className="grid md:grid-cols-[14rem_1fr] gap-x-4 gap-y-3">
           <div>
-            <FieldLabel>Plataforma</FieldLabel>
+            <FieldLabel>{t('step1.platformLabel')}</FieldLabel>
             <NativeSelect value={form.platform} onChange={e => set('platform', e.target.value)}>
-              <option value="">Seleccionar…</option>
-              <option>Zoom</option>
-              <option>Google Meet</option>
-              <option>Otra</option>
+              <option value="">{t('step1.platformPlaceholder')}</option>
+              <option value="Zoom">Zoom</option>
+              <option value="Google Meet">Google Meet</option>
+              <option value="Otra">{t('step1.platformOther')}</option>
             </NativeSelect>
           </div>
           <div>
-            <FieldLabel>Enlace de acceso</FieldLabel>
+            <FieldLabel>{t('step1.accessLinkLabel')}</FieldLabel>
             <input className="input" value={form.accessLink} onChange={e => set('accessLink', e.target.value)}
               placeholder="https://zoom.us/j/..." />
             {fieldErrors.accessLink && <p className="text-xs text-red mt-1">{fieldErrors.accessLink}</p>}
           </div>
           </div>
-          <Hint>Por seguridad, este enlace es privado y no se muestra en el perfil público. Compártelo con los alumnos confirmados.</Hint>
+          <Hint>{t('step1.accessLinkHint')}</Hint>
         </div>
       )}
     </div>
@@ -1188,13 +1208,13 @@ export default function CrearClaseForm({
       <div className="grid lg:grid-cols-2 gap-x-8 gap-y-5">
         {/* Columna izquierda: precio, cupos y contacto */}
         <div className="space-y-4">
-          <ColTitle>Precio y cupos</ColTitle>
+          <ColTitle>{t('step2.pricingSection')}</ColTitle>
 
           <div>
-            <FieldLabel>Tipo de precio</FieldLabel>
+            <FieldLabel>{t('step2.priceTypeLabel')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {['Gratis', 'Por clase', 'Mensual', 'Paquete'].map(pt => (
-                <Pill key={pt} active={form.priceType === pt} onClick={() => set('priceType', pt)}>{pt}</Pill>
+              {(['Gratis', 'Por clase', 'Mensual', 'Paquete'] as const).map(pt => (
+                <Pill key={pt} active={form.priceType === pt} onClick={() => set('priceType', pt)}>{t(`step2.priceTypes.${pt}`)}</Pill>
               ))}
             </div>
           </div>
@@ -1203,7 +1223,7 @@ export default function CrearClaseForm({
             {form.priceType !== 'Gratis' && (
               <>
                 <div>
-                  <FieldLabel>Precio base</FieldLabel>
+                  <FieldLabel>{t('step2.basePriceLabel')}</FieldLabel>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-neutral-600 font-bold pointer-events-none select-none">
                       {currSymbol}
@@ -1221,14 +1241,14 @@ export default function CrearClaseForm({
                   {fieldErrors.price && <p className="text-xs text-red mt-1">{fieldErrors.price}</p>}
                 </div>
                 <div>
-                  <FieldLabel>Moneda</FieldLabel>
+                  <FieldLabel>{t('step2.currencyLabel')}</FieldLabel>
                   <CurrencySelect
                     value={form.currency}
                     onChange={val => set('currency', val)}
                   />
                 </div>
                 <div>
-                  <FieldLabel>Precio preventa <span className="font-normal text-neutral-400">(opcional)</span></FieldLabel>
+                  <FieldLabel>{t('step2.offerPriceLabel')} <span className="font-normal text-neutral-400">{t('superuser.optional')}</span></FieldLabel>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-neutral-600 font-bold pointer-events-none select-none">
                       {currSymbol}
@@ -1247,12 +1267,12 @@ export default function CrearClaseForm({
               </>
             )}
             <div>
-              <FieldLabel>Cupos máximos</FieldLabel>
+              <FieldLabel>{t('step2.maxSpotsLabel')}</FieldLabel>
               <input type="number" className="input" value={form.maxSpots}
-                onChange={e => set('maxSpots', e.target.value)} placeholder="Ej: 20" min={1} />
+                onChange={e => set('maxSpots', e.target.value)} placeholder={t('step2.maxSpotsPlaceholder')} min={1} />
             </div>
             {form.priceType !== 'Gratis' && (
-              <p className="col-span-2 text-[11px] text-neutral-400 -mt-1">Preventa: deja vacío si no hay descuento; el precio base se mostrará tachado.</p>
+              <p className="col-span-2 text-[11px] text-neutral-400 -mt-1">{t('step2.offerPriceHint')}</p>
             )}
           </div>
 
@@ -1260,11 +1280,11 @@ export default function CrearClaseForm({
             <div className="border border-neutral-200 rounded-xl p-3 space-y-1">
               <p className="text-xs font-bold text-neutral-900 flex items-center gap-1.5">
                 <ExternalLink className="w-3.5 h-3.5 text-primary" />
-                Publicación informativa (Organizador externo)
+                {t('step2.externalInfoTitle')}
               </p>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Canal oficial:{' '}
-                <span className="font-semibold text-neutral-900 break-all">{form.externalInfoUrl || '(define el enlace en el Paso 1)'}</span>
+                {t('step2.officialChannel')}{' '}
+                <span className="font-semibold text-neutral-900 break-all">{form.externalInfoUrl || t('step2.defineInStep1')}</span>
                 {form.externalWhatsapp && (
                   <>
                     {' · '}WhatsApp: <span className="font-semibold text-neutral-900">{form.externalWhatsapp}</span>
@@ -1279,28 +1299,24 @@ export default function CrearClaseForm({
             </div>
           ) : (
             <div>
-              <FieldLabel>Modalidad de contacto</FieldLabel>
+              <FieldLabel>{t('step2.contactModeLabel')}</FieldLabel>
               <div className="grid grid-cols-3 gap-2">
-                {[
-                  { value: 'whatsapp', label: 'WhatsApp', desc: 'Los alumnos te contactan por WhatsApp' },
-                  { value: 'instagram', label: 'Instagram', desc: 'Los alumnos te escriben por Instagram' },
-                  { value: 'both', label: 'Ambos', desc: 'Los alumnos pueden contactarte por WhatsApp e Instagram' },
-                ].map(opt => (
-                  <label key={opt.value} title={opt.desc}
+                {(['whatsapp', 'instagram', 'both'] as const).map(val => (
+                  <label key={val} title={t(`step2.contactModes.${val}.desc`)}
                     className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border-2 cursor-pointer transition-[border-color,background-color] ${
-                      form.contactMode === opt.value ? 'border-primary bg-primary-bg' : 'border-neutral-200 hover:bg-neutral-50'
+                      form.contactMode === val ? 'border-primary bg-primary-bg' : 'border-neutral-200 hover:bg-neutral-50'
                     }`}>
-                    <input type="radio" name="contactMode" value={opt.value}
-                      checked={form.contactMode === opt.value} onChange={() => set('contactMode', opt.value)}
+                    <input type="radio" name="contactMode" value={val}
+                      checked={form.contactMode === val} onChange={() => set('contactMode', val)}
                       className="accent-primary shrink-0" />
-                    <span className="text-[13px] font-semibold text-neutral-900 leading-tight">{opt.label}</span>
+                    <span className="text-[13px] font-semibold text-neutral-900 leading-tight">{t(`step2.contactModes.${val}.label`)}</span>
                   </label>
                 ))}
               </div>
               <Hint>
                 {isSuperuser
-                  ? 'El profesor o academia asignado debe tener configurado su WhatsApp o Instagram en el perfil.'
-                  : 'Debes tener configurado tu WhatsApp o Instagram en el perfil.'}
+                  ? t('step2.contactHintSuperuser')
+                  : t('step2.contactHintSelf')}
               </Hint>
             </div>
           )}
@@ -1308,62 +1324,62 @@ export default function CrearClaseForm({
 
         {/* Columna derecha: detalles de la clase */}
         <div className="space-y-4">
-          <ColTitle>Detalles de la clase</ColTitle>
+          <ColTitle>{t('step2.detailsSection')}</ColTitle>
 
           <div>
-            <FieldLabel>Calzado recomendado</FieldLabel>
+            <FieldLabel>{t('step2.footwearLabel')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {['Zapatillas', 'Tacos / heels', 'Medias', 'Zapatos de salsa', 'Zapatos de ballet', 'Otro'].map(opt => (
+              {(['Zapatillas', 'Tacos / heels', 'Medias', 'Zapatos de salsa', 'Zapatos de ballet', 'Otro'] as const).map(opt => (
                 <Pill key={opt} active={form.footwear.includes(opt)} onClick={() => {
                   const list = form.footwear.includes(opt)
                     ? form.footwear.filter(x => x !== opt)
                     : [...form.footwear, opt];
                   set('footwear', list);
-                }}>{opt}</Pill>
+                }}>{t(`step2.footwearOptions.${opt}`)}</Pill>
               ))}
             </div>
           </div>
 
           <div>
-            <FieldLabel>Ropa recomendada</FieldLabel>
+            <FieldLabel>{t('step2.clothingLabel')}</FieldLabel>
             <input className="input" value={form.clothing} onChange={e => set('clothing', e.target.value)}
-              placeholder="Ej: Ropa cómoda y transpirable" />
+              placeholder={t('step2.clothingPlaceholder')} />
           </div>
 
           <div>
-            <FieldLabel>Requisitos previos</FieldLabel>
+            <FieldLabel>{t('step2.prerequisitesLabel')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {['Sin experiencia previa', 'Experiencia previa', 'Evaluación previa'].map(opt => (
+              {(['Sin experiencia previa', 'Experiencia previa', 'Evaluación previa'] as const).map(opt => (
                 <Pill key={opt} active={form.prerequisites.includes(opt)} onClick={() => {
                   const list = form.prerequisites.includes(opt)
                     ? form.prerequisites.filter(x => x !== opt)
                     : [...form.prerequisites, opt];
                   set('prerequisites', list);
-                }}>{opt}</Pill>
+                }}>{t(`step2.prerequisitesOptions.${opt}`)}</Pill>
               ))}
             </div>
           </div>
 
           <div>
-            <FieldLabel>Edad recomendada</FieldLabel>
+            <FieldLabel>{t('step2.ageGroupLabel')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {['Apto para todos', 'Niños', 'Mayor +18 años'].map(opt => (
-                <Pill key={opt} active={form.ageGroup === opt} onClick={() => set('ageGroup', form.ageGroup === opt ? '' : opt)}>{opt}</Pill>
+              {(['Apto para todos', 'Niños', 'Mayor +18 años'] as const).map(opt => (
+                <Pill key={opt} active={form.ageGroup === opt} onClick={() => set('ageGroup', form.ageGroup === opt ? '' : opt)}>{t(`step2.ageGroupOptions.${opt}`)}</Pill>
               ))}
             </div>
           </div>
 
           <div>
-            <FieldLabel>Qué llevar</FieldLabel>
+            <FieldLabel>{t('step2.toBringLabel')}</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {['Agua', 'Toalla', 'Rodilleras', 'Mat', 'Otro'].map(opt => (
+              {(['Agua', 'Toalla', 'Rodilleras', 'Mat', 'Otro'] as const).map(opt => (
                 <Pill key={opt} active={form.toBring.includes(opt)} onClick={() => {
                   const list = form.toBring.includes(opt)
                     ? form.toBring.filter(x => x !== opt)
                     : [...form.toBring, opt];
                   set('toBring', list);
                   if (opt === 'Otro' && form.toBring.includes('Otro')) setCustomToBring('');
-                }}>{opt}</Pill>
+                }}>{t(`step2.toBringOptions.${opt}`)}</Pill>
               ))}
             </div>
             {otherSelected && (
@@ -1372,7 +1388,7 @@ export default function CrearClaseForm({
                   className="input"
                   value={customToBring}
                   onChange={e => setCustomToBring(e.target.value)}
-                  placeholder="Especificar qué llevar…"
+                  placeholder={t('step2.customToBringPlaceholder')}
                   maxLength={60}
                   autoFocus
                 />
@@ -1391,24 +1407,27 @@ export default function CrearClaseForm({
       ? parseSeriesMonths(JSON.stringify(form.seriesMonths), limaToday(), form.startDate)
       : [];
     const seriesCount = seriesValid.length;
-    const seriesLabels = seriesValid.map(m => monthLabel(m, { short: true })).join(', ');
+    const seriesLabels = seriesValid
+      .map(m => getLocalizedShortMonth(Number(m.slice(5, 7)) - 1, locale))
+      .join(', ');
     const currSymbol = getCurrencySymbol(form.currency);
     const space = /[a-zA-Z]$/.test(currSymbol) ? ' ' : '';
+    const priceTypeLabel = t(`step2.priceTypes.${form.priceType}`);
     const priceLabel = form.priceType === 'Gratis'
-      ? 'Gratis'
+      ? priceTypeLabel
       : form.price
-        ? `${currSymbol}${space}${form.price} (${form.priceType})${form.offerPrice ? ` → preventa ${currSymbol}${space}${form.offerPrice}` : ''}`
+        ? `${currSymbol}${space}${form.price} (${priceTypeLabel})${form.offerPrice ? t('step3.presaleArrow', { price: `${currSymbol}${space}${form.offerPrice}` }) : ''}`
         : '—';
     const locationLabel = form.modality !== 'Online'
       ? [form.address, form.district, form.city].filter(Boolean).join(', ') || '—'
-      : form.platform || '—';
+      : (form.platform === 'Otra' ? t('step1.platformOther') : form.platform) || '—';
     const slotsLabel = slots.map(s => {
       // "Clase única" doesn't collect a weekday — derive it from startDate to
       // match what the server stores, instead of showing a blank "—".
-      let days = s.days.join(', ');
+      let days = s.days.map(d => translateDay(messages, d)).join(', ');
       if (!days && form.recurrence === 'unica' && form.startDate) {
         const dayOfWeek = (new Date(`${form.startDate}T12:00:00`).getDay() + 6) % 7;
-        days = DAYS[dayOfWeek];
+        days = translateDay(messages, DAYS[dayOfWeek]);
       }
       days = days || '—';
       const range = s.startDate ? `${s.startDate}${s.endDate && s.endDate !== s.startDate ? ` – ${s.endDate}` : ''}, ` : '';
@@ -1423,36 +1442,36 @@ export default function CrearClaseForm({
             ...(isSuperuser
               ? [
                   {
-                    label: 'Asignación',
+                    label: t('step3.rows.assignment'),
                     value:
                       form.superuserMode === 'external'
-                        ? `${form.externalOrganizerName || '—'} (Organizador externo)`
+                        ? `${form.externalOrganizerName || '—'} (${t('step3.externalOrganizerSuffix')})`
                         : selectedAssignableProfile
-                          ? `${selectedAssignableProfile.name} (${selectedAssignableProfile.role === 'academia' ? 'Academia' : 'Profesor'})`
+                          ? `${selectedAssignableProfile.name} (${selectedAssignableProfile.role === 'academia' ? t('superuser.roleAcademia') : t('superuser.roleProfesor')})`
                           : '—',
                   },
                 ]
               : []),
-            { label: 'Tipo', value: form.type },
-            { label: 'Título', value: form.title || '—' },
+            { label: t('step3.rows.type'), value: t(`step0.types.${form.type}.label`) },
+            { label: t('step3.rows.title'), value: form.title || '—' },
             {
-              label: 'Estilo',
+              label: t('step3.rows.style'),
               value: (() => {
                 const selected = styleOptions.find(s => s.name === form.style);
                 return selected ? translateStyleName(selected, locale) : (form.style || '—');
               })(),
             },
-            { label: 'Nivel', value: form.level || '—' },
+            { label: t('step3.rows.level'), value: form.level ? translateLevel(messages, form.level) : '—' },
             ...(seriesCount > 0
-              ? [{ label: 'Copias', value: `${seriesCount} ${seriesCount === 1 ? 'mes' : 'meses'}: ${seriesLabels}` }]
+              ? [{ label: t('step3.rows.copies'), value: t('step3.copiesValue', { count: seriesCount, labels: seriesLabels }) }]
               : []),
-            { label: 'Recurrencia', value: form.recurrence === 'unica' ? 'Clase única' : form.recurrence === 'mensual' ? 'Mensual' : 'Personalizado' },
-            { label: 'Modalidad', value: form.modality },
-            { label: 'Ubicación', value: locationLabel },
-            { label: 'Horarios', value: slotsLabel },
-            { label: 'Precio', value: priceLabel },
+            { label: t('step3.rows.recurrence'), value: t(`step1.recurrence.${form.recurrence === 'unica' ? 'unica' : form.recurrence === 'mensual' ? 'mensual' : 'personalizado'}`) },
+            { label: t('step3.rows.modality'), value: t(`step1.modalities.${form.modality === 'Online' ? 'Online' : 'Presencial'}.label`) },
+            { label: t('step3.rows.location'), value: locationLabel },
+            { label: t('step3.rows.schedules'), value: slotsLabel },
+            { label: t('step3.rows.price'), value: priceLabel },
             {
-              label: isSuperuser && form.superuserMode === 'external' ? 'Más info' : 'Contacto',
+              label: isSuperuser && form.superuserMode === 'external' ? t('step3.rows.moreInfo') : t('step3.rows.contact'),
               value:
                 isSuperuser && form.superuserMode === 'external'
                   ? [
@@ -1461,12 +1480,12 @@ export default function CrearClaseForm({
                       form.externalInstagram ? `IG: ${form.externalInstagram}` : '',
                     ].filter(Boolean).join(' · ') || '—'
                   : form.contactMode === 'both'
-                    ? 'WhatsApp e Instagram'
+                    ? t('step3.contactBoth')
                     : form.contactMode === 'instagram'
                       ? 'Instagram'
                       : 'WhatsApp',
             },
-            { label: 'Cupos', value: form.maxSpots ? `${form.maxSpots} cupos` : '—' },
+            { label: t('step3.rows.spots'), value: form.maxSpots ? t('step3.spotsValue', { count: form.maxSpots }) : '—' },
           ].map(row => (
             <div key={row.label} className="flex gap-3 px-3 py-2 border-b border-neutral-100 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
               <span className="text-xs font-bold text-neutral-600 w-20 shrink-0 pt-0.5">{row.label}</span>
@@ -1476,7 +1495,7 @@ export default function CrearClaseForm({
         </div>
         {seriesCount > 0 && (
           <p className="text-[11px] leading-snug text-neutral-500">
-            Al publicar, las copias quedan en borrador y se publican solas 14 días antes de cada inicio. Si guardas como borrador, tampoco se publican solas.
+            {t('step3.seriesPublishNote')}
           </p>
         )}
         </div>
@@ -1484,7 +1503,7 @@ export default function CrearClaseForm({
         <div className="space-y-4">
           {coverImageUrl ? (
             <div>
-              <p className="text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">Imagen de portada</p>
+              <p className="text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">{t('step3.coverTitle')}</p>
               <div className="rounded-xl border border-neutral-200 overflow-hidden">
                 <ImagePositionPicker
                   src={coverImageUrl}
@@ -1499,7 +1518,7 @@ export default function CrearClaseForm({
             </div>
           ) : (
             <p className="text-xs text-red bg-red-bg border border-red rounded-lg px-3 py-2">
-              La imagen de portada es obligatoria para publicar. Agrega una foto en el paso &quot;Información básica&quot;.
+              {t('step3.coverRequired')}
             </p>
           )}
 
@@ -1507,17 +1526,17 @@ export default function CrearClaseForm({
             <div className="bg-amber-bg border border-amber rounded-xl p-3 flex items-start gap-3">
               <span className="text-xl shrink-0">⏳</span>
               <div>
-                <p className="text-xs font-bold text-amber-text mb-0.5">Academia en proceso de revisión</p>
+                <p className="text-xs font-bold text-amber-text mb-0.5">{t('step3.academiaPendingTitle')}</p>
                 <p className="text-xs text-amber-text leading-relaxed">
-                  Tu cuenta de academia está siendo revisada por el equipo de Kynea. Por ahora solo puedes guardar tus clases como borrador. En cuanto sea aprobada, podrás publicarlas con un solo clic.
+                  {t('step3.academiaPendingBody')}
                 </p>
               </div>
             </div>
           ) : (
             <div className="bg-amber-bg border border-amber rounded-xl p-3">
-              <p className="text-xs font-bold text-amber-text mb-1">💡 Consejo</p>
+              <p className="text-xs font-bold text-amber-text mb-1">{t('step3.tipTitle')}</p>
               <p className="text-xs text-amber-text">
-                Puedes guardar como borrador y publicar después. Una vez activa, tu clase aparecerá en el buscador de Kynea.
+                {t('step3.tipBody')}
               </p>
             </div>
           )}
@@ -1527,7 +1546,7 @@ export default function CrearClaseForm({
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-  const isLastStep = step === STEPS.length - 1;
+  const isLastStep = step === steps.length - 1;
   // Editing (or duplicating, which lands here with a fresh classId) an
   // existing class shouldn't gate saving behind walking through every
   // remaining step — a one-field tweak on step 0 should be savable right away.
@@ -1540,7 +1559,7 @@ export default function CrearClaseForm({
         <p className="text-[13px] text-red font-medium flex items-center gap-1.5 animate-fade-in">
           {contactGateError.message}
           <Link href={contactGateError.href} className="underline font-bold whitespace-nowrap">
-            Completar perfil
+            {t('footer.completeProfile')}
           </Link>
         </p>
       )}
@@ -1554,16 +1573,16 @@ export default function CrearClaseForm({
   const footer = (
     <div className="flex items-center justify-between gap-2 sm:gap-3">
       {step === 0 ? (
-        <Link href="/dashboard/mis-clases" className={`btn-outline ${BTN}`}>Cancelar</Link>
+        <Link href="/dashboard/mis-clases" className={`btn-outline ${BTN}`}>{t('footer.cancel')}</Link>
       ) : (
-        <button type="button" onClick={goBack} aria-label="Atrás" className={`btn-outline flex items-center gap-2 ${BTN}`}>
-          <ChevronLeft className="w-4 h-4" /> <span className="hidden sm:inline">Atrás</span>
+        <button type="button" onClick={goBack} aria-label={t('footer.back')} className={`btn-outline flex items-center gap-2 ${BTN}`}>
+          <ChevronLeft className="w-4 h-4" /> <span className="hidden sm:inline">{t('footer.back')}</span>
         </button>
       )}
 
       {!showFinalize ? (
         <button type="button" onClick={goNext} className={`btn-dark flex items-center gap-2 ${BTN}`}>
-          Continuar <ChevronRight className="w-4 h-4" />
+          {t('footer.continue')} <ChevronRight className="w-4 h-4" />
         </button>
       ) : isLastStep ? (
         <div className="flex gap-2 sm:gap-3 min-w-0">
@@ -1581,16 +1600,16 @@ export default function CrearClaseForm({
                   <Save className="w-4 h-4" />
                 )}
                 {pendingAction === 'draft'
-                  ? (classId ? 'Guardando cambios…' : 'Guardando borrador…')
-                  : (classId ? 'Guardar cambios' : 'Guardar borrador')}
+                  ? (classId ? t('footer.savingChanges') : t('footer.savingDraft'))
+                  : (classId ? t('footer.saveChanges') : t('footer.saveDraft'))}
               </button>
               <button
                 type="button"
                 disabled
-                title="Tu cuenta de academia está en proceso de revisión"
+                title={t('footer.academiaPendingTitle')}
                 className={`btn-outline flex items-center gap-2 ${BTN}`}
               >
-                Publicar clase <span className="text-[10px] bg-amber-bg text-amber-text font-bold px-1.5 py-0.5 rounded">En revisión</span>
+                {t('footer.publishClass')} <span className="text-[10px] bg-amber-bg text-amber-text font-bold px-1.5 py-0.5 rounded">{t('footer.inReview')}</span>
               </button>
             </>
           ) : (
@@ -1607,8 +1626,8 @@ export default function CrearClaseForm({
                   <Save className="w-4 h-4" />
                 )}
                 {pendingAction === 'draft'
-                  ? (classId ? 'Guardando cambios…' : 'Guardando borrador…')
-                  : (classId ? 'Guardar cambios' : 'Guardar borrador')}
+                  ? (classId ? t('footer.savingChanges') : t('footer.savingDraft'))
+                  : (classId ? t('footer.saveChanges') : t('footer.saveDraft'))}
               </button>
               <button
                 type="button"
@@ -1618,8 +1637,8 @@ export default function CrearClaseForm({
               >
                 {pendingAction === 'published' && <Loader2 className="w-4 h-4 animate-spin" />}
                 {pendingAction === 'published'
-                  ? (classId ? 'Guardando y publicando…' : 'Publicando clase…')
-                  : (classId ? 'Guardar y publicar' : 'Publicar clase')}
+                  ? (classId ? t('footer.savingAndPublishing') : t('footer.publishingClass'))
+                  : (classId ? t('footer.saveAndPublish') : t('footer.publishClass'))}
                 {pendingAction !== 'published' && <ChevronRight className="w-4 h-4" />}
               </button>
             </>
@@ -1638,10 +1657,10 @@ export default function CrearClaseForm({
             className={`text-sm font-semibold text-neutral-600 hover:text-neutral-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 ${isPending ? 'cursor-wait' : ''}`}
           >
             {pendingAction === 'draft' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {pendingAction === 'draft' ? 'Guardando cambios…' : 'Guardar cambios'}
+            {pendingAction === 'draft' ? t('footer.savingChanges') : t('footer.saveChanges')}
           </button>
           <button type="button" onClick={goNext} className={`btn-dark flex items-center gap-2 ${BTN}`}>
-            Continuar <ChevronRight className="w-4 h-4" />
+            {t('footer.continue')} <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -1650,8 +1669,8 @@ export default function CrearClaseForm({
 
   return (
     <WizardShell
-      title={classId ? 'Editar clase' : 'Crear clase'}
-      steps={STEPS}
+      title={classId ? t('editTitle') : t('createTitle')}
+      steps={steps}
       step={step}
       cancelHref="/dashboard/mis-clases"
       bannerOffset={academiaPending}

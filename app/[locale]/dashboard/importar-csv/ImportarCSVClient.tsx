@@ -24,16 +24,16 @@ interface ImportRow {
   precio_monto: string;
   estado: string;
   status: RowStatus;
-  errors: string[];
+  errorKeys: ('missingTitle' | 'invalidTime' | 'numericPrice' | 'missingDistrict')[];
 }
 
 const MOCK_PREVIEW: ImportRow[] = [
-  { row: 1, titulo: 'Salsa Básico', estilo: 'Salsa', nivel: 'Básico', dias: 'Lunes,Miércoles', hora_inicio: '19:00', precio_monto: '180', estado: 'active', status: 'ok', errors: [] },
-  { row: 2, titulo: '', estilo: 'Bachata', nivel: 'Inicial', dias: 'Martes,Viernes', hora_inicio: '20:00', precio_monto: '150', estado: 'draft', status: 'error', errors: ['Falta el título'] },
-  { row: 3, titulo: 'Hip Hop Freestyle', estilo: 'Hip Hop', nivel: 'Básico', dias: 'Sábado', hora_inicio: '25:00', precio_monto: '160', estado: 'active', status: 'error', errors: ['Formato de hora inválido (25:00)'] },
-  { row: 4, titulo: 'Heels Intermedio', estilo: 'Heels', nivel: 'Intermedio', dias: 'Viernes', hora_inicio: '18:00', precio_monto: 'cien', estado: 'active', status: 'error', errors: ['Precio debe ser numérico'] },
-  { row: 5, titulo: 'Ballet Clásico', estilo: 'Ballet', nivel: 'Avanzado', dias: 'Domingo', hora_inicio: '09:00', precio_monto: '200', estado: 'active', status: 'warning', errors: ['Distrito no especificado (recomendado)'] },
-  { row: 6, titulo: 'Jazz Funk Mix', estilo: 'Jazz Funk', nivel: 'Intermedio', dias: 'Lunes,Miércoles,Viernes', hora_inicio: '19:30', precio_monto: '190', estado: 'draft', status: 'ok', errors: [] },
+  { row: 1, titulo: 'Salsa Básico', estilo: 'Salsa', nivel: 'Básico', dias: 'Lunes,Miércoles', hora_inicio: '19:00', precio_monto: '180', estado: 'active', status: 'ok', errorKeys: [] },
+  { row: 2, titulo: '', estilo: 'Bachata', nivel: 'Inicial', dias: 'Martes,Viernes', hora_inicio: '20:00', precio_monto: '150', estado: 'draft', status: 'error', errorKeys: ['missingTitle'] },
+  { row: 3, titulo: 'Hip Hop Freestyle', estilo: 'Hip Hop', nivel: 'Básico', dias: 'Sábado', hora_inicio: '25:00', precio_monto: '160', estado: 'active', status: 'error', errorKeys: ['invalidTime'] },
+  { row: 4, titulo: 'Heels Intermedio', estilo: 'Heels', nivel: 'Intermedio', dias: 'Viernes', hora_inicio: '18:00', precio_monto: 'cien', estado: 'active', status: 'error', errorKeys: ['numericPrice'] },
+  { row: 5, titulo: 'Ballet Clásico', estilo: 'Ballet', nivel: 'Avanzado', dias: 'Domingo', hora_inicio: '09:00', precio_monto: '200', estado: 'active', status: 'warning', errorKeys: ['missingDistrict'] },
+  { row: 6, titulo: 'Jazz Funk Mix', estilo: 'Jazz Funk', nivel: 'Intermedio', dias: 'Lunes,Miércoles,Viernes', hora_inicio: '19:30', precio_monto: '190', estado: 'draft', status: 'ok', errorKeys: [] },
 ];
 
 type ImportStep = 'upload' | 'preview' | 'success';
@@ -75,11 +75,11 @@ export default function ImportarCSVClient() {
               <FileText className="w-6 h-6 text-neutral-900" />
             </div>
             <div className="flex-1">
-              <h3 className="text-lg font-bold text-neutral-900">¿Primera vez importando?</h3>
-              <p className="text-sm text-neutral-600 mt-0.5">Descarga nuestra plantilla CSV con las columnas correctas y ejemplos incluidos</p>
+              <h3 className="text-lg font-bold text-neutral-900">{t('firstTimeTitle')}</h3>
+              <p className="text-sm text-neutral-600 mt-0.5">{t('firstTimeSubtitle')}</p>
             </div>
             <button className="flex items-center gap-2 bg-neutral-900 hover:bg-neutral-700 text-white font-semibold text-sm px-4 py-2.5 rounded-btn transition-colors whitespace-nowrap">
-              <Download className="w-4 h-4" /> Descargar plantilla
+              <Download className="w-4 h-4" /> {t('downloadTemplate')}
             </button>
           </div>
 
@@ -103,21 +103,21 @@ export default function ImportarCSVClient() {
             <div className="w-16 h-16 bg-neutral-100 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Upload className="w-8 h-8 text-neutral-400" />
             </div>
-            <h3 className="text-lg font-bold text-neutral-900 mb-2">Arrastra tu archivo CSV aquí</h3>
-            <p className="text-sm text-neutral-600 mb-4">o haz clic para seleccionar</p>
+            <h3 className="text-lg font-bold text-neutral-900 mb-2">{t('dropTitle')}</h3>
+            <p className="text-sm text-neutral-600 mb-4">{t('dropSubtitle')}</p>
             <button className="text-sm font-semibold text-neutral-900 border border-neutral-200 px-6 py-2.5 rounded-btn hover:bg-neutral-100 transition-colors">
-              Seleccionar archivo
+              {t('selectFile')}
             </button>
           </div>
 
           {/* Requirements */}
           <div className="bg-white card-dash p-5">
-            <h3 className="text-lg font-bold text-neutral-900 mb-4">Requisitos del archivo</h3>
+            <h3 className="text-lg font-bold text-neutral-900 mb-4">{t('requirementsTitle')}</h3>
             <div className="grid sm:grid-cols-3 gap-4 mb-5">
               {[
-                { label: 'Formato', value: 'CSV (UTF-8)' },
-                { label: 'Máximo', value: '500 filas' },
-                { label: 'Separador', value: 'Coma (,)' },
+                { label: t('reqFormatLabel'), value: t('reqFormatValue') },
+                { label: t('reqMaxLabel'), value: t('reqMaxValue') },
+                { label: t('reqSeparatorLabel'), value: t('reqSeparatorValue') },
               ].map(req => (
                 <div key={req.label} className="bg-neutral-50 rounded-xl p-3 text-center">
                   <p className="text-xs text-neutral-600">{req.label}</p>
@@ -126,7 +126,7 @@ export default function ImportarCSVClient() {
               ))}
             </div>
 
-            <h4 className="text-sm font-semibold text-neutral-700 mb-2">Columnas del archivo</h4>
+            <h4 className="text-sm font-semibold text-neutral-700 mb-2">{t('columnsTitle')}</h4>
             <div className="flex flex-wrap gap-1.5">
               {CSV_COLUMNS.map(col => (
                 <span key={col} className="text-xs bg-neutral-100 text-neutral-600 px-2 py-1 rounded-full font-mono">{col}</span>
@@ -146,7 +146,7 @@ export default function ImportarCSVClient() {
             </div>
             <div className="flex-1">
               <p className="font-semibold text-neutral-900 text-sm">{fileName}</p>
-              <p className="text-xs text-neutral-600">{MOCK_PREVIEW.length} filas detectadas</p>
+              <p className="text-xs text-neutral-600">{t('rowsDetected', { count: MOCK_PREVIEW.length })}</p>
             </div>
             <button onClick={() => setImportStep('upload')} className="text-neutral-400 hover:text-neutral-600">
               <X className="w-5 h-5" />
@@ -157,15 +157,15 @@ export default function ImportarCSVClient() {
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-green-bg rounded-xl p-4 text-center">
               <p className="text-2xl font-black text-green-text">{validRows}</p>
-              <p className="text-xs text-green mt-0.5">Válidas</p>
+              <p className="text-xs text-green mt-0.5">{t('summary.valid')}</p>
             </div>
             <div className="bg-red-bg rounded-xl p-4 text-center">
               <p className="text-2xl font-black text-red">{errorRows}</p>
-              <p className="text-xs text-red mt-0.5">Con errores</p>
+              <p className="text-xs text-red mt-0.5">{t('summary.errors')}</p>
             </div>
             <div className="bg-amber-bg rounded-xl p-4 text-center">
               <p className="text-2xl font-black text-amber-text">{warningRows}</p>
-              <p className="text-xs text-amber mt-0.5">Con avisos</p>
+              <p className="text-xs text-amber mt-0.5">{t('summary.warnings')}</p>
             </div>
           </div>
 
@@ -173,8 +173,8 @@ export default function ImportarCSVClient() {
             <div className="bg-red-bg border border-red rounded-xl p-4 flex gap-3">
               <AlertCircle className="w-5 h-5 text-red shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-red-text">Se encontraron {errorRows} filas con errores</p>
-                <p className="text-xs text-red mt-0.5">Las filas con errores no se importarán. Corrígelas en tu archivo CSV y vuelve a subirlo.</p>
+                <p className="text-sm font-semibold text-red-text">{t('errorsBannerTitle', { count: errorRows })}</p>
+                <p className="text-xs text-red mt-0.5">{t('errorsBannerBody')}</p>
               </div>
             </div>
           )}
@@ -182,21 +182,21 @@ export default function ImportarCSVClient() {
           {/* Data table */}
           <div className="bg-white card-dash overflow-hidden">
             <div className="p-4 border-b border-neutral-100">
-              <h3 className="text-lg font-bold text-neutral-900">Vista previa de datos</h3>
+              <h3 className="text-lg font-bold text-neutral-900">{t('previewTitle')}</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="bg-neutral-50 text-left">
                     <th className="px-4 py-3 font-semibold text-neutral-600">#</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Título</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Estilo</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Nivel</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Días</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Hora</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Precio</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Estado</th>
-                    <th className="px-4 py-3 font-semibold text-neutral-600">Validación</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.title')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.style')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.level')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.days')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.time')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.price')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.status')}</th>
+                    <th className="px-4 py-3 font-semibold text-neutral-600">{t('table.validation')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-50">
@@ -204,7 +204,7 @@ export default function ImportarCSVClient() {
                     <tr key={row.row} className={row.status === 'error' ? 'bg-red-bg/40' : row.status === 'warning' ? 'bg-amber-bg/40' : ''}>
                       <td className="px-4 py-3 text-neutral-400">{row.row}</td>
                       <td className="px-4 py-3 font-medium text-neutral-900">
-                        {row.titulo || <span className="text-red italic">vacío</span>}
+                        {row.titulo || <span className="text-red italic">{t('table.empty')}</span>}
                       </td>
                       <td className="px-4 py-3 text-neutral-600">{row.estilo}</td>
                       <td className="px-4 py-3 text-neutral-600">{row.nivel}</td>
@@ -219,7 +219,7 @@ export default function ImportarCSVClient() {
                         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                           row.estado === 'active' ? 'bg-green-bg text-green-text' : 'bg-neutral-100 text-neutral-600'
                         }`}>
-                          {row.estado === 'active' ? 'Activa' : 'Borrador'}
+                          {row.estado === 'active' ? t('table.statusActive') : t('table.statusDraft')}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -229,13 +229,13 @@ export default function ImportarCSVClient() {
                         {row.status === 'error' && (
                           <div className="flex items-center gap-1">
                             <AlertCircle className="w-4 h-4 text-red shrink-0" />
-                            <span className="text-red text-xs">{row.errors[0]}</span>
+                            <span className="text-red text-xs">{t(`mockErrors.${row.errorKeys[0]}`)}</span>
                           </div>
                         )}
                         {row.status === 'warning' && (
                           <div className="flex items-center gap-1">
                             <AlertCircle className="w-4 h-4 text-amber shrink-0" />
-                            <span className="text-amber text-xs">{row.errors[0]}</span>
+                            <span className="text-amber text-xs">{t(`mockErrors.${row.errorKeys[0]}`)}</span>
                           </div>
                         )}
                       </td>
@@ -252,19 +252,19 @@ export default function ImportarCSVClient() {
               onClick={() => setImportStep('upload')}
               className="text-sm font-medium px-5 py-3 border border-neutral-200 rounded-xl text-neutral-600 hover:border-neutral-900 transition-colors"
             >
-              Volver a subir
+              {t('actions.reupload')}
             </button>
             <button
               onClick={() => setImportStep('success')}
               className="flex-1 text-sm font-bold py-3 border-2 border-dashed border-neutral-300 text-neutral-900 rounded-xl hover:bg-neutral-100 transition-colors"
             >
-              Importar como borradores ({validRows + warningRows} clases)
+              {t('actions.importDrafts', { count: validRows + warningRows })}
             </button>
             <button
               onClick={() => setImportStep('success')}
               className="flex-1 text-sm font-bold py-3 bg-neutral-900 hover:bg-neutral-700 text-white rounded-btn transition-colors"
             >
-              Publicar todo ({validRows} clases válidas)
+              {t('actions.publishAll', { count: validRows })}
             </button>
           </div>
         </div>
@@ -276,23 +276,23 @@ export default function ImportarCSVClient() {
           <div className="w-20 h-20 bg-green-bg rounded-3xl flex items-center justify-center mx-auto mb-6">
             <CheckCircle className="w-10 h-10 text-green" />
           </div>
-          <h2 className="text-2xl font-black text-neutral-900 mb-2">¡Importación exitosa!</h2>
-          <p className="text-neutral-600 mb-2">Se importaron {validRows + warningRows} clases correctamente.</p>
+          <h2 className="text-2xl font-black text-neutral-900 mb-2">{t('success.title')}</h2>
+          <p className="text-neutral-600 mb-2">{t('success.imported', { count: validRows + warningRows })}</p>
           {errorRows > 0 && (
-            <p className="text-sm text-red mb-6">{errorRows} fila{errorRows !== 1 ? 's' : ''} con errores no se importó.</p>
+            <p className="text-sm text-red mb-6">{t('success.skipped', { count: errorRows })}</p>
           )}
           <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
             <Link
               href="/dashboard/mis-clases"
               className="text-sm font-bold px-6 py-3 bg-neutral-900 hover:bg-neutral-700 text-white rounded-btn transition-colors"
             >
-              Ver mis clases
+              {t('success.viewMyClasses')}
             </Link>
             <button
               onClick={() => setImportStep('upload')}
               className="text-sm font-medium px-6 py-3 border border-neutral-200 rounded-xl text-neutral-600 hover:border-neutral-900 transition-colors"
             >
-              Importar otro archivo
+              {t('success.importAnother')}
             </button>
           </div>
         </div>

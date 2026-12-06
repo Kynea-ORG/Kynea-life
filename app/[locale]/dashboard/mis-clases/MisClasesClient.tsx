@@ -57,7 +57,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
   // (set by createClass/updateClassFromForm) — read once via a lazy initializer so
   // the initial toast doesn't require a setState-in-effect.
   const [initialToast] = useState(() =>
-    creationToast(searchParams.get('published') === '1', Number(searchParams.get('series')) || 0)
+    creationToast(searchParams.get('published') === '1', Number(searchParams.get('series')) || 0, locale)
   );
   const [toastDuration, setToastDuration] = useState(initialToast?.durationMs ?? 3000);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'info' | 'error'; href?: string; actionLabel?: string } | null>(() =>
@@ -89,7 +89,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
 
   const publishClass = (id: string) => {
     if (academiaPending) {
-      showToast('Tu academia todavía está en revisión. Podrás publicar tus clases en cuanto tu cuenta sea aprobada.', 'info');
+      showToast(t('toasts.academiaPending'), 'info');
       return;
     }
     const previousStatus = classes.find(c => c.id === id)?.status ?? 'draft';
@@ -102,29 +102,29 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
           setClasses(prev => prev.map(c => c.id === id ? { ...c, status: previousStatus } : c));
           const payload = res.error;
           if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
-            showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), 'Completar perfil');
+            showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
           } else if (payload?.code === 'VALIDATION') {
-            showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, 'Completar clase');
+            showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
           } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {
             showToast(payload.message, 'error');
           } else {
-            showToast(payload?.message || 'Error al publicar', 'error');
+            showToast(payload?.message || t('toasts.publishError'), 'error');
           }
           return;
         }
         setClasses(prev => prev.map(c => c.id === id ? { ...c, status: 'published' as const } : c));
-        showToast('Clase publicada', 'success');
+        showToast(t('toasts.published'), 'success');
       } catch (err) {
         setClasses(prev => prev.map(c => c.id === id ? { ...c, status: previousStatus } : c));
         const payload = parsePublishError(err);
         if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
-          showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), 'Completar perfil');
+          showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
         } else if (payload?.code === 'VALIDATION') {
-          showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, 'Completar clase');
+          showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
         } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {
           showToast(payload.message, 'error');
         } else {
-          showToast('Error al publicar', 'error');
+          showToast(t('toasts.publishError'), 'error');
         }
       } finally {
         setMutatingId(null);
@@ -140,13 +140,13 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
       try {
         const res = await updateClass(id, { status: 'archived' });
         if (res && !res.ok) {
-          showToast(res.error?.message || 'Error al ocultar', 'error');
+          showToast(res.error?.message || t('toasts.hideError'), 'error');
           return;
         }
         setClasses(prev => prev.map(c => c.id === id ? { ...c, status: 'archived' as const } : c));
-        showToast('Clase ocultada', 'info');
+        showToast(t('toasts.hidden'), 'info');
       } catch {
-        showToast('Error al ocultar', 'error');
+        showToast(t('toasts.hideError'), 'error');
       } finally {
         setMutatingId(null);
         setMutatingAction(null);
@@ -163,10 +163,10 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
         await deleteClassAction(id);
         setClasses(prev => prev.filter(c => c.id !== id));
         setRemovingId(null);
-        showToast('Clase eliminada', 'info');
+        showToast(t('toasts.deleted'), 'info');
       } catch {
         setRemovingId(null);
-        showToast('Error al eliminar (recarga la página)', 'error');
+        showToast(t('toasts.deleteError'), 'error');
         router.refresh();
       }
     });
@@ -177,24 +177,24 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
       try {
         await cancelAutoPublish(id);
         setClasses(prev => prev.map(c => (c.id === id ? { ...c, autoPublishAt: undefined } : c)));
-        showToast('Listo: esta copia ya no se publicará sola. Puedes publicarla cuando quieras.', 'success');
+        showToast(t('toasts.autoPublishCanceled'), 'success');
       } catch {
-        showToast('No se pudo cancelar la publicación automática', 'error');
+        showToast(t('toasts.autoPublishCancelError'), 'error');
       }
     });
   };
 
   const handleDuplicate = (id: string) => {
-    showToast('Duplicando…', 'info');
+    showToast(t('toasts.duplicating'), 'info');
     setMutatingId(id);
     setMutatingAction('duplicate');
     startTransition(async () => {
       try {
         await duplicateClassAction(id);
         router.refresh();
-        showToast('Clase duplicada', 'success');
+        showToast(t('toasts.duplicated'), 'success');
       } catch {
-        showToast('Error al duplicar', 'error');
+        showToast(t('toasts.duplicateError'), 'error');
       } finally {
         setMutatingId(null);
         setMutatingAction(null);
@@ -215,7 +215,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
           <span>{toast.msg}</span>
           {toast.href && (
             <Link href={toast.href} className="underline font-bold shrink-0">
-              {toast.actionLabel ?? 'Ver'}
+              {toast.actionLabel ?? t('toasts.viewFallback')}
             </Link>
           )}
         </div>
@@ -313,9 +313,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5 truncate">
                         {cls.externalOrganizer ? (
-                          <span className="text-primary">Organizador externo: {cls.externalOrganizer.name}</span>
+                          <span className="text-primary">{t('externalOrganizer', { name: cls.externalOrganizer.name })}</span>
                         ) : (
-                          <span className="text-neutral-700">Asignada a: {cls.teacher.name}</span>
+                          <span className="text-neutral-700">{t('assignedTo', { name: cls.teacher.name })}</span>
                         )}
                       </p>
                     )}
@@ -369,11 +369,11 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                         academiaPending ? (
                           <button
                             type="button"
-                            onClick={() => showToast('Tu academia todavía está en revisión. Podrás publicar tus clases en cuanto sea aprobada.', 'info')}
+                            onClick={() => showToast(t('toasts.academiaPendingShort'), 'info')}
                             className="text-xs px-2.5 py-1.5 rounded-btn border border-amber bg-amber-bg text-amber-text font-semibold hover:bg-amber/15 transition-colors flex items-center gap-1"
-                            title="Tu academia todavía está en revisión"
+                            title={t('actions.academiaPendingTitle')}
                           >
-                            Publicar <span className="text-[10px] bg-amber-bg/80 text-amber-text font-bold px-1 py-0.2 rounded">En revisión</span>
+                            {t('actions.publish')} <span className="text-[10px] bg-amber-bg/80 text-amber-text font-bold px-1 py-0.2 rounded">{t('actions.inReview')}</span>
                           </button>
                         ) : (
                           <button
@@ -384,7 +384,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                             {mutatingId === cls.id && mutatingAction === 'publish' && (
                               <Loader2 className="w-3 h-3 animate-spin" />
                             )}
-                            {mutatingId === cls.id && mutatingAction === 'publish' ? 'Publicando…' : 'Publicar'}
+                            {mutatingId === cls.id && mutatingAction === 'publish' ? t('actions.publishing') : t('actions.publish')}
                           </button>
                         )
                       )}
@@ -397,7 +397,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                           {mutatingId === cls.id && mutatingAction === 'hide' && (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           )}
-                          {mutatingId === cls.id && mutatingAction === 'hide' ? 'Ocultando…' : 'Ocultar'}
+                          {mutatingId === cls.id && mutatingAction === 'hide' ? t('actions.hiding') : t('actions.hide')}
                         </button>
                       )}
                       {cls.status === 'archived' && (
@@ -409,21 +409,21 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                           {mutatingId === cls.id && mutatingAction === 'publish' && (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           )}
-                          {mutatingId === cls.id && mutatingAction === 'publish' ? 'Activando…' : 'Activar'}
+                          {mutatingId === cls.id && mutatingAction === 'publish' ? t('actions.activating') : t('actions.activate')}
                         </button>
                       )}
-                      <Link href={`/dashboard/crear-clase?edit=${cls.id}`} title="Editar"
+                      <Link href={`/dashboard/crear-clase?edit=${cls.id}`} title={t('actions.edit')}
                         className="p-1.5 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-700 transition-colors active:scale-90">
                         <Edit2 className="w-4 h-4" />
                       </Link>
                       {cls.status === 'draft' && cls.autoPublishAt && (
-                        <button type="button" title="No publicar sola" onClick={() => handleCancelAutoPublish(cls.id)} disabled={isPending}
+                        <button type="button" title={t('actions.dontAutoPublish')} onClick={() => handleCancelAutoPublish(cls.id)} disabled={isPending}
                           className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-800 underline-offset-2 hover:underline disabled:opacity-50 whitespace-nowrap">
-                          No publicar sola
+                          {t('actions.dontAutoPublish')}
                         </button>
                       )}
                       <button
-                        title="Duplicar"
+                        title={t('actions.duplicate')}
                         onClick={() => handleDuplicate(cls.id)}
                         disabled={isPending}
                         className={`p-1.5 hover:bg-blue-50 rounded-lg text-neutral-400 hover:text-blue-600 transition-colors active:scale-90 disabled:opacity-50 ${isPending ? 'cursor-wait' : ''}`}
@@ -435,12 +435,12 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                         )}
                       </button>
                       {cls.status === 'published' && (
-                        <Link href={classUrl(cls)} title="Ver publicación" target="_blank"
+                        <Link href={classUrl(cls)} title={t('actions.viewListing')} target="_blank"
                           className="p-1.5 hover:bg-green-bg rounded-lg text-neutral-400 hover:text-green transition-colors active:scale-90">
                           <ExternalLink className="w-4 h-4" />
                         </Link>
                       )}
-                      <button title="Eliminar" onClick={() => setConfirmDelete(cls.id)}
+                      <button title={t('actions.delete')} onClick={() => setConfirmDelete(cls.id)}
                         className="p-1.5 hover:bg-red-bg rounded-lg text-neutral-400 hover:text-red transition-colors active:scale-90">
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -475,9 +475,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5">
                         {cls.externalOrganizer ? (
-                          <span className="text-primary">Organizador externo: {cls.externalOrganizer.name}</span>
+                          <span className="text-primary">{t('externalOrganizer', { name: cls.externalOrganizer.name })}</span>
                         ) : (
-                          <span className="text-neutral-700">Asignada a: {cls.teacher.name}</span>
+                          <span className="text-neutral-700">{t('assignedTo', { name: cls.teacher.name })}</span>
                         )}
                       </p>
                     )}
@@ -511,12 +511,12 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                       <button
                         type="button"
                         onClick={() => {
-                          showToast('Tu academia todavía está en revisión. Podrás publicar tus clases en cuanto sea aprobada.', 'info');
+                          showToast(t('toasts.academiaPendingShort'), 'info');
                           setOpenMenu(null);
                         }}
                         className="text-xs font-bold text-amber-text flex items-center gap-1 border border-amber bg-amber-bg px-3 py-1.5 rounded-btn hover:bg-amber/15 transition-colors"
                       >
-                        <Eye className="w-3 h-3" /> Publicar (En revisión)
+                        <Eye className="w-3 h-3" /> {t('actions.publishInReview')}
                       </button>
                     ) : (
                       <button
@@ -529,7 +529,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                         ) : (
                           <Eye className="w-3 h-3" />
                         )}
-                        {mutatingId === cls.id && mutatingAction === 'publish' ? 'Publicando…' : 'Publicar'}
+                        {mutatingId === cls.id && mutatingAction === 'publish' ? t('actions.publishing') : t('actions.publish')}
                       </button>
                     )
                   )}
@@ -544,7 +544,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                       ) : (
                         <EyeOff className="w-3 h-3" />
                       )}
-                      {mutatingId === cls.id && mutatingAction === 'hide' ? 'Ocultando…' : 'Ocultar'}
+                      {mutatingId === cls.id && mutatingAction === 'hide' ? t('actions.hiding') : t('actions.hide')}
                     </button>
                   )}
                   {cls.status === 'archived' && (
@@ -558,19 +558,19 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                       ) : (
                         <Eye className="w-3 h-3" />
                       )}
-                      {mutatingId === cls.id && mutatingAction === 'publish' ? 'Activando…' : 'Activar'}
+                      {mutatingId === cls.id && mutatingAction === 'publish' ? t('actions.activating') : t('actions.activate')}
                     </button>
                   )}
                 </div>
                 <div className="flex gap-2 flex-wrap">
                   <Link href={`/dashboard/crear-clase?edit=${cls.id}`}
                     className="text-xs font-medium text-neutral-900 flex items-center gap-1 bg-neutral-100 px-3 py-1.5 rounded-lg">
-                    <Edit2 className="w-3 h-3" /> Editar
+                    <Edit2 className="w-3 h-3" /> {t('actions.edit')}
                   </Link>
                   {cls.status === 'draft' && cls.autoPublishAt && (
                     <button type="button" onClick={() => { handleCancelAutoPublish(cls.id); setOpenMenu(null); }} disabled={isPending}
                       className="text-xs font-medium text-neutral-600 flex items-center gap-1 bg-neutral-100 px-3 py-1.5 rounded-lg disabled:opacity-50">
-                      No publicar sola
+                      {t('actions.dontAutoPublish')}
                     </button>
                   )}
                   <button
@@ -583,24 +583,24 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
-                    {mutatingId === cls.id && mutatingAction === 'duplicate' ? 'Duplicando…' : 'Duplicar'}
+                    {mutatingId === cls.id && mutatingAction === 'duplicate' ? t('actions.duplicating') : t('actions.duplicate')}
                   </button>
                   {cls.status === 'published' && (
                     <Link href={classUrl(cls)} target="_blank"
                       className="text-xs font-medium text-green-text flex items-center gap-1 bg-green-bg px-3 py-1.5 rounded-lg">
-                      <ExternalLink className="w-3 h-3" /> Ver
+                      <ExternalLink className="w-3 h-3" /> {t('actions.viewShort')}
                     </Link>
                   )}
                   {confirmDelete === cls.id ? (
                     <div className="flex items-center gap-2 w-full mt-1 animate-fade-in">
-                      <span className="text-xs text-neutral-600">¿Eliminar esta clase?</span>
-                      <button onClick={() => handleDelete(cls.id)} className="text-xs font-semibold text-red">Sí</button>
-                      <button onClick={() => setConfirmDelete(null)} className="text-xs font-semibold text-neutral-600">No</button>
+                      <span className="text-xs text-neutral-600">{t('actions.deleteThisClass')}</span>
+                      <button onClick={() => handleDelete(cls.id)} className="text-xs font-semibold text-red">{t('actions.yes')}</button>
+                      <button onClick={() => setConfirmDelete(null)} className="text-xs font-semibold text-neutral-600">{t('actions.no')}</button>
                     </div>
                   ) : (
                     <button onClick={() => setConfirmDelete(cls.id)}
                       className="text-xs font-medium text-red flex items-center gap-1 bg-red-bg px-3 py-1.5 rounded-lg animate-fade-in">
-                      <Trash2 className="w-3 h-3" /> Eliminar
+                      <Trash2 className="w-3 h-3" /> {t('actions.delete')}
                     </button>
                   )}
                 </div>

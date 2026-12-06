@@ -110,7 +110,8 @@
     "typeTwoHint": "Escribe 2 letras de un distrito o ciudad para sugerir opciones.",
     "noClassesIn": "No encontramos clases disponibles en “{query}”",
     "classCount": "{count, plural, one {# clase} other {# clases}}",
-    "noClasses": "(Sin clases)"
+    "noClasses": "(Sin clases)",
+    "wholeCity": "{city} (Toda la ciudad)"
   },
   "results": {
     "title": "Resultados para “{query}”",
@@ -175,5 +176,75 @@
     "detailSearchPlaceholder": "Busca dentro de {style}: clase o profesor…",
     "detailResultsCount": "{count, plural, one {clase de {style}} other {clases de {style}}}",
     "detailEmpty": "No encontramos clases de {style} con esos filtros. Prueba cambiando la ciudad, nivel o día."
+  },
+  "directories": {
+    "teachers": {
+      "title": "Profesores de danza",
+      "subtitle": "Encuentra los mejores instructores de danza en Latinoamérica",
+      "empty": "Pronto habrá profesores disponibles.",
+      "ctaTitle": "¿Eres profesor de baile?",
+      "ctaDescription": "Publica tus clases gratis y conecta con cientos de alumnos en Latinoamérica.",
+      "ctaButton": "Únete como profesor"
+    },
+    "academies": {
+      "title": "Academias de danza",
+      "subtitle": "Espacios y academias de baile en Latinoamérica",
+      "empty": "Pronto habrá academias disponibles.",
+      "ctaTitle": "¿Tienes una academia o escuela de baile?",
+      "ctaDescription": "Publica todas tus clases en un solo lugar y llega a cientos de alumnos en Latinoamérica.",
+      "ctaButton": "Registra tu academia"
+    }
+  },
+  "profileDetail": {
+    "meta": {
+      "notFound": "Perfil no encontrado — Kynea",
+      "teacherTitle": "{name} — Profesor de danza en Kynea",
+      "academyTitle": "{name} — Academia de danza en Kynea",
+      "fallbackBio": "Conoce a {name} en Kynea.",
+      "fallbackBioWithStyles": "Conoce a {name}, especialista en {styles} en Kynea."
+    },
+    "inPersonAndOnline": "Presencial y online",
+    "specialty": "Especialidad",
+    "branches": "Sedes",
+    "branchSingular": "sede",
+    "branchPlural": "sedes",
+    "team": "Equipo",
+    "teamTeachers": "{count} profesores",
+    "from": "Desde",
+    "activeClasses": "Clases activas",
+    "publishedCount": "{count, plural, one {# publicada} other {# publicadas}}",
+    "modality": "Modalidad",
+    "backToClasses": "Volver a clases",
+    "experience": "{duration} de experiencia",
+    "website": "Sitio web",
+    "aboutAcademy": "Sobre la academia",
+    "aboutMe": "Sobre mí",
+    "noBioAcademy": "Esta academia todavía no agregó una descripción.",
+    "noBioTeacher": "Este profesor aún no agregó una biografía.",
+    "location": "Ubicación",
+    "classesHeading": "Clases ({count})",
+    "noClassesAcademy": "Esta academia todavía no tiene clases publicadas.",
+    "noClassesTeacher": "Este profesor no tiene clases publicadas actualmente."
+  },
+  "mapView": {
+    "close": "Cerrar",
+    "distanceAway": "a {distance}",
+    "viewClass": "Ver clase",
+    "academyBadge": "Academia",
+    "viewProfile": "Ver perfil",
+    "noLocationsTitle": "Nada con ubicación por ahora",
+    "noLocationsDescription": "Ninguna clase o academia con estos filtros tiene una dirección con coordenadas todavía.",
+    "locationBlockedTitle": "Ubicación bloqueada en tu navegador",
+    "locationBlockedHint": "Actívala desde el candado junto a la dirección del sitio y se activará sola.",
+    "locationDenied": "Permiso de ubicación desactivado",
+    "retry": "Reintentar",
+    "detectingLocation": "Detectando tu ubicación…",
+    "classesCount": "{count, plural, one {clase} other {clases}}",
+    "classesCountInArea": "{count, plural, one {clase en esta zona} other {clases en esta zona}}",
+    "nearYou": "Cerca de ti",
+    "emptyArea": "Nada por aquí — mueve el mapa para explorar otra zona.",
+    "nearestClass": "La clase más cercana está a {distance}.",
+    "searchAsIMove": "Buscar al mover el mapa",
+    "listButton": "Lista"
   }
 }

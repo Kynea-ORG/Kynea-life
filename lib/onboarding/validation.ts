@@ -1,3 +1,5 @@
+import { tServerError } from '@/lib/i18n/actionErrors';
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type FieldError = { field: string; message: string };
@@ -21,17 +23,18 @@ export interface OnboardingForm {
 export function validateStep(
   step: number,
   form: OnboardingForm,
-  contact: { waNumber: string }
+  contact: { waNumber: string },
+  locale?: string,
 ): ValidationResult {
   const errors: FieldError[] = [];
 
   switch (step) {
     case 0:
       if (!form.publicName || !form.publicName.trim()) {
-        errors.push({ field: 'publicName', message: 'El nombre público es obligatorio.' });
+        errors.push({ field: 'publicName', message: tServerError('onboarding.publicNameRequired', undefined, locale) });
       }
       if (!form.nationality || !form.nationality.trim()) {
-        errors.push({ field: 'nationality', message: 'La nacionalidad es obligatoria.' });
+        errors.push({ field: 'nationality', message: tServerError('onboarding.nationalityRequired', undefined, locale) });
       }
       break;
 
@@ -40,14 +43,14 @@ export function validateStep(
       if (!contact.waNumber && !form.instagram) {
         errors.push({
           field: 'whatsapp',
-          message: 'Ingresa al menos tu WhatsApp o Instagram para que los alumnos puedan contactarte.',
+          message: tServerError('onboarding.contactRequired', undefined, locale),
         });
       }
       break;
 
     case 2:
       if (form.styles.length === 0) {
-        errors.push({ field: 'styles', message: 'Selecciona al menos un estilo que enseñas.' });
+        errors.push({ field: 'styles', message: tServerError('onboarding.stylesRequired', undefined, locale) });
       }
       break;
 

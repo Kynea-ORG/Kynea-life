@@ -8,6 +8,7 @@ import { Mail, Loader2, RefreshCw, ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { redirectByRole } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { trackAuthCtaClick, trackAuthAttempt, trackOtpVerifyFailed } from '@/lib/analytics';
 import ErrorBanner from '@/components/ErrorBanner';
 
@@ -22,7 +23,8 @@ function ConfirmarEmailContent() {
   const roleParam = searchParams.get('role') ?? '';
   // Only accept known roles — ignore anything else (mirrors auth/callback/route.ts's VALID_ROLES guard)
   const role = VALID_ROLES.has(roleParam) ? roleParam : null;
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
 
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
@@ -31,18 +33,21 @@ function ConfirmarEmailContent() {
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const [error, setError] = useState('');
-  const [cooldown, setCooldown] = useState(() => {
-    if (typeof window === 'undefined') return 0;
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
     try {
       const savedUntil = sessionStorage.getItem('kynea_resend_until');
       if (savedUntil) {
         const remaining = Math.ceil((parseInt(savedUntil, 10) - Date.now()) / 1000);
-        if (remaining > 0) return remaining;
+        if (remaining > 0) {
+          const timer = setTimeout(() => setCooldown(remaining), 0);
+          return () => clearTimeout(timer);
+        }
         sessionStorage.removeItem('kynea_resend_until');
       }
     } catch {}
-    return 0;
-  });
+  }, []);
 
   const code = digits.join('');
 
@@ -264,10 +269,11 @@ function ConfirmarEmailContent() {
 }
 
 export default function ConfirmarEmailPage() {
+  const t = useTranslations('auth');
   return (
     <Suspense fallback={
       <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
-        <div className="text-neutral-600 text-sm">Cargando…</div>
+        <div className="text-neutral-600 text-sm">{t('common.loading')}</div>
       </div>
     }>
       <ConfirmarEmailContent />

@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import Image from 'next/image';
 import SmartImage from '@/components/SmartImage';
@@ -8,14 +9,16 @@ import { trackAuthCtaClick } from '@/lib/analytics';
 import { useSignupForm } from '@/lib/auth/useSignupForm';
 import ErrorBanner from '@/components/ErrorBanner';
 
-const BENEFITS = [
-  { Icon: Zap,           text: 'Publica tu clase en minutos' },
-  { Icon: Users,         text: 'Llega a cientos de alumnos en Latinoamérica' },
-  { Icon: ShieldCheck,   text: 'Perfil profesional verificado' },
-  { Icon: MessageCircle, text: 'Contacto directo por WhatsApp o Instagram' },
-];
+const BENEFIT_KEYS = [
+  { Icon: Zap,           key: 'benefit1' },
+  { Icon: Users,         key: 'benefit2' },
+  { Icon: ShieldCheck,   key: 'benefit3' },
+  { Icon: MessageCircle, key: 'benefit4' },
+] as const;
 
 export default function UneteClient({ teacherCount }: { teacherCount: number }) {
+  const t = useTranslations('auth');
+  const tj = useTranslations('auth.joinTeacher');
   // Profesor onboarding is the full data-collecting wizard (bio, estilos,
   // WhatsApp/Instagram, foto) — see app/onboarding/page.tsx.
   const {
@@ -40,47 +43,47 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
         <div className="relative z-10 -mt-7 lg:mt-0 flex-1 flex items-start lg:items-center justify-center px-5 pt-8 pb-12 lg:py-16 bg-white rounded-t-[28px] lg:rounded-none">
           <div className="w-full max-w-md">
             <h1 className="hidden lg:block text-[28px] font-black text-neutral-900 tracking-tight leading-tight mb-2">
-              Únete como profesor
+              {tj('title')}
             </h1>
             <p className="hidden lg:block text-[15px] text-neutral-600 mb-7">
-              Crea tu cuenta gratis y empieza a publicar tus clases hoy mismo.
+              {tj('subtitle')}
             </p>
 
             {error && <ErrorBanner className="mb-4">{error}</ErrorBanner>}
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 mb-5">
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Nombre completo</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('register.fullNameLabel')}</label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="Tu nombre"
+                  placeholder={t('register.fullNamePlaceholder')}
                   required
                   className="input"
                 />
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Correo electrónico</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.emailLabel')}</label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                  placeholder="tu@correo.com"
+                  placeholder={t('common.emailPlaceholder')}
                   required
                   className="input"
                 />
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">Contraseña</label>
+                <label className="block text-[13px] font-semibold text-neutral-700 mb-1.5">{t('common.passwordLabel')}</label>
                 <div className="relative">
                   <input
                     type={showPass ? 'text' : 'password'}
                     value={form.password}
                     onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder={t('common.passwordMinPlaceholder')}
                     minLength={8}
                     required
                     className="input pr-11"
@@ -116,15 +119,15 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
                   className="mt-0.5 w-4 h-4 accent-neutral-900 shrink-0"
                 />
                 <span className="text-[13px] text-neutral-600 leading-relaxed">
-                  Acepto los{' '}
-                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                    Términos y condiciones
-                  </a>{' '}
-                  y la{' '}
-                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
-                    Política de privacidad y tratamiento de datos personales
-                  </a>{' '}
-                  de Kynea
+                  {t('common.termsPrefix')}{' '}
+                  <Link href="/terminos" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                    {t('common.termsLink')}
+                  </Link>{' '}
+                  {t('common.termsAnd')}{' '}
+                  <Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-neutral-900 font-semibold hover:underline">
+                    {t('common.privacyLink')}
+                  </Link>{' '}
+                  {t('common.termsSuffix')}
                 </span>
               </label>
 
@@ -134,7 +137,7 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
                 className={`btn-primary w-full mt-1 flex items-center justify-center gap-2 ${loading ? 'cursor-wait disabled:opacity-75' : ''}`}
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                {loading ? 'Creando cuenta…' : 'Crear cuenta de profesor'}
+                {loading ? t('register.submitting') : tj('submit')}
               </button>
             </form>
 
@@ -148,19 +151,19 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
                 ? <Loader2 className="w-4 h-4 animate-spin" />
                 : <GoogleIcon className="w-4 h-4" />
               }
-              {googleLoading ? 'Conectando con Google…' : 'Continuar con Google'}
+              {googleLoading ? t('common.connectingGoogle') : t('common.continueWithGoogle')}
             </button>
 
             <p className="text-center text-[13px] text-neutral-400 mt-5">
-              ¿Ya tienes cuenta?{' '}
+              {t('register.hasAccount')}{' '}
               <Link href="/login" onClick={() => trackAuthCtaClick({ action: 'login', location: 'unete_page' })} className="text-neutral-900 font-semibold hover:underline">
-                Inicia sesión
+                {t('register.loginLink')}
               </Link>
             </p>
             <p className="text-center text-[13px] text-neutral-400 mt-2">
-              ¿Diriges una academia con varios profesores?{' '}
+              {tj('academyPrompt')}{' '}
               <Link href="/academias/unete" className="text-neutral-900 font-semibold hover:underline">
-                Regístrate aquí
+                {tj('academyLink')}
               </Link>
             </p>
           </div>
@@ -172,7 +175,7 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
           <div className="lg:hidden flex items-center gap-3 px-5 py-4">
             <div className="flex-1 min-w-0">
               <h2 className="text-[17px] font-black text-white tracking-tight leading-[1.2]">
-                Comparte tu pasión por el baile y llega a más alumnos
+                {tj('heroTitle')}
               </h2>
             </div>
             <div className="relative w-[72px] h-[72px] shrink-0">
@@ -187,16 +190,16 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
 
           {/* Copy desktop */}
           <div className="hidden lg:block relative z-10 lg:max-w-lg">
-            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>Únete como profesor</p>
+            <p className="text-[13px] font-bold uppercase tracking-wide mb-1.5" style={{ color: '#E9C72A' }}>{tj('heroEyebrow')}</p>
             <h2 className="text-[46px] font-black text-white tracking-tight leading-[1.15] mb-5">
-              Comparte tu pasión por el baile y llega a más alumnos
+              {tj('heroTitle')}
             </h2>
 
             <ul className="flex flex-col gap-2.5 mb-6">
-              {BENEFITS.map(({ Icon, text }) => (
-                <li key={text} className="flex items-start gap-2.5">
+              {BENEFIT_KEYS.map(({ Icon, key }) => (
+                <li key={key} className="flex items-start gap-2.5">
                   <Icon className="w-4 h-4 text-white shrink-0 mt-0.5" />
-                  <span className="text-[15px] font-bold text-white leading-snug">{text}</span>
+                  <span className="text-[15px] font-bold text-white leading-snug">{tj(key)}</span>
                 </li>
               ))}
             </ul>
@@ -207,14 +210,14 @@ export default function UneteClient({ teacherCount }: { teacherCount: number }) 
                   <span className="absolute inset-0 rounded-full bg-green animate-ping" />
                 </span>
                 <span className="text-[12.5px] font-bold text-neutral-900">
-                  <span className="text-pink-600">{teacherCount}+</span> profesores ya publican en Kynea
+                  <span className="text-pink-600">{teacherCount}+</span> {tj('socialProof')}
                 </span>
               </div>
             )}
 
             <div>
               <Link href="/unete/beneficios" className="text-[13.5px] font-bold text-white underline underline-offset-2 hover:text-white/80 transition-colors">
-                Conoce todos los beneficios →
+                {tj('seeBenefits')}
               </Link>
             </div>
           </div>

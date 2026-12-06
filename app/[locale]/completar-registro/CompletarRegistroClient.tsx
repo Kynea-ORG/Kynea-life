@@ -8,6 +8,7 @@ import { User, BookOpen, Building2, Loader2, Check } from 'lucide-react';
 import { completeOAuthRegistration } from '@/lib/auth/actions';
 import ErrorBanner from '@/components/ErrorBanner';
 import { safeRedirectPath } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { trackAuthAttempt } from '@/lib/analytics';
 
 type Role = 'alumno' | 'profesor' | 'academia';
@@ -29,7 +30,8 @@ export default function CompletarRegistroClient({ userName, userEmail, userAvata
   const locale = useLocale();
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   const [selected, setSelected] = useState<Role | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [loading, setLoading] = useState(false);

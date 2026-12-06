@@ -101,6 +101,10 @@ describe('sitemap()', () => {
     });
     expect(entries.find(e => e.url.includes('/categorias/tango'))).toBeUndefined();
 
+    // Rutas de redirect (/mapa, /unete) no deben aparecer en el sitemap
+    expect(entries.find(e => e.url === 'https://www.kynea.dance/mapa')).toBeUndefined();
+    expect(entries.find(e => e.url === 'https://www.kynea.dance/unete')).toBeUndefined();
+
     // Blog post: solo locales existentes ('es' por defecto mientras no existan traducciones)
     const postEntry = entries.find(e => e.url === 'https://www.kynea.dance/blog/guia-salsa-lima');
     expect(postEntry?.alternates?.languages).toEqual({

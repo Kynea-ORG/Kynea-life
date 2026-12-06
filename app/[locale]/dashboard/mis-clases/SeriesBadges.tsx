@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { seriesInfo } from '@/lib/classes/seriesLabels';
 
@@ -10,8 +10,9 @@ export default function SeriesBadges({
   cls: { status: string; seriesId?: string; autoPublishAt?: string; autoPublishedAt?: string; autoPublishError?: string };
   today: string;
 }) {
+  const locale = useLocale();
   const t = useTranslations('dashboard.misClases.series');
-  const info = seriesInfo(cls, today);
+  const info = seriesInfo(cls, today, locale);
   if (!info.inSeries) return null;
 
   return (

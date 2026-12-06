@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
@@ -53,6 +54,7 @@ export default function RichTextEditor({
   content: string;
   onChange: (markdown: string) => void;
 }) {
+  const t = useTranslations('dashboard.admin.blog.editor');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // El content inicial solo se usa para crear el editor (deps=[] más abajo,
@@ -73,7 +75,7 @@ export default function RichTextEditor({
           link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer nofollow' } },
         }),
         ImageExtension.configure({ HTMLAttributes: { class: 'rounded-xl' } }),
-        Placeholder.configure({ placeholder: 'Cuenta tu historia. Empieza a escribir…' }),
+        Placeholder.configure({ placeholder: t('placeholder') }),
         Markdown.configure({ html: false }),
         CtaBlock,
       ],
@@ -92,14 +94,14 @@ export default function RichTextEditor({
   const setLink = useCallback(() => {
     if (!editor) return;
     const previousUrl = editor.getAttributes('link').href as string | undefined;
-    const url = window.prompt('URL del link', previousUrl ?? 'https://');
+    const url = window.prompt(t('linkPrompt'), previousUrl ?? 'https://');
     if (url === null) return;
     if (url === '') {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
       return;
     }
     editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
-  }, [editor]);
+  }, [editor, t]);
 
   async function handleImageFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -126,37 +128,37 @@ export default function RichTextEditor({
           y queda pegada arriba al hacer scroll (no tiene sentido que
           desaparezca en un post largo). */}
       <div className="sticky top-14 z-[5] flex flex-wrap items-center gap-0.5 py-2 border-b border-neutral-100 bg-white">
-        <ToolbarButton title="Negrita" active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <ToolbarButton title={t('bold')} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
           <Bold className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Cursiva" active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        <ToolbarButton title={t('italic')} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>
           <Italic className="w-4 h-4" />
         </ToolbarButton>
         <Divider />
-        <ToolbarButton title="Subtítulo" active={editor.isActive('heading', { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
+        <ToolbarButton title={t('heading2')} active={editor.isActive('heading', { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
           <Heading2 className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Sub-subtítulo" active={editor.isActive('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+        <ToolbarButton title={t('heading3')} active={editor.isActive('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
           <Heading3 className="w-4 h-4" />
         </ToolbarButton>
         <Divider />
-        <ToolbarButton title="Lista" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+        <ToolbarButton title={t('bulletList')} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
           <List className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Lista numerada" active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+        <ToolbarButton title={t('orderedList')} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
           <ListOrdered className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Cita" active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+        <ToolbarButton title={t('quote')} active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
           <Quote className="w-4 h-4" />
         </ToolbarButton>
         <Divider />
-        <ToolbarButton title="Link" active={editor.isActive('link')} onClick={setLink}>
+        <ToolbarButton title={t('link')} active={editor.isActive('link')} onClick={setLink}>
           <Link2 className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Insertar imagen" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+        <ToolbarButton title={t('insertImage')} disabled={uploading} onClick={() => fileInputRef.current?.click()}>
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </ToolbarButton>
-        <ToolbarButton title="Separador" onClick={() => editor.chain().focus().setHorizontalRule().run()}>
+        <ToolbarButton title={t('divider')} onClick={() => editor.chain().focus().setHorizontalRule().run()}>
           <Minus className="w-4 h-4" />
         </ToolbarButton>
         <Divider />
@@ -166,7 +168,7 @@ export default function RichTextEditor({
             los botones de formato. */}
         <button
           type="button"
-          title="Insertar bloque de CTA"
+          title={t('insertCta')}
           onClick={() => editor.chain().focus().insertContent({ type: 'ctaBlock', attrs: { label: '', href: '', image: '', style: 'grande' } }).run()}
           className="flex items-center gap-1.5 h-8 px-3 rounded-full bg-primary-bg text-primary text-[12.5px] font-bold hover:bg-primary hover:text-white transition-colors shrink-0"
         >
@@ -174,10 +176,10 @@ export default function RichTextEditor({
           CTA
         </button>
         <Divider />
-        <ToolbarButton title="Deshacer" onClick={() => editor.chain().focus().undo().run()}>
+        <ToolbarButton title={t('undo')} onClick={() => editor.chain().focus().undo().run()}>
           <Undo2 className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton title="Rehacer" onClick={() => editor.chain().focus().redo().run()}>
+        <ToolbarButton title={t('redo')} onClick={() => editor.chain().focus().redo().run()}>
           <Redo2 className="w-4 h-4" />
         </ToolbarButton>
         <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleImageFile} />

@@ -136,15 +136,15 @@ export default function PerfilClient({
   };
 
   const handlePhotoUpload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) { setError('La foto debe ser menor a 5MB'); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(t('errors.photoTooLarge')); return; }
     try {
       const { width, height } = await getImageDimensions(file);
       if (Math.min(width, height) < MIN_IMAGE_DIMENSION) {
-        setError(`La imagen es muy pequeña (${width}×${height}px). Sube una de al menos ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION}px para que se vea bien en las tarjetas.`);
+        setError(t('errors.imageTooSmall', { width, height, min: MIN_IMAGE_DIMENSION }));
         return;
       }
     } catch {
-      setError('No se pudo leer la imagen. Intenta con otro archivo.');
+      setError(t('errors.imageReadError'));
       return;
     }
     setUploadingPhoto(true);
@@ -160,7 +160,7 @@ export default function PerfilClient({
       await updateProfile({ photo_url: url, photo_position: '50% 50%', photo_zoom: 1 });
       if (previousPath) createClient().storage.from('class-images').remove([previousPath]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al subir foto');
+      setError(err instanceof Error ? err.message : t('errors.uploadPhotoError'));
     } finally {
       setUploadingPhoto(false);
     }
@@ -168,13 +168,13 @@ export default function PerfilClient({
 
   const handlePhotoPositionDragEnd = (position: string) => {
     updateProfile({ photo_position: position }).catch(err => {
-      setError(err instanceof Error ? err.message : 'Error al guardar la posición de la foto');
+      setError(err instanceof Error ? err.message : t('errors.savePhotoPositionError'));
     });
   };
 
   const handlePhotoZoomDragEnd = (zoom: number) => {
     updateProfile({ photo_zoom: zoom }).catch(err => {
-      setError(err instanceof Error ? err.message : 'Error al guardar el zoom de la foto');
+      setError(err instanceof Error ? err.message : t('errors.savePhotoZoomError'));
     });
   };
 
@@ -188,12 +188,12 @@ export default function PerfilClient({
       await updateProfile({ photo_url: '', photo_position: '50% 50%', photo_zoom: 1 });
       if (previousPath) createClient().storage.from('class-images').remove([previousPath]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al eliminar la foto');
+      setError(err instanceof Error ? err.message : t('errors.removePhotoError'));
     }
   };
 
   const handleCoverUpload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) { setError('La portada debe ser menor a 5MB'); return; }
+    if (file.size > 5 * 1024 * 1024) { setError(t('errors.coverTooLarge')); return; }
     setUploadingCover(true);
     try {
       const fileToUpload = await compressImage(file);
@@ -207,7 +207,7 @@ export default function PerfilClient({
       await updateProfile({ cover_image_url: url, cover_image_position: '50% 50%', cover_image_zoom: 1 });
       if (previousPath) createClient().storage.from('class-images').remove([previousPath]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al subir portada');
+      setError(err instanceof Error ? err.message : t('errors.uploadCoverError'));
     } finally {
       setUploadingCover(false);
     }
@@ -215,13 +215,13 @@ export default function PerfilClient({
 
   const handleCoverPositionDragEnd = (position: string) => {
     updateProfile({ cover_image_position: position }).catch(err => {
-      setError(err instanceof Error ? err.message : 'Error al guardar la posición de la portada');
+      setError(err instanceof Error ? err.message : t('errors.saveCoverPositionError'));
     });
   };
 
   const handleCoverZoomDragEnd = (zoom: number) => {
     updateProfile({ cover_image_zoom: zoom }).catch(err => {
-      setError(err instanceof Error ? err.message : 'Error al guardar el zoom de la portada');
+      setError(err instanceof Error ? err.message : t('errors.saveCoverZoomError'));
     });
   };
 
@@ -235,7 +235,7 @@ export default function PerfilClient({
       await updateProfile({ cover_image_url: '', cover_image_position: '50% 50%', cover_image_zoom: 1 });
       if (previousPath) createClient().storage.from('class-images').remove([previousPath]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al eliminar la portada');
+      setError(err instanceof Error ? err.message : t('errors.removeCoverError'));
     }
   };
 
@@ -275,7 +275,7 @@ export default function PerfilClient({
     const cleanYt = extractSocialHandle(youtube, 'youtube');
     const cleanWeb = buildWebsiteUrl(website);
     if (isTeacher && !whatsappFull && !cleanIg) {
-      setError('Ingresa al menos tu WhatsApp o Instagram para que los alumnos puedan contactarte.');
+      setError(t('errors.contactRequired'));
       return;
     }
     startTransition(async () => {
@@ -303,7 +303,7 @@ export default function PerfilClient({
         setSaved(true);
         setTimeout(() => setSaved(false), 3000);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Error al guardar');
+        setError(err instanceof Error ? err.message : t('errors.saveError'));
       }
     });
   };
@@ -320,9 +320,9 @@ export default function PerfilClient({
       <div className="space-y-6">
         {/* Photo / Logo */}
         <div className="bg-white card-dash p-6">
-          <h2 className="text-lg font-bold text-neutral-900">{isAcademia ? 'Logo de la academia' : isTeacher ? 'Foto / Logo' : 'Foto de perfil'}</h2>
+          <h2 className="text-lg font-bold text-neutral-900">{isAcademia ? t('photo.titleAcademia') : isTeacher ? t('photo.titleTeacher') : t('photo.titleStudent')}</h2>
           {isTeacher && (
-            <p className="text-xs text-neutral-600 mt-0.5 mb-4">Esto es lo que verán los alumnos en tu perfil público</p>
+            <p className="text-xs text-neutral-600 mt-0.5 mb-4">{t('photo.publicHint')}</p>
           )}
           <div className={`flex flex-col sm:flex-row items-start gap-6 ${isTeacher ? '' : 'mt-4'}`}>
             <input
@@ -372,9 +372,9 @@ export default function PerfilClient({
                 className="btn-outline btn-sm"
               >
                 {uploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                {uploadingPhoto ? 'Subiendo…' : photoUrl ? (isAcademia ? 'Cambiar logo' : 'Cambiar foto') : (isAcademia ? 'Subir logo' : 'Subir foto')}
+                {uploadingPhoto ? t('photo.uploading') : photoUrl ? (isAcademia ? t('photo.changeLogo') : t('photo.changePhoto')) : (isAcademia ? t('photo.uploadLogo') : t('photo.uploadPhoto'))}
               </button>
-              <p className="text-xs text-neutral-400 mt-2">PNG, JPG o WEBP · Máx. 5MB · Recomendado 400×400px</p>
+              <p className="text-xs text-neutral-400 mt-2">{t('photo.formatHint')}</p>
             </div>
           </div>
         </div>
@@ -384,8 +384,8 @@ export default function PerfilClient({
           <div className="bg-white card-dash p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-neutral-900">Portada de la academia</h2>
-                <p className="text-xs text-neutral-600 mt-0.5">Se muestra en el banner superior de tu perfil público</p>
+                <h2 className="text-lg font-bold text-neutral-900">{t('cover.title')}</h2>
+                <p className="text-xs text-neutral-600 mt-0.5">{t('cover.subtitle')}</p>
               </div>
               {coverUrl && (
                 <button
@@ -394,7 +394,7 @@ export default function PerfilClient({
                   disabled={uploadingCover}
                   className="text-xs font-semibold text-primary hover:text-primary-dark"
                 >
-                  {uploadingCover ? 'Subiendo…' : 'Cambiar portada'}
+                  {uploadingCover ? t('cover.uploading') : t('cover.change')}
                 </button>
               )}
             </div>
@@ -424,7 +424,7 @@ export default function PerfilClient({
                   type="button"
                   onClick={handleRemoveCover}
                   className="absolute top-2 right-2 bg-black/60 hover:bg-black/80 text-white rounded-full p-1.5 transition-colors active:scale-90 z-10"
-                  aria-label="Eliminar portada"
+                  aria-label={t('cover.removeAria')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -437,18 +437,18 @@ export default function PerfilClient({
                   disabled={uploadingCover}
                   className="relative w-full h-40 rounded-xl overflow-hidden border-2 border-dashed border-neutral-300 hover:border-neutral-500 transition-colors group"
                 >
-                  <SmartImage src={DEFAULT_ACADEMIA_COVER} alt="Portada de ejemplo" fill sizes="600px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
+                  <SmartImage src={DEFAULT_ACADEMIA_COVER} alt={t('cover.defaultAlt')} fill sizes="600px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/10">
                     {uploadingCover ? (
                       <Loader2 className="w-6 h-6 animate-spin text-white" />
                     ) : (
                       <span className="text-xs font-semibold text-white bg-neutral-900/70 px-3.5 py-2 rounded-full flex items-center gap-1.5">
-                        <Upload className="w-4 h-4" /> Subir tu portada
+                        <Upload className="w-4 h-4" /> {t('cover.upload')}
                       </span>
                     )}
                   </div>
                 </button>
-                <p className="text-xs text-neutral-400 mt-2">PNG, JPG o WEBP · Máx. 5MB</p>
+                <p className="text-xs text-neutral-400 mt-2">{t('cover.formatHint')}</p>
               </div>
             )}
           </div>
@@ -459,11 +459,11 @@ export default function PerfilClient({
           <div className="bg-white card-dash p-6 space-y-4">
             <div className="flex items-center gap-2 mb-1">
               <Building2 className="w-5 h-5 text-pink-600" />
-              <h2 className="text-lg font-bold text-neutral-900">Datos de la academia</h2>
+              <h2 className="text-lg font-bold text-neutral-900">{t('corporate.title')}</h2>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">RUC (opcional)</label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.rucLabel')}</label>
               <input
                 type="text"
                 value={ruc}
@@ -475,64 +475,64 @@ export default function PerfilClient({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Tamaño del equipo</label>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.teamSizeLabel')}</label>
                 <select
                   value={teamSize}
                   onChange={e => setTeamSize(e.target.value)}
                   className="input appearance-none cursor-pointer bg-white"
                 >
-                  <option value="">Seleccionar…</option>
-                  <option value="1-2">1-2 profesores</option>
-                  <option value="3-5">3-5 profesores</option>
-                  <option value="6+">6+ profesores</option>
+                  <option value="">{t('corporate.selectPlaceholder')}</option>
+                  <option value="1-2">{t('corporate.team12')}</option>
+                  <option value="3-5">{t('corporate.team35')}</option>
+                  <option value="6+">{t('corporate.team6plus')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Cantidad de sedes</label>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.branchCountLabel')}</label>
                 <select
                   value={branchCount}
                   onChange={e => setBranchCount(e.target.value)}
                   className="input appearance-none cursor-pointer bg-white"
                 >
-                  <option value="">Seleccionar…</option>
-                  <option value="1">1 sede</option>
-                  <option value="2-3">2-3 sedes</option>
-                  <option value="4+">4+ sedes</option>
+                  <option value="">{t('corporate.selectPlaceholder')}</option>
+                  <option value="1">{t('corporate.branch1')}</option>
+                  <option value="2-3">{t('corporate.branch23')}</option>
+                  <option value="4+">{t('corporate.branch4plus')}</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Dirección de la sede principal</label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.addressLabel')}</label>
               <input
                 type="text"
                 value={address}
                 onChange={e => setAddress(e.target.value)}
-                placeholder="Av. Benavides 1234"
+                placeholder={t('corporate.addressPlaceholder')}
                 className="input"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Distrito</label>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.districtLabel')}</label>
                 <input
                   type="text"
                   value={district}
                   onChange={e => setDistrict(e.target.value)}
-                  placeholder="Ej. Miraflores"
+                  placeholder={t('corporate.districtPlaceholder')}
                   className="input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Ciudad</label>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('corporate.cityLabel')}</label>
                 <input
                   type="text"
                   value={city}
                   onChange={e => setCity(e.target.value)}
-                  placeholder="Lima"
+                  placeholder={t('corporate.cityPlaceholder')}
                   className="input"
                 />
               </div>
@@ -542,21 +542,21 @@ export default function PerfilClient({
 
         {/* Basic info */}
         <div className="bg-white card-dash p-6 space-y-4">
-          <h2 className="text-lg font-bold text-neutral-900">Información pública</h2>
+          <h2 className="text-lg font-bold text-neutral-900">{t('basic.title')}</h2>
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-              {isAcademia ? 'Nombre de la academia' : 'Nombre público'}
+              {isAcademia ? t('basic.nameAcademia') : t('basic.namePublic')}
             </label>
             <input type="text" value={name} onChange={e => setName(e.target.value)}
               className="input" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Bio corta</label>
+            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('basic.bioLabel')}</label>
             <textarea rows={3} value={bio} onChange={e => setBio(e.target.value)}
               className="input resize-none" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Nacionalidad</label>
+            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('basic.nationalityLabel')}</label>
             <CountrySelect
               value={nationality}
               onChange={setNationality}
@@ -564,7 +564,7 @@ export default function PerfilClient({
           </div>
           {isTeacher && !isAcademia && (
             <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Años de experiencia</label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('basic.yearsLabel')}</label>
               <input type="number" min="0" value={years} onChange={e => setYears(e.target.value)}
                 className="input" />
             </div>
@@ -574,7 +574,7 @@ export default function PerfilClient({
         {/* Styles */}
         {isTeacher && (
           <div className="bg-white card-dash p-6">
-            <h2 className="text-lg font-bold text-neutral-900 mb-4">{isAcademia ? 'Estilos que ofrece la academia' : 'Estilos que enseñas'}</h2>
+            <h2 className="text-lg font-bold text-neutral-900 mb-4">{isAcademia ? t('styles.titleAcademia') : t('styles.titleTeacher')}</h2>
             <div className="flex flex-wrap gap-2">
               {danceStyles.map(s => (
                 <button key={s.name} type="button" onClick={() => toggleStyle(s.name)}
@@ -589,11 +589,11 @@ export default function PerfilClient({
         {/* Contact & social */}
         {isTeacher && (
           <div id="contacto" className="bg-white card-dash p-6 space-y-4">
-            <h2 className="text-lg font-bold text-neutral-900">Contacto y redes</h2>
-            <p className="text-xs text-neutral-400"><span className="text-red">*</span> Al menos WhatsApp o Instagram es obligatorio</p>
+            <h2 className="text-lg font-bold text-neutral-900">{t('contact.title')}</h2>
+            <p className="text-xs text-neutral-400"><span className="text-red">*</span> {t('contact.requiredNote')}</p>
 
             <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">WhatsApp <span className="text-red">*</span></label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('contact.whatsappLabel')} <span className="text-red">*</span></label>
               <div className="flex gap-2">
                 <PhoneCountrySelect
                   value={waCode}
@@ -611,7 +611,7 @@ export default function PerfilClient({
                   }`}
                 />
               </div>
-              <p className="text-xs text-neutral-400 mt-1">Solo números locales, sin código de país, espacios ni guiones. {getPhoneExample(waCode)}</p>
+              <p className="text-xs text-neutral-400 mt-1">{t('contact.whatsappHint', { example: getPhoneExample(waCode) })}</p>
             </div>
 
             <SocialHandleInput
@@ -641,7 +641,7 @@ export default function PerfilClient({
 
             <SocialHandleInput
               platform="website"
-              label="Sitio web"
+              label={t('contact.websiteLabel')}
               value={website}
               onChange={setWebsite}
             />

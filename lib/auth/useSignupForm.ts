@@ -1,32 +1,33 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { safeRedirectPath } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { trackAuthAttempt } from '@/lib/analytics';
 import { startRouteProgress } from '@/lib/navigation/progress';
 
-export const PASSWORD_RULES: { label: string; test: (pw: string) => boolean }[] = [
-  { label: 'Mínimo 8 caracteres',       test: pw => pw.length >= 8 },
-  { label: 'Una letra mayúscula (A-Z)', test: pw => /[A-Z]/.test(pw) },
-  { label: 'Una letra minúscula (a-z)', test: pw => /[a-z]/.test(pw) },
-  { label: 'Un número (0-9)',           test: pw => /[0-9]/.test(pw) },
-  { label: 'Un carácter especial',      test: pw => /[^A-Za-z0-9]/.test(pw) },
+export const PASSWORD_RULES: { key: 'minLength' | 'uppercase' | 'lowercase' | 'number' | 'special'; test: (pw: string) => boolean }[] = [
+  { key: 'minLength', test: pw => pw.length >= 8 },
+  { key: 'uppercase', test: pw => /[A-Z]/.test(pw) },
+  { key: 'lowercase', test: pw => /[a-z]/.test(pw) },
+  { key: 'number',    test: pw => /[0-9]/.test(pw) },
+  { key: 'special',   test: pw => /[^A-Za-z0-9]/.test(pw) },
 ];
 
-function getAuthErrorMessage(msg: string): string {
+function getAuthErrorKey(msg: string): 'emailAlreadyRegistered' | 'passwordMinLength' | 'invalidEmail' | 'rateLimit' | 'signupGeneric' {
   const m = msg.toLowerCase();
   if (m.includes('already registered') || m.includes('already been registered'))
-    return 'Ya existe una cuenta con este correo.';
+    return 'emailAlreadyRegistered';
   if (m.includes('password'))
-    return 'La contraseña debe tener al menos 8 caracteres.';
+    return 'passwordMinLength';
   if (m.includes('email') && (m.includes('invalid') || m.includes('format')))
-    return 'El correo electrónico no es válido.';
+    return 'invalidEmail';
   if (m.includes('rate limit') || m.includes('too many'))
-    return 'Demasiados intentos. Espera unos minutos.';
-  return 'Ocurrió un error al crear la cuenta. Intenta de nuevo.';
+    return 'rateLimit';
+  return 'signupGeneric';
 }
 
 // Signup form logic shared by /unete (role: 'profesor') and /academias
@@ -36,8 +37,10 @@ function getAuthErrorMessage(msg: string): string {
 export function useSignupForm(role: 'profesor' | 'academia') {
   const router = useRouter();
   const locale = useLocale();
+  const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [showPass, setShowPass] = useState(false);
@@ -72,7 +75,7 @@ export function useSignupForm(role: 'profesor' | 'academia') {
     });
 
     if (authError) {
-      setError(getAuthErrorMessage(authError.message));
+      setError(t(`errors.${getAuthErrorKey(authError.message)}`));
       setLoading(false);
       return;
     }
@@ -100,12 +103,15 @@ export function useSignupForm(role: 'profesor' | 'academia') {
       options: { redirectTo: callbackUrl },
     });
     if (oauthError) {
-      setError('No se pudo continuar con Google. Intenta de nuevo.');
+      setError(t('common.googleContinueError'));
       setGoogleLoading(false);
     }
   }
 
-  const passwordChecks = PASSWORD_RULES.map(r => ({ ...r, ok: r.test(form.password) }));
+  const passwordChecks = PASSWORD_RULES.map(r => ({
+    label: t(`passwordRules.${r.key}`),
+    ok: r.test(form.password),
+  }));
   const passwordValid  = passwordChecks.every(c => c.ok);
 
   return {

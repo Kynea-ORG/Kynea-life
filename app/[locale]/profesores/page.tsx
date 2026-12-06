@@ -1,34 +1,60 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { hasLocale } from 'next-intl';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { localizePath } from '@/lib/i18n/paths';
+import { buildAlternates, buildOpenGraph } from '@/lib/i18n/metadata';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import TrackedProfileLink from '@/components/TrackedProfileLink';
-import { SITE_URL } from '@/lib/constants';
 
-export const metadata: Metadata = {
-  title: 'Profesores de danza — Kynea',
-  description: 'Descubre profesores de danza verificados en Latinoamérica. Encuentra tu instructor ideal en Kynea.',
-  alternates: { canonical: `${SITE_URL}/profesores` },
-  openGraph: {
+const PROFESORES_META: Record<AppLocale, { title: string; description: string }> = {
+  es: {
     title: 'Profesores de danza — Kynea',
     description: 'Descubre profesores de danza verificados en Latinoamérica. Encuentra tu instructor ideal en Kynea.',
-    url: `${SITE_URL}/profesores`,
-    type: 'website',
   },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Profesores de danza — Kynea',
-    description: 'Descubre profesores de danza verificados en Latinoamérica. Encuentra tu instructor ideal en Kynea.',
+  en: {
+    title: 'Dance Teachers — Kynea',
+    description: 'Discover verified dance teachers across Latin America. Find your ideal instructor on Kynea.',
+  },
+  pt: {
+    title: 'Professores de dança — Kynea',
+    description: 'Descubra professores de dança verificados na América Latina. Encontre seu instrutor ideal na Kynea.',
   },
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const { title, description } = PROFESORES_META[locale];
+
+  return {
+    title,
+    description,
+    alternates: buildAlternates('/profesores', locale),
+    openGraph: buildOpenGraph({
+      locale,
+      pathname: '/profesores',
+      title,
+      description,
+      type: 'website',
+    }),
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+    },
+  };
+}
 
 export default async function ProfesoresPage({
   params: routeParams,
@@ -46,14 +72,17 @@ export default async function ProfesoresPage({
     redirect(localizePath('/academias', locale));
   }
 
-  const teachers = await fetchFeaturedProfiles('profesor');
+  const [teachers, t] = await Promise.all([
+    fetchFeaturedProfiles('profesor'),
+    getTranslations({ locale, namespace: 'catalog' }),
+  ]);
 
   return (
     <div className="min-h-screen bg-white">
       <Header />
       <div className="max-w-[1200px] mx-auto px-6 py-12">
-        <h1 className="text-[32px] font-black text-neutral-900 mb-2">Profesores de danza</h1>
-        <p className="text-neutral-600 mb-10">Encuentra los mejores instructores de danza en Latinoamérica</p>
+        <h1 className="text-[32px] font-black text-neutral-900 mb-2">{t('directories.teachers.title')}</h1>
+        <p className="text-neutral-600 mb-10">{t('directories.teachers.subtitle')}</p>
 
         {teachers.length > 0 && (
           <section className="mb-12">
@@ -96,17 +125,17 @@ export default async function ProfesoresPage({
         {teachers.length === 0 && (
           <div className="text-center py-24 text-neutral-400 animate-fade-in">
             <p className="text-5xl mb-4 animate-pop">🕺</p>
-            <p className="text-[16px]">Pronto habrá profesores disponibles.</p>
+            <p className="text-[16px]">{t('directories.teachers.empty')}</p>
           </div>
         )}
 
         <div className="mt-16 bg-neutral-50 rounded-2xl border border-neutral-200 p-8 sm:p-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div>
-            <h3 className="text-xl font-bold text-neutral-900 mb-1">¿Eres profesor de baile?</h3>
-            <p className="text-neutral-600 text-sm">Publica tus clases gratis y conecta con cientos de alumnos en Latinoamérica.</p>
+            <h3 className="text-xl font-bold text-neutral-900 mb-1">{t('directories.teachers.ctaTitle')}</h3>
+            <p className="text-neutral-600 text-sm">{t('directories.teachers.ctaDescription')}</p>
           </div>
           <Link href="/profesores/unete" className="btn-dark whitespace-nowrap text-sm px-6 py-3 shrink-0">
-            Únete como profesor
+            {t('directories.teachers.ctaButton')}
           </Link>
         </div>
       </div>

@@ -235,7 +235,7 @@ describe('daily_search_suggestions db integration', () => {
       rpc: rpcMock,
     } as unknown as SupabaseClient;
 
-    await saveDailySuggestionsToDb(
+    const result = await saveDailySuggestionsToDb(
       { quickPrompts: ['🕺 Salsa'], placeholders: ['Buscar salsa…'] },
       mockClient,
       '2026-10-12',
@@ -244,6 +244,7 @@ describe('daily_search_suggestions db integration', () => {
       14
     );
 
+    expect(result).toEqual({ ok: true });
     expect(rpcMock).toHaveBeenCalledWith('save_daily_search_suggestions', {
       p_date: '2026-10-12',
       p_weekday: 'Lunes',
@@ -252,6 +253,26 @@ describe('daily_search_suggestions db integration', () => {
       p_city: 'Lima',
       p_hour: 14,
     });
+  });
+
+  it('saveDailySuggestionsToDb reporta { ok: false, error } cuando la RPC devuelve error', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rpcMock = vi.fn().mockResolvedValue({ data: null, error: { message: 'permission denied' } });
+    const mockClient = { rpc: rpcMock } as unknown as SupabaseClient;
+
+    const result = await saveDailySuggestionsToDb(
+      { quickPrompts: ['🕺 Salsa'], placeholders: ['Buscar salsa…'] },
+      mockClient,
+      '2026-10-12',
+      'Lunes',
+      'Lima',
+      14,
+      'en'
+    );
+
+    expect(result).toEqual({ ok: false, error: 'permission denied' });
+    expect(consoleSpy).toHaveBeenCalled();
+    consoleSpy.mockRestore();
   });
 
   it('generateCatalogAiSuggestions utiliza la caché de BD si está presente', async () => {

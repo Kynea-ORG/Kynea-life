@@ -37,6 +37,21 @@ describe('extractKeywords', () => {
   it('leaves an already-bare keyword untouched', () => {
     expect(extractKeywords('salsa')).toEqual(['salsa']);
   });
+
+  it('drops English and Portuguese stopwords while keeping style/location keywords', () => {
+    expect(extractKeywords('salsa dance classes for beginners in miraflores')).toEqual([
+      'salsa',
+      'beginners',
+      'miraflores',
+    ]);
+    expect(extractKeywords('looking for bachata lessons near barranco')).toEqual([
+      'bachata',
+      'barranco',
+    ]);
+    expect(extractKeywords('hip hop teacher at academy')).toEqual(['hip', 'hop']);
+    expect(extractKeywords('aulas de dança salsa em miraflores')).toEqual(['salsa', 'miraflores']);
+    expect(extractKeywords('procuro professor de bachata perto')).toEqual(['bachata']);
+  });
 });
 
 describe('searchKeywords', () => {

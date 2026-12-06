@@ -3,6 +3,7 @@ import type { AppLocale } from '@/i18n/routing';
 import { getPublicClient } from '@/lib/supabase/public';
 import { fetchPublishedClasses, fetchClassesByIds } from '@/lib/classes/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { generateEmbedding, parseSearchQuery, sanitizeSearchQuery } from './gateway';
 import { getValidClassBadges, hasMorningBadgeIntent, hasMorningQueryIntent } from './badges';
 import { checkQueryDomain } from './domainGuard';
@@ -23,6 +24,19 @@ const COMMON_DISTRICTS = [
   'Lince', 'San Miguel', 'Magdalena del Mar', 'Jesús María', 'Pueblo Libre',
   'San Borja', 'La Molina', 'Los Olivos', 'Independencia', 'Callao',
 ];
+
+function localizeStyleFilter(
+  styleName: string | null | undefined,
+  catalogStyles: readonly DbDanceStyle[],
+  locale: AppLocale,
+): string | undefined {
+  if (!styleName) return undefined;
+  if (locale === 'es') return styleName;
+  const target = styleName.trim().toLowerCase();
+  const match = catalogStyles.find(s => s.name.trim().toLowerCase() === target);
+  if (!match) return styleName;
+  return translateStyleName(match, locale);
+}
 
 /**
  * Servicio unificado de búsqueda inteligente con IA (Filtros Duros + Semántica + Badges + Resumen).
@@ -171,6 +185,15 @@ export async function searchClassesWithAi(
     try {
       const { filters, semanticQuery } = interpretation;
 
+      if (locale !== 'es' && filters.style && catalogStyles.length === 0) {
+        try {
+          catalogStyles = await fetchDanceStyles();
+        } catch {
+          // Silencioso
+        }
+      }
+      const localizedStyle = localizeStyleFilter(filters.style, catalogStyles, locale);
+
       // Generar embedding del concepto semántico si hay texto y API key
       const queryEmbedding = semanticQuery ? await generateEmbedding(semanticQuery) : null;
 
@@ -233,7 +256,7 @@ export async function searchClassesWithAi(
         if (Array.isArray(relaxedPriceAndDays) && relaxedPriceAndDays.length > 0) {
           classMatches = relaxedPriceAndDays;
           isRelaxedResult = true;
-          finalSummary = getRelaxedPriceDaysSummary(locale, filters.style);
+          finalSummary = getRelaxedPriceDaysSummary(locale, localizedStyle);
         } else if (filters.district && (filters.style || queryEmbedding)) {
           // Nivel 3: Si tampoco había en ese distrito específico, relajar distrito dentro de la MISMA ciudad.
           // NUNCA relajar ciudad ni cruzar fronteras (por ejemplo, nunca sugerir clases de Lima a alguien que busca en Chile u otra ciudad/país).
@@ -253,7 +276,7 @@ export async function searchClassesWithAi(
           if (Array.isArray(relaxedDistrict) && relaxedDistrict.length > 0) {
             classMatches = relaxedDistrict;
             isRelaxedResult = true;
-            finalSummary = getRelaxedDistrictSummary(locale, filters.style, filters.district);
+            finalSummary = getRelaxedDistrictSummary(locale, localizedStyle, filters.district);
           }
         }
       }
@@ -381,7 +404,7 @@ export async function searchClassesWithAi(
           const filterDetails = queryBadges.length > 0 ? ` (${queryBadges.join(', ')})` : '';
           return {
             classes: [],
-            aiSummary: getNoBadgeMatchSummary(locale, filters.style, filterDetails),
+            aiSummary: getNoBadgeMatchSummary(locale, localizedStyle, filterDetails),
             matchBadges: [],
             interpretation,
           };
@@ -391,7 +414,7 @@ export async function searchClassesWithAi(
         const queryBadges = interpretation.matchBadges ?? [];
         const filterDetails = queryBadges.length > 0 ? ` (${queryBadges.join(', ')})` : '';
         const summary = getNoResultsSummary(locale, {
-          style: filters.style,
+          style: localizedStyle,
           city: filters.city,
           district: filters.district,
           filterDetails,

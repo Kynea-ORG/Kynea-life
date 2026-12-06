@@ -224,7 +224,21 @@
       "archive": "Arquivar",
       "restore": "Restaurar",
       "delete": "Excluir",
-      "cancelAutoPublish": "Cancelar publicação automática"
+      "cancelAutoPublish": "Cancelar publicação automática",
+      "inReview": "Em análise",
+      "academiaPendingTitle": "Sua academia ainda está em análise",
+      "publishInReview": "Publicar (Em análise)",
+      "publishing": "Publicando…",
+      "hiding": "Ocultando…",
+      "activating": "Ativando…",
+      "activate": "Ativar",
+      "duplicating": "Duplicando…",
+      "viewListing": "Ver publicação",
+      "viewShort": "Ver",
+      "dontAutoPublish": "Não publicar sozinha",
+      "deleteThisClass": "Excluir esta aula?",
+      "yes": "Sim",
+      "no": "Não"
     },
     "status": {
       "published": "Publicada",
@@ -237,6 +251,24 @@
       "title": "Sem aulas nesta categoria",
       "allSubtitle": "Você ainda não tem aulas aqui.",
       "filteredSubtitle": "Você ainda não tem aulas aqui."
+    },
+    "toasts": {
+      "academiaPending": "Sua academia ainda está em análise. Você poderá publicar suas aulas assim que sua conta for aprovada.",
+      "academiaPendingShort": "Sua academia ainda está em análise. Você poderá publicar suas aulas assim que for aprovada.",
+      "completeProfile": "Completar perfil",
+      "completeClass": "Completar aula",
+      "publishError": "Erro ao publicar",
+      "published": "Aula publicada",
+      "hideError": "Erro ao ocultar",
+      "hidden": "Aula ocultada",
+      "deleted": "Aula excluída",
+      "deleteError": "Erro ao excluir (recarregue a página)",
+      "autoPublishCanceled": "Pronto: esta cópia não será mais publicada automaticamente. Você pode publicá-la quando quiser.",
+      "autoPublishCancelError": "Não foi possível cancelar a publicação automática",
+      "duplicating": "Duplicando…",
+      "duplicated": "Aula duplicada",
+      "duplicateError": "Erro ao duplicar",
+      "viewFallback": "Ver"
     }
   },
   "wizard": {
@@ -244,7 +276,275 @@
     "cancelAndExit": "Cancelar e sair",
     "progressAria": "Progresso",
     "createTitle": "Criar aula",
-    "editTitle": "Editar aula"
+    "editTitle": "Editar aula",
+    "steps": {
+      "basic": "Informações básicas",
+      "schedule": "Horário e local",
+      "pricing": "Preço e detalhes",
+      "review": "Revisão e publicação"
+    },
+    "errors": {
+      "imageTooLarge": "Imagem maior que 5MB",
+      "imageTooSmall": "A imagem é muito pequena ({width}×{height}px). Envie uma com pelo menos {min}×{min}px para ficar nítida nos cards.",
+      "imageReadError": "Não foi possível ler a imagem. Tente outro arquivo.",
+      "uploadError": "Erro ao enviar imagem",
+      "selectAssignedField": "Selecione um professor ou academia cadastrado",
+      "selectAssignedSubmit": "Selecione a qual professor ou academia esta aula pertence.",
+      "externalNameField": "O nome do organizador externo é obrigatório",
+      "externalNameSubmit": "Informe o nome do organizador externo.",
+      "completeRequired": "Preencha os campos obrigatórios antes de publicar.",
+      "saveError": "Erro ao salvar"
+    },
+    "superuser": {
+      "heading": "Atribuição da aula (Modo Superusuário)",
+      "assignedTitle": "Atribuir a uma conta cadastrada",
+      "assignedDesc": "Professor ou academia com conta na Kynea",
+      "externalTitle": "Organizador externo (informativo)",
+      "externalDesc": "Entidade sem conta (ex.: Ministério da Cultura)",
+      "assignedLabel": "Professor ou academia atribuído *",
+      "assignedTo": "Atribuída a {name} ({role}).",
+      "missingContactWarning": "Atenção: esta conta ainda não tem WhatsApp nem Instagram configurados no perfil (você só poderá salvar como rascunho).",
+      "roleAcademia": "Academia",
+      "roleProfesor": "Professor",
+      "externalNameLabel": "Nome do organizador externo *",
+      "externalNamePlaceholder": "Ex.: Ministério da Cultura",
+      "externalInfoUrlLabel": "Link oficial para mais informações *",
+      "externalWhatsappLabel": "Link do WhatsApp",
+      "externalInstagramLabel": "Link do Instagram",
+      "optional": "(opcional)",
+      "externalHint": "Esta publicação será exibida de forma informativa com o botão para o canal oficial e, opcionalmente, botões de WhatsApp e Instagram se preenchidos."
+    },
+    "step0": {
+      "typeLabel": "Tipo de publicação",
+      "types": {
+        "clase-suelta": {
+          "label": "Aula avulsa",
+          "desc": "Sessão única"
+        },
+        "taller": {
+          "label": "Oficina",
+          "desc": "Oficina pontual"
+        },
+        "programa": {
+          "label": "Programa",
+          "desc": "Programa completo"
+        },
+        "masterclass": {
+          "label": "Masterclass",
+          "desc": "Aula magistral"
+        },
+        "evento": {
+          "label": "Evento",
+          "desc": "Vários dias seguidos"
+        },
+        "workshop": {
+          "label": "Workshop",
+          "desc": "Sessão intensiva"
+        }
+      },
+      "titleLabel": "Título da aula *",
+      "titlePlaceholder": "Ex.: Salsa Básica do zero",
+      "urlLabel": "URL da aula",
+      "currentUrl": "URL atual:",
+      "newUrl": "Nova URL:",
+      "urlRegenerateNotice": "Será gerada novamente automaticamente a partir do título atual.",
+      "slugPlaceholderEdit": "Vazio = gerar novamente do título atual",
+      "slugPlaceholderCreate": "Criada automaticamente ao digitar o título",
+      "slugHintEdit": "Alterar muda a URL: links já compartilhados com a anterior deixarão de funcionar.",
+      "slugHintCreate": "Criada automaticamente com o título; você pode ajustá-la (ex.: minha-aula-02).",
+      "slugReset": "Voltar para a do título",
+      "styleLabel": "Estilo de dança *",
+      "stylePlaceholder": "Selecionar estilo…",
+      "archivedSuffix": " (desativado)",
+      "levelLabel": "Nível *",
+      "levelPlaceholder": "Selecionar nível…",
+      "shortDescLabel": "Descrição curta",
+      "shortDescHint": "(exibida no card)",
+      "shortDescPlaceholder": "Aprenda os fundamentos em um ambiente divertido…",
+      "fullDescLabel": "Descrição completa",
+      "fullDescPlaceholder": "Conte tudo sobre a aula: o que vão aprender, para quem é, dinâmica, requisitos…",
+      "coverLabel": "Imagem de capa *",
+      "removeCoverAria": "Remover imagem de capa",
+      "uploadingImage": "Enviando imagem…",
+      "dropImage": "Arraste sua imagem ou clique",
+      "imageHint": "PNG, JPG, WebP · Máx. 5 MB · 1200×630 px"
+    },
+    "step1": {
+      "recurrenceLabel": "Tipo de recorrência",
+      "recurrence": {
+        "unica": "Aula única",
+        "mensual": "Mensal",
+        "personalizado": "Personalizado"
+      },
+      "comingSoon": "Em breve",
+      "classDateLabel": "Data da aula",
+      "startTimeLabel": "Hora início",
+      "endTimeLabel": "Hora fim",
+      "singleSessionSummary": "1 sessão em {date} das {start} às {end}",
+      "startDateLabel": "Data de início",
+      "endDateLabel": "Data de término",
+      "scheduleNumber": "Horário {index}",
+      "daysOfWeekLabel": "Dias da semana",
+      "monthlySummary": "Às {days} das {start} às {end}",
+      "addSchedule": "Adicionar outro horário",
+      "rangeStartLabel": "Início do período",
+      "rangeEndLabel": "Fim do período",
+      "segmentsTitle": "Segmentos de horário",
+      "addSegment": "Adicionar segmento",
+      "segmentsHint": "Cada segmento define um intervalo de datas + dias + horário. Útil para pular semanas ou mudar horários dentro do período.",
+      "segmentNumber": "Segmento {index}",
+      "fromLabel": "De",
+      "toLabel": "Até",
+      "daysLabel": "Dias",
+      "segmentDateRange": "De {start} a {end}, ",
+      "segmentDaysPrefix": "nos dias {days} ",
+      "segmentTimeRange": "das {start} às {end}",
+      "modalityLabel": "Modalidade",
+      "modalities": {
+        "Presencial": {
+          "label": "Presencial",
+          "desc": "Em um estúdio ou academia"
+        },
+        "Online": {
+          "label": "Online",
+          "desc": "Por videochamada"
+        }
+      },
+      "inPersonLocationTitle": "Local presencial",
+      "addressLabel": "Endereço",
+      "addressPlaceholder": "Ex.: Av. Benavides 1234, 3º andar",
+      "googleAddressError": "Não foi possível determinar a cidade/bairro desse endereço — escolha outra opção na lista do Google.",
+      "cityLabel": "Cidade",
+      "cityPlaceholder": "Ex.: Lima",
+      "districtLabel": "Bairro",
+      "districtPlaceholder": "Ex.: Miraflores",
+      "manualAddressHint": "Não conseguimos carregar a busca de endereços — preencha cidade e bairro manualmente.",
+      "venueNameLabel": "Nome do local",
+      "venueNamePlaceholder": "Ex.: Danxestudio",
+      "referenceLabel": "Ponto de referência",
+      "referencePlaceholder": "Ex.: Em frente ao parque Kennedy",
+      "onlineAccessTitle": "Acesso online",
+      "platformLabel": "Plataforma",
+      "platformPlaceholder": "Selecionar…",
+      "platformOther": "Outra",
+      "accessLinkLabel": "Link de acesso",
+      "accessLinkHint": "Por segurança, este link é privado e não aparece no perfil público. Compartilhe apenas com alunos confirmados."
+    },
+    "step2": {
+      "pricingSection": "Preço e vagas",
+      "priceTypeLabel": "Tipo de preço",
+      "priceTypes": {
+        "Gratis": "Grátis",
+        "Por clase": "Por aula",
+        "Mensual": "Mensal",
+        "Paquete": "Pacote"
+      },
+      "basePriceLabel": "Preço base",
+      "currencyLabel": "Moeda",
+      "offerPriceLabel": "Preço promocional",
+      "maxSpotsLabel": "Vagas máximas",
+      "maxSpotsPlaceholder": "Ex.: 20",
+      "offerPriceHint": "Promocional: deixe vazio se não houver desconto; o preço base aparecerá riscado.",
+      "externalInfoTitle": "Publicação informativa (Organizador externo)",
+      "officialChannel": "Canal oficial:",
+      "defineInStep1": "(defina o link no Passo 1)",
+      "contactModeLabel": "Canal de contato",
+      "contactModes": {
+        "whatsapp": {
+          "label": "WhatsApp",
+          "desc": "Os alunos entram em contato pelo WhatsApp"
+        },
+        "instagram": {
+          "label": "Instagram",
+          "desc": "Os alunos falam com você pelo Instagram"
+        },
+        "both": {
+          "label": "Ambos",
+          "desc": "Os alunos podem entrar em contato pelo WhatsApp e Instagram"
+        }
+      },
+      "contactHintSuperuser": "O professor ou academia atribuído deve ter WhatsApp ou Instagram configurado no perfil.",
+      "contactHintSelf": "Você precisa ter seu WhatsApp ou Instagram configurado no perfil.",
+      "detailsSection": "Detalhes da aula",
+      "footwearLabel": "Calçado recomendado",
+      "footwearOptions": {
+        "Zapatillas": "Tênis",
+        "Tacos / heels": "Salto / heels",
+        "Medias": "Meias",
+        "Zapatos de salsa": "Sapatos de salsa",
+        "Zapatos de ballet": "Sapatilhas de balé",
+        "Otro": "Outro"
+      },
+      "clothingLabel": "Roupa recomendada",
+      "clothingPlaceholder": "Ex.: Roupa confortável e leve",
+      "prerequisitesLabel": "Pré-requisitos",
+      "prerequisitesOptions": {
+        "Sin experiencia previa": "Sem experiência prévia",
+        "Experiencia previa": "Com experiência prévia",
+        "Evaluación previa": "Avaliação prévia"
+      },
+      "ageGroupLabel": "Faixa etária recomendada",
+      "ageGroupOptions": {
+        "Apto para todos": "Para todas as idades",
+        "Niños": "Crianças",
+        "Mayor +18 años": "Maiores de 18 anos"
+      },
+      "toBringLabel": "O que levar",
+      "toBringOptions": {
+        "Agua": "Água",
+        "Toalla": "Toalha",
+        "Rodilleras": "Joelheiras",
+        "Mat": "Tapete / Mat",
+        "Otro": "Outro"
+      },
+      "customToBringPlaceholder": "Especificar o que levar…"
+    },
+    "step3": {
+      "presaleArrow": " → promocional {price}",
+      "externalOrganizerSuffix": "Organizador externo",
+      "rows": {
+        "assignment": "Atribuição",
+        "type": "Tipo",
+        "title": "Título",
+        "style": "Estilo",
+        "level": "Nível",
+        "copies": "Cópias",
+        "recurrence": "Recorrência",
+        "modality": "Modalidade",
+        "location": "Local",
+        "schedules": "Horários",
+        "price": "Preço",
+        "moreInfo": "Mais info",
+        "contact": "Contato",
+        "spots": "Vagas"
+      },
+      "copiesValue": "{count, plural, one {# mês} other {# meses}}: {labels}",
+      "contactBoth": "WhatsApp e Instagram",
+      "spotsValue": "{count} vagas",
+      "seriesPublishNote": "Ao publicar, as cópias ficam como rascunho e são publicadas automaticamente 14 dias antes de cada início. Se salvar como rascunho, não serão publicadas automaticamente.",
+      "coverTitle": "Imagem de capa",
+      "coverRequired": "A imagem de capa é obrigatória para publicar. Adicione uma foto na etapa \"Informações básicas\".",
+      "academiaPendingTitle": "Academia em análise",
+      "academiaPendingBody": "Sua conta de academia está sendo analisada pela equipe da Kynea. Por enquanto você só pode salvar suas aulas como rascunho. Assim que for aprovada, poderá publicá-las com um clique.",
+      "tipTitle": "💡 Dica",
+      "tipBody": "Você pode salvar como rascunho e publicar depois. Quando estiver ativa, sua aula aparecerá na busca da Kynea."
+    },
+    "footer": {
+      "completeProfile": "Completar perfil",
+      "cancel": "Cancelar",
+      "back": "Voltar",
+      "continue": "Continuar",
+      "savingChanges": "Salvando alterações…",
+      "savingDraft": "Salvando rascunho…",
+      "saveChanges": "Salvar alterações",
+      "saveDraft": "Salvar rascunho",
+      "academiaPendingTitle": "Sua conta de academia está em análise",
+      "publishClass": "Publicar aula",
+      "inReview": "Em análise",
+      "savingAndPublishing": "Salvando e publicando…",
+      "publishingClass": "Publicando aula…",
+      "saveAndPublish": "Salvar e publicar"
+    }
   },
   "yearMonthPicker": {
     "title": "Repetir esta aula em outros meses",
@@ -287,11 +587,141 @@
     "save": "Salvar alterações",
     "saving": "Salvando…",
     "saved": "Perfil atualizado.",
-    "viewPublic": "Ver perfil público"
+    "viewPublic": "Ver perfil público",
+    "errors": {
+      "photoTooLarge": "A foto deve ser menor que 5MB",
+      "imageTooSmall": "A imagem é muito pequena ({width}×{height}px). Envie uma com pelo menos {min}×{min}px para ficar nítida nos cards.",
+      "imageReadError": "Não foi possível ler a imagem. Tente outro arquivo.",
+      "uploadPhotoError": "Erro ao enviar foto",
+      "savePhotoPositionError": "Erro ao salvar a posição da foto",
+      "savePhotoZoomError": "Erro ao salvar o zoom da foto",
+      "removePhotoError": "Erro ao remover a foto",
+      "coverTooLarge": "A capa deve ser menor que 5MB",
+      "uploadCoverError": "Erro ao enviar capa",
+      "saveCoverPositionError": "Erro ao salvar a posição da capa",
+      "saveCoverZoomError": "Erro ao salvar o zoom da capa",
+      "removeCoverError": "Erro ao remover a capa",
+      "contactRequired": "Informe pelo menos seu WhatsApp ou Instagram para que os alunos possam entrar em contato.",
+      "saveError": "Erro ao salvar"
+    },
+    "photo": {
+      "titleAcademia": "Logo da academia",
+      "titleTeacher": "Foto / Logo",
+      "titleStudent": "Foto de perfil",
+      "publicHint": "É isso que os alunos verão no seu perfil público",
+      "uploading": "Enviando…",
+      "changeLogo": "Alterar logo",
+      "changePhoto": "Alterar foto",
+      "uploadLogo": "Enviar logo",
+      "uploadPhoto": "Enviar foto",
+      "formatHint": "PNG, JPG ou WEBP · Máx. 5MB · Recomendado 400×400px"
+    },
+    "cover": {
+      "title": "Capa da academia",
+      "subtitle": "Exibida no banner superior do seu perfil público",
+      "uploading": "Enviando…",
+      "change": "Alterar capa",
+      "removeAria": "Remover capa",
+      "defaultAlt": "Capa de exemplo",
+      "upload": "Enviar sua capa",
+      "formatHint": "PNG, JPG ou WEBP · Máx. 5MB"
+    },
+    "corporate": {
+      "title": "Dados da academia",
+      "rucLabel": "CNPJ / RUC (opcional)",
+      "teamSizeLabel": "Tamanho da equipe",
+      "selectPlaceholder": "Selecionar…",
+      "team12": "1-2 professores",
+      "team35": "3-5 professores",
+      "team6plus": "6+ professores",
+      "branchCountLabel": "Quantidade de unidades",
+      "branch1": "1 unidade",
+      "branch23": "2-3 unidades",
+      "branch4plus": "4+ unidades",
+      "addressLabel": "Endereço da unidade principal",
+      "addressPlaceholder": "Av. Paulista 1234",
+      "districtLabel": "Bairro",
+      "districtPlaceholder": "Ex.: Miraflores",
+      "cityLabel": "Cidade",
+      "cityPlaceholder": "Lima"
+    },
+    "basic": {
+      "title": "Informações públicas",
+      "nameAcademia": "Nome da academia",
+      "namePublic": "Nome público",
+      "bioLabel": "Bio curta",
+      "nationalityLabel": "Nacionalidade",
+      "yearsLabel": "Anos de experiência"
+    },
+    "styles": {
+      "titleAcademia": "Estilos oferecidos pela academia",
+      "titleTeacher": "Estilos que você ensina"
+    },
+    "contact": {
+      "title": "Contato e redes sociais",
+      "requiredNote": "Pelo menos WhatsApp ou Instagram é obrigatório",
+      "whatsappLabel": "WhatsApp",
+      "whatsappHint": "Apenas números locais, sem código do país, espaços ou traços. {example}",
+      "websiteLabel": "Site"
+    }
   },
   "importarCsv": {
     "title": "Enviar aulas em massa",
-    "subtitle": "Importe várias aulas de um arquivo CSV ou Excel"
+    "subtitle": "Importe várias aulas de um arquivo CSV ou Excel",
+    "firstTimeTitle": "Primeira vez importando?",
+    "firstTimeSubtitle": "Baixe nosso modelo CSV com as colunas corretas e exemplos incluídos",
+    "downloadTemplate": "Baixar modelo",
+    "dropTitle": "Arraste seu arquivo CSV aqui",
+    "dropSubtitle": "ou clique para selecionar",
+    "selectFile": "Selecionar arquivo",
+    "requirementsTitle": "Requisitos do arquivo",
+    "reqFormatLabel": "Formato",
+    "reqFormatValue": "CSV (UTF-8)",
+    "reqMaxLabel": "Máximo",
+    "reqMaxValue": "500 linhas",
+    "reqSeparatorLabel": "Separador",
+    "reqSeparatorValue": "Vírgula (,)",
+    "columnsTitle": "Colunas do arquivo",
+    "rowsDetected": "{count} linhas detectadas",
+    "summary": {
+      "valid": "Válidas",
+      "errors": "Com erros",
+      "warnings": "Com avisos"
+    },
+    "errorsBannerTitle": "Foram encontradas {count} linhas com erros",
+    "errorsBannerBody": "As linhas com erros não serão importadas. Corrija-as no seu arquivo CSV e envie novamente.",
+    "previewTitle": "Pré-visualização dos dados",
+    "table": {
+      "title": "Título",
+      "style": "Estilo",
+      "level": "Nível",
+      "days": "Dias",
+      "time": "Horário",
+      "price": "Preço",
+      "status": "Status",
+      "validation": "Validação",
+      "empty": "vazio",
+      "statusActive": "Ativa",
+      "statusDraft": "Rascunho"
+    },
+    "mockErrors": {
+      "missingTitle": "Falta o título",
+      "invalidTime": "Formato de hora inválido (25:00)",
+      "numericPrice": "O preço deve ser numérico",
+      "missingDistrict": "Bairro não especificado (recomendado)"
+    },
+    "actions": {
+      "reupload": "Enviar novamente",
+      "importDrafts": "Importar como rascunhos ({count} aulas)",
+      "publishAll": "Publicar tudo ({count} aulas válidas)"
+    },
+    "success": {
+      "title": "Importação concluída!",
+      "imported": "{count} aulas importadas com sucesso.",
+      "skipped": "{count, plural, one {# linha com erros não foi importada.} other {# linhas com erros não foram importadas.}}",
+      "viewMyClasses": "Ver minhas aulas",
+      "importAnother": "Importar outro arquivo"
+    }
   },
   "admin": {
     "nav": {
@@ -410,6 +840,331 @@
         "DB_ERROR": "Ocorreu um erro ao salvar no banco de dados.",
         "generic": "Não foi possível concluir a operação."
       }
+    },
+    "resumen": {
+      "title": "Resumo",
+      "subtitle": "Usuários cadastrados na plataforma",
+      "totalUsers": "Total de usuários",
+      "students": "Alunos",
+      "teachers": "Professores",
+      "academies": "Academias",
+      "academiesByStatus": "Academias por status",
+      "approved": "Aprovadas",
+      "pendingReview": "Pendentes de análise",
+      "rejected": "Rejeitadas"
+    },
+    "usuarios": {
+      "title": "Usuários",
+      "createdCount": "{count, plural, one {# conta criada} other {# contas criadas}}",
+      "createUser": "Criar usuário",
+      "emptyTitle": "Você ainda não criou usuários",
+      "emptySubtitle": "As contas criadas pelo módulo admin aparecerão aqui.",
+      "tableAria": "Usuários criados",
+      "columns": {
+        "name": "Nome",
+        "email": "E-mail",
+        "role": "Papel",
+        "created": "Criado em",
+        "createdBy": "Criado por"
+      },
+      "roles": {
+        "profesor": "Professor",
+        "academia": "Academia",
+        "alumno": "Aluno",
+        "none": "Sem papel"
+      },
+      "noName": "Sem nome",
+      "deletedAdmin": "Admin excluído",
+      "createdByMobile": "Criado por {name}",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "pageOf": "Página {page} de {totalPages}"
+    },
+    "academias": {
+      "title": "Solicitações de academia",
+      "pendingCount": "{count, plural, one {# pendente de análise} other {# pendentes de análise}}",
+      "errorProcess": "Não foi possível processar a solicitação.",
+      "emptyTitle": "Não há solicitações pendentes",
+      "emptySubtitle": "Novos cadastros de academia e conversões de professor aparecerão aqui.",
+      "tableAria": "Solicitações de academia",
+      "columns": {
+        "name": "Nome",
+        "type": "Tipo",
+        "ruc": "RUC / CNPJ",
+        "requested": "Solicitado em",
+        "actions": "Ações"
+      },
+      "kind": {
+        "signup": "Novo cadastro",
+        "conversion": "Conversão de professor"
+      },
+      "noName": "Sem nome",
+      "currentlyRole": "atualmente {role}",
+      "approve": "Aprovar",
+      "reject": "Rejeitar"
+    },
+    "crearUsuario": {
+      "title": "Criar usuário",
+      "subtitle": "Crie uma conta de professor pronta para uso imediato, sem confirmação de e-mail.",
+      "genericError": "Não foi possível criar a conta. Tente novamente.",
+      "createdTitle": "Conta criada",
+      "activeNotice": "A conta já está ativa — já pode entrar imediatamente, sem precisar confirmar o e-mail.",
+      "emailLabel": "E-mail",
+      "passwordLabel": "Senha",
+      "saveCredentialsWarning": "Salve ou compartilhe estes dados agora — a senha não será exibida novamente se você recarregar a página.",
+      "createAnother": "Criar outra",
+      "fullNameLabel": "Nome completo",
+      "fullNamePlaceholder": "Nome do professor",
+      "emailFieldLabel": "E-mail",
+      "emailPlaceholder": "professor@email.com",
+      "passwordFieldLabel": "Senha",
+      "accountTypeLabel": "Tipo de conta",
+      "roleProfesorTitle": "Professor",
+      "roleProfesorDesc": "Dá aulas de forma independente",
+      "roleAcademiaTitle": "Academia",
+      "roleAcademiaDesc": "Gerencia um estúdio ou academia",
+      "unavailable": "Indisponível",
+      "creating": "Criando conta…",
+      "submit": "Criar conta"
+    },
+    "profesoras": {
+      "title": "Professoras",
+      "subtitlePrefix": "Marque as professoras da Kynea. As aulas delas aparecem na seção «Aulas com professoras» da Home e em",
+      "taggedCount": "{count, plural, one {# professora marcada nesta página.} other {# professoras marcadas nesta página.}}",
+      "migrationPending": "É necessário aplicar a migração 63 ({column}) neste banco de dados antes de marcar.",
+      "searchPlaceholder": "Buscar professor por nome…",
+      "searchAria": "Buscar professor por nome",
+      "searchButton": "Buscar",
+      "emptyResults": "Não encontramos professores.",
+      "emptyResultsFor": "Não encontramos professores para “{search}”.",
+      "noName": "Sem nome",
+      "defaultTeacher": "Professor",
+      "viewProfile": "Ver perfil",
+      "switchAria": "{name} é professora",
+      "saveError": "Não foi possível salvar",
+      "previous": "← Anterior",
+      "next": "Próxima →",
+      "pageSummary": "Página {page} de {totalPages} · {total} professores"
+    },
+    "blog": {
+      "list": {
+        "title": "Blog",
+        "totalCount": "{count, plural, one {# post no total} other {# posts no total}}",
+        "newPost": "Novo post",
+        "emptyTitle": "Ainda não há posts",
+        "emptySubtitle": "Crie o primeiro para começar a construir o blog.",
+        "statusPublished": "Publicado",
+        "statusDraft": "Rascunho",
+        "createdAt": "Criado em {date}",
+        "publishedAt": "Publicado em {date}",
+        "viewsCount": "{count, plural, one {# visualização} other {# visualizações}}",
+        "edit": "Editar",
+        "unpublish": "Despublicar",
+        "publish": "Publicar",
+        "deleteAria": "Excluir",
+        "toggleError": "Não foi possível alterar o status do post.",
+        "deleteError": "Não foi possível excluir o post."
+      },
+      "form": {
+        "uploadCover": "Enviar capa",
+        "changeCover": "Alterar capa",
+        "coverHint": "Quadrada, mínimo 800×800px. Usada assim na capa do artigo e recortada em 16:10 na listagem do blog.",
+        "categoryPlaceholder": "Categoria",
+        "searchOrCreateCategory": "Buscar ou criar categoria…",
+        "removeCategory": "Remover categoria",
+        "noCategories": "Ainda não há categorias criadas.",
+        "noResults": "Sem resultados.",
+        "createCategory": "Criar “{name}”",
+        "coverColorLabel": "Cor da capa:",
+        "noColor": "Sem cor",
+        "unpublishConfirm": "Este post está publicado. Movê-lo para rascunho vai ocultá-lo do blog até que você o publique novamente.\n\nContinuar?",
+        "saveError": "Não foi possível salvar o post.",
+        "backToList": "Voltar para a lista de posts",
+        "editPost": "Editar post",
+        "newPost": "Novo post",
+        "autosaveSaving": "Salvando…",
+        "autosaveSaved": "Salvo",
+        "autosaveError": "Não foi possível salvar automaticamente",
+        "preview": "Pré-visualizar",
+        "moveToDraft": "Mover para rascunho",
+        "saveChanges": "Salvar alterações",
+        "saveDraft": "Salvar rascunho",
+        "publish": "Publicar",
+        "titlePlaceholder": "Título da sua história…",
+        "excerptPlaceholder": "Escreva um resumo curto — aparece na listagem e como subtítulo…",
+        "teamName": "Equipe Kynea",
+        "today": "Hoje",
+        "readTime": "{minutes} min de leitura",
+        "featuredTitle": "Um post em destaque aparece primeiro na página inicial do blog, antes do mais recente.",
+        "featured": "Em destaque",
+        "featureOnHome": "Destacar na home",
+        "seoTitle": "SEO (opcional)",
+        "urlLabel": "URL do post",
+        "slugPlaceholderEdit": "(não alterar)",
+        "slugPlaceholderCreate": "gerado a partir do título se ficar vazio",
+        "slugHintEdit": "Alterar muda a URL do post — links já compartilhados deixarão de funcionar. Vazio = gerar novamente do título atual.",
+        "slugHintCreate": "Se ficar vazio, é gerado automaticamente a partir do título.",
+        "metaTitleLabel": "Título para buscadores",
+        "metaTitlePlaceholder": "Se ficar vazio, usa o título do post",
+        "metaDescLabel": "Descrição para buscadores",
+        "metaDescPlaceholder": "Se ficar vazio, usa o resumo"
+      },
+      "editor": {
+        "placeholder": "Conte sua história. Comece a escrever…",
+        "linkPrompt": "URL do link",
+        "bold": "Negrito",
+        "italic": "Itálico",
+        "heading2": "Subtítulo",
+        "heading3": "Sub-subtítulo",
+        "bulletList": "Lista",
+        "orderedList": "Lista numerada",
+        "quote": "Citação",
+        "link": "Link",
+        "insertImage": "Inserir imagem",
+        "divider": "Separador",
+        "insertCta": "Inserir bloco de CTA",
+        "undo": "Desfazer",
+        "redo": "Refazer"
+      },
+      "ctaBlock": {
+        "title": "Bloco de CTA",
+        "styleLarge": "Grande",
+        "styleCompact": "Compacto",
+        "removeBlock": "Remover bloco",
+        "labelPlaceholder": "Texto do botão — ex. Ver aulas de Salsa",
+        "hrefPlaceholder": "Link — ex. /clases?style=Salsa",
+        "changeBgImage": "Alterar imagem de fundo",
+        "bgImageOptional": "Imagem de fundo (opcional)",
+        "previewFallback": "Texto do botão"
+      }
+    }
+  },
+  "profesores": {
+    "title": "Professores",
+    "subtitle": "Gerencie a equipe da sua academia",
+    "comingSoonTitle": "Em breve",
+    "comingSoonBody": "Estamos construindo a forma de convidar e gerenciar professores dentro da sua academia. Enquanto isso, você pode continuar publicando aulas diretamente pela sua conta."
+  },
+  "assignableSelect": {
+    "placeholder": "Selecionar professor ou academia…",
+    "roleAcademia": "Academia",
+    "roleProfesor": "Professor",
+    "noContactBadge": "Sem WhatsApp/IG",
+    "searchPlaceholder": "Buscar professor ou academia pelo nome…",
+    "clearSearch": "Limpar busca",
+    "searching": "Buscando contas…",
+    "noResults": "Nenhuma conta encontrada para \"{query}\"",
+    "modalTitle": "Atribuir a uma conta cadastrada",
+    "availableCount": "{count, plural, one {# conta disponível} other {# contas disponíveis}}",
+    "closeModal": "Fechar modal"
+  },
+  "serverErrors": {
+    "auth": {
+      "unauthenticated": "Não autenticado",
+      "unauthorized": "Não autorizado"
+    },
+    "classes": {
+      "rateLimit": "Você atingiu o limite diário de criação de aulas (máx. 20 por dia). Tente novamente amanhã.",
+      "completeRequired": "Preencha os campos obrigatórios antes de publicar.",
+      "classNotFound": "Aula não encontrada",
+      "createError": "Erro ao criar aula",
+      "attachSchedulesError": "Erro ao associar horários à aula",
+      "verifyPublishError": "Erro ao verificar publicação",
+      "duplicateError": "Erro ao duplicar",
+      "duplicateSuffix": "cópia",
+      "academiaNotApproved": "Sua academia ainda está em análise — você pode salvar como rascunho enquanto isso.",
+      "missingContactBoth": "Adicione seu WhatsApp e Instagram no seu perfil para poder publicar esta aula.",
+      "missingContactSingle": "Adicione seu {channel} no seu perfil para poder publicar esta aula.",
+      "verifyAccountError": "Não foi possível verificar o status da sua conta — tente novamente.",
+      "validation": {
+        "titleRequired": "O título é obrigatório.",
+        "styleRequired": "O estilo de dança é obrigatório.",
+        "levelRequired": "O nível é obrigatório.",
+        "coverImageRequired": "A imagem de capa é obrigatória para publicar.",
+        "scheduleRequired": "Você deve adicionar pelo menos um horário.",
+        "scheduleDaysRequired": "Selecione pelo menos um dia da semana.",
+        "scheduleEndAfterStart": "A hora de término deve ser posterior à hora de início.",
+        "startDateRequired": "A data de início é obrigatória.",
+        "startDatePast": "A data de início não pode estar no passado.",
+        "endDateBeforeStart": "A data de término deve ser igual ou posterior à data de início.",
+        "pricePositive": "Informe um preço válido maior que 0.",
+        "offerPriceLower": "O preço promocional deve ser menor que o preço base.",
+        "fullDescMax": "A descrição completa não pode ultrapassar {max} caracteres.",
+        "addressRequired": "O endereço é obrigatório.",
+        "cityRequired": "A cidade é obrigatória.",
+        "districtRequired": "O bairro é obrigatório.",
+        "accessLinkRequired": "O link de acesso é obrigatório.",
+        "assignedTeacherRequired": "Selecione o professor ou academia ao qual a aula será atribuída.",
+        "externalOrganizerNameRequired": "Informe o nome do organizador externo.",
+        "externalInfoUrlRequired": "Informe um link oficial válido (https://...) para mais informações."
+      }
+    },
+    "image": {
+      "tooLarge": "A imagem excede 5MB.",
+      "invalidFormat": "Formato não permitido. Use PNG, JPG ou WEBP.",
+      "tooSmall": "A imagem é muito pequena. Envie uma com pelo menos {min}×{min}px.",
+      "rateLimit": "Você excedeu o limite de envio de imagens (máx. 15 por hora). Tente novamente mais tarde.",
+      "noFile": "Nenhum arquivo recebido."
+    },
+    "series": {
+      "originalNotFound": "Aula original não encontrada",
+      "missingStartDate": "A aula original não tem data de início",
+      "linkSeriesError": "Não foi possível vincular a série de aulas",
+      "createCopyError": "Não foi possível criar uma das cópias da aula",
+      "copySchedulesError": "Não foi possível copiar os horários da aula",
+      "scheduledSoon": "Publica nas próximas horas",
+      "scheduledOn": "Publica em {date}",
+      "autoPublishedOn": "Publicada automaticamente em {date}",
+      "copySingular": "cópia",
+      "copyPlural": "cópias",
+      "toastDraftWithCopies": "Criamos {count} {unit} em rascunho: serão publicadas automaticamente {days} dias antes de cada início (ou publique antes quando quiser).",
+      "toastPublishedWithCopies": "Sua aula foi publicada. Criamos {count} {unit} em rascunho: serão publicadas automaticamente {days} dias antes de cada início (ou publique antes quando quiser).",
+      "toastPublishedOnly": "Sua aula foi publicada com sucesso."
+    },
+    "profiles": {
+      "onlyProfesorCanConvert": "Apenas um professor pode solicitar conversão para academia.",
+      "pendingRequestExists": "Você já possui uma solicitação pendente de análise.",
+      "invalidLocale": "Idioma inválido.",
+      "primaryVenueDefault": "Unidade principal"
+    },
+    "onboarding": {
+      "publicNameRequired": "O nome público é obrigatório.",
+      "nationalityRequired": "A nacionalidade é obrigatória.",
+      "contactRequired": "Informe pelo menos seu WhatsApp ou Instagram para que os alunos possam entrar em contato.",
+      "stylesRequired": "Selecione pelo menos um estilo que você ensina."
+    },
+    "admin": {
+      "nameRequired": "O nome é obrigatório.",
+      "invalidEmail": "O e-mail não é válido.",
+      "passwordMinLength": "A senha deve ter pelo menos 8 caracteres.",
+      "roleUnavailable": "Esse tipo de conta não está disponível no momento.",
+      "missingTeacher": "Falta o professor",
+      "createUserEmailExists": "Já existe uma conta com este e-mail.",
+      "createUserWeakPassword": "A senha não atende aos requisitos mínimos (8 caracteres).",
+      "createUserInvalidEmail": "O e-mail não é válido.",
+      "createUserRateLimit": "Muitas tentativas. Aguarde alguns minutos.",
+      "createUserGeneric": "Não foi possível criar a conta. Tente novamente."
+    },
+    "adminStyles": {
+      "INVALID_ID": "ID de categoria inválido.",
+      "INVALID_NAME": "O nome é obrigatório (máximo 80 caracteres).",
+      "INVALID_SLUG": "O slug só pode conter letras minúsculas, números e hifens.",
+      "INVALID_IMAGE_URL": "A URL da imagem deve ser uma URL pública válida do Supabase Storage.",
+      "NO_FILE": "Nenhum arquivo selecionado.",
+      "EMPTY_FILE": "O arquivo de imagem está vazio.",
+      "INVALID_IMAGE_TYPE": "Formato não permitido. Use PNG, JPG ou WEBP.",
+      "IMAGE_TOO_LARGE": "A imagem excede o limite de 5 MB.",
+      "UPLOAD_ERROR": "Não foi possível enviar a imagem. Tente novamente.",
+      "DUPLICATE_NAME": "Já existe uma categoria com esse nome.",
+      "DUPLICATE_SLUG": "Já existe uma categoria com esse slug.",
+      "NOT_FOUND": "Categoria não encontrada.",
+      "DB_ERROR": "Ocorreu um erro ao salvar no banco de dados.",
+      "INVALID_TRANSLATION": "A tradução ({locale}) excede o limite de {max} caracteres."
+    },
+    "blog": {
+      "titleRequired": "O título é obrigatório.",
+      "createError": "Não foi possível criar o post.",
+      "updateError": "Não foi possível atualizar o post."
     }
   }
 }

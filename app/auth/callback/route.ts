@@ -7,6 +7,25 @@ import { NextResponse } from 'next/server';
 
 const VALID_ROLES = new Set(['alumno', 'profesor', 'academia']);
 
+function getCookieValue(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get('cookie');
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const eqIndex = trimmed.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = trimmed.slice(0, eqIndex).trim();
+    if (key !== name) continue;
+    const rawValue = trimmed.slice(eqIndex + 1).trim();
+    try {
+      return decodeURIComponent(rawValue);
+    } catch {
+      return rawValue;
+    }
+  }
+  return null;
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
@@ -24,13 +43,16 @@ export async function GET(request: Request) {
   const rawRedirectLocale = rawRedirectTarget
     ? extractLocaleFromPath(rawRedirectTarget.split(/[?#]/)[0] || '/')
     : null;
+  const cookieLocale = getCookieValue(request, 'NEXT_LOCALE');
   const locale: AppLocale = isAppLocale(localeParam)
     ? localeParam
     : safePathLocale?.hasPrefix
       ? safePathLocale.locale
       : rawRedirectLocale?.hasPrefix
         ? rawRedirectLocale.locale
-        : DEFAULT_LOCALE;
+        : isAppLocale(cookieLocale)
+          ? cookieLocale
+          : DEFAULT_LOCALE;
   const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   // Only accept known roles — ignore anything else
   const incomingRole = VALID_ROLES.has(roleParam) ? roleParam : null;
@@ -97,10 +119,10 @@ export async function GET(request: Request) {
         // `login=1` is a one-shot flag for LoginSuccessListener (mounted in
         // app/layout.tsx) to fire trackLoginSuccess once — this route runs
         // server-side and has no dataLayer access of its own.
-        const params = new URLSearchParams({ login: '1' });
-        if (notice) params.set('notice', notice);
-        const sep = dest.includes('?') ? '&' : '?';
-        return NextResponse.redirect(`${origin}${dest}${sep}${params.toString()}`);
+        const redirectUrl = new URL(dest, origin);
+        redirectUrl.searchParams.set('login', '1');
+        if (notice) redirectUrl.searchParams.set('notice', notice);
+        return NextResponse.redirect(redirectUrl.toString());
       }
     }
   }

@@ -1,32 +1,58 @@
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { buildAlternates, buildOpenGraph } from '@/lib/i18n/metadata';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import TrackedProfileLink from '@/components/TrackedProfileLink';
-import { SITE_URL } from '@/lib/constants';
 
-export const metadata: Metadata = {
-  title: 'Academias de danza — Kynea',
-  description: 'Descubre las mejores academias y escuelas de danza en Latinoamérica. Encuentra tu academia ideal en Kynea.',
-  alternates: { canonical: `${SITE_URL}/academias` },
-  openGraph: {
+const ACADEMIAS_META: Record<AppLocale, { title: string; description: string }> = {
+  es: {
     title: 'Academias de danza — Kynea',
     description: 'Descubre las mejores academias y escuelas de danza en Latinoamérica. Encuentra tu academia ideal en Kynea.',
-    url: `${SITE_URL}/academias`,
-    type: 'website',
   },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Academias de danza — Kynea',
-    description: 'Descubre las mejores academias y escuelas de danza en Latinoamérica. Encuentra tu academia ideal en Kynea.',
+  en: {
+    title: 'Dance Academies — Kynea',
+    description: 'Discover the best dance academies and studios in Latin America. Find your ideal academy on Kynea.',
+  },
+  pt: {
+    title: 'Academias de dança — Kynea',
+    description: 'Descubra as melhores academias e escolas de dança da América Latina. Encontre sua academia ideal na Kynea.',
   },
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const { title, description } = ACADEMIAS_META[locale];
+
+  return {
+    title,
+    description,
+    alternates: buildAlternates('/academias', locale),
+    openGraph: buildOpenGraph({
+      locale,
+      pathname: '/academias',
+      title,
+      description,
+      type: 'website',
+    }),
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+    },
+  };
+}
 
 export default async function AcademiasPage({
   params,
@@ -37,14 +63,17 @@ export default async function AcademiasPage({
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
 
-  const academias = await fetchFeaturedProfiles('academia');
+  const [academias, t] = await Promise.all([
+    fetchFeaturedProfiles('academia'),
+    getTranslations({ locale, namespace: 'catalog' }),
+  ]);
 
   return (
     <div className="min-h-screen bg-white">
       <Header />
       <div className="max-w-[1200px] mx-auto px-6 py-12">
-        <h1 className="text-[32px] font-black text-neutral-900 mb-2">Academias de danza</h1>
-        <p className="text-neutral-600 mb-10">Espacios y academias de baile en Latinoamérica</p>
+        <h1 className="text-[32px] font-black text-neutral-900 mb-2">{t('directories.academies.title')}</h1>
+        <p className="text-neutral-600 mb-10">{t('directories.academies.subtitle')}</p>
 
         {academias.length > 0 && (
           <section className="mb-12">
@@ -100,17 +129,17 @@ export default async function AcademiasPage({
         {academias.length === 0 && (
           <div className="text-center py-24 text-neutral-400 animate-fade-in">
             <p className="text-5xl mb-4 animate-pop">🏛️</p>
-            <p className="text-[16px]">Pronto habrá academias disponibles.</p>
+            <p className="text-[16px]">{t('directories.academies.empty')}</p>
           </div>
         )}
 
         <div className="mt-16 bg-neutral-50 rounded-2xl border border-neutral-200 p-8 sm:p-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div>
-            <h3 className="text-xl font-bold text-neutral-900 mb-1">¿Tienes una academia o escuela de baile?</h3>
-            <p className="text-neutral-600 text-sm">Publica todas tus clases en un solo lugar y llega a cientos de alumnos en Latinoamérica.</p>
+            <h3 className="text-xl font-bold text-neutral-900 mb-1">{t('directories.academies.ctaTitle')}</h3>
+            <p className="text-neutral-600 text-sm">{t('directories.academies.ctaDescription')}</p>
           </div>
           <Link href="/academias/unete" className="btn-dark whitespace-nowrap text-sm px-6 py-3 shrink-0">
-            Registra tu academia
+            {t('directories.academies.ctaButton')}
           </Link>
         </div>
       </div>

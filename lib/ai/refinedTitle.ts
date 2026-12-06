@@ -1,5 +1,7 @@
 // lib/ai/refinedTitle.ts
 import type { AppLocale } from '@/i18n/routing';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
 import { normalizeAiLocale } from './locale';
 import type { AiSearchFilters } from './types';
 
@@ -108,6 +110,7 @@ export function formatRefinedTitle(
   filters?: AiSearchFilters | null,
   tags: string[] = [],
   locale?: AppLocale,
+  styleTranslations?: Record<string, StyleTranslations>,
 ): string {
   const activeLocale = normalizeAiLocale(locale);
   const copy = REFINED_COPY[activeLocale];
@@ -118,7 +121,11 @@ export function formatRefinedTitle(
 
   // 1. Núcleo: Estilo de baile o genérico
   if (filters?.style) {
-    parts.push(copy.styleClasses(filters.style));
+    const localizedStyle = translateStyleName(
+      { name: filters.style, translations: styleTranslations?.[filters.style] },
+      activeLocale,
+    );
+    parts.push(copy.styleClasses(localizedStyle));
   } else {
     parts.push(copy.danceClasses);
   }

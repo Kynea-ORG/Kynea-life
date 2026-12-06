@@ -6,6 +6,19 @@ import { Check, ChevronDown, Globe } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { LOCALES, type AppLocale } from '@/i18n/routing';
+import { useAuth } from '@/components/AuthProvider';
+import { updatePreferredLocale } from '@/lib/profiles/actions';
+
+function useLocationHash(): string {
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    const sync = () => setHash(window.location.hash || '');
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  return hash;
+}
 
 function useSafeLocaleAndPath(includeSearch: boolean): { locale: AppLocale; href: string } {
   const rawLocale = useLocale();
@@ -14,8 +27,10 @@ function useSafeLocaleAndPath(includeSearch: boolean): { locale: AppLocale; href
     : 'es';
   const pathname = usePathname() || '/';
   const searchParams = useSearchParams();
+  const hash = useLocationHash();
   const qs = includeSearch ? (searchParams?.toString() ?? '') : '';
-  return { locale, href: qs ? `${pathname}?${qs}` : pathname };
+  const base = qs ? `${pathname}?${qs}` : pathname;
+  return { locale, href: hash ? `${base}${hash}` : base };
 }
 
 function useSafeLocaleAndPathNoSearch(): { locale: AppLocale; href: string } {
@@ -24,7 +39,17 @@ function useSafeLocaleAndPathNoSearch(): { locale: AppLocale; href: string } {
     ? (rawLocale as AppLocale)
     : 'es';
   const pathname = usePathname() || '/';
-  return { locale, href: pathname };
+  const hash = useLocationHash();
+  return { locale, href: hash ? `${pathname}${hash}` : pathname };
+}
+
+function usePersistLocaleSelection(currentLocale: AppLocale) {
+  const { isLoggedIn } = useAuth();
+  return (nextLocale: AppLocale) => {
+    if (isLoggedIn && nextLocale !== currentLocale) {
+      updatePreferredLocale(nextLocale).catch(() => {});
+    }
+  };
 }
 
 function HeaderLanguageSwitcherBase({
@@ -37,6 +62,7 @@ function HeaderLanguageSwitcherBase({
   href: string;
 }) {
   const t = useTranslations('common.language');
+  const persistLocale = usePersistLocaleSelection(locale);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -101,7 +127,10 @@ function HeaderLanguageSwitcherBase({
                 role="menuitem"
                 aria-current={isActive ? 'true' : undefined}
                 aria-label={t('switchTo', { language: languageName })}
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  persistLocale(loc);
+                  setOpen(false);
+                }}
                 className={`font-sans flex items-center justify-between px-3.5 py-2 text-[13.5px] transition-colors ${
                   isActive
                     ? 'font-bold text-neutral-900 bg-neutral-50'
@@ -152,6 +181,7 @@ function MobileLanguageSwitcherBase({
   href: string;
 }) {
   const t = useTranslations('common.language');
+  const persistLocale = usePersistLocaleSelection(locale);
 
   return (
     <div className="px-5 py-3 border-t border-neutral-100 flex items-center justify-between gap-3">
@@ -171,7 +201,10 @@ function MobileLanguageSwitcherBase({
               prefetch={false}
               aria-current={isActive ? 'true' : undefined}
               aria-label={t('switchTo', { language: languageName })}
-              onClick={onSelect}
+              onClick={() => {
+                persistLocale(loc);
+                onSelect?.();
+              }}
               className={`font-sans px-2.5 py-1 rounded-lg text-[12.5px] font-bold tracking-wide transition-colors ${
                 isActive
                   ? 'bg-neutral-900 text-white'
@@ -207,6 +240,7 @@ export function MobileLanguageSwitcher({ onSelect }: { onSelect?: () => void }) 
 
 function FooterLanguageLinksBase({ locale, href }: { locale: AppLocale; href: string }) {
   const t = useTranslations('common.language');
+  const persistLocale = usePersistLocaleSelection(locale);
 
   return (
     <nav aria-label={t('label')} className="inline-flex items-center gap-2.5">
@@ -223,6 +257,7 @@ function FooterLanguageLinksBase({ locale, href }: { locale: AppLocale; href: st
                 prefetch={false}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={t('switchTo', { language: languageName })}
+                onClick={() => persistLocale(loc)}
                 className={`font-sans text-[13px] transition-colors ${
                   isActive
                     ? 'text-white font-semibold'
