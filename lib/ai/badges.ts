@@ -43,6 +43,7 @@ export function hasMorningBadgeIntent(rawBadge: string): boolean {
   return (
     hasMorningQueryIntent(b) ||
     /^manhas?$/.test(b) ||
+    /\bhorario\s+manana\b/.test(b) ||
     /\bearly\b/.test(b) ||
     /\btempran\w*\b/.test(b)
   );

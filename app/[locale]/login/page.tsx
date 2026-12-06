@@ -12,6 +12,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { redirectByRole } from '@/lib/auth/redirectByRole';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { safeRedirectPath } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { trackAuthCtaClick, trackAuthAttempt, trackLoginSuccess } from '@/lib/analytics';
 import ErrorBanner from '@/components/ErrorBanner';
 import { startRouteProgress } from '@/lib/navigation/progress';
@@ -21,7 +22,8 @@ function LoginPageContent() {
   const locale = useLocale();
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);

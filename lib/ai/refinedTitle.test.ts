@@ -82,4 +82,22 @@ describe('formatRefinedTitle', () => {
     expect(formatRefinedTitle(null, [], 'en')).toBe('All classes');
     expect(formatRefinedTitle(null, [], 'pt')).toBe('Todas as aulas');
   });
+
+  it('no confunde substrings con "nin" (Morning, Evening, Beginning, Training, Conditioning, femenino) con Niños', () => {
+    expect(
+      formatRefinedTitle({ style: 'Salsa' }, ['Morning', 'Training', 'Conditioning', 'Estilo femenino'], 'en')
+    ).toBe('Salsa classes in the morning');
+
+    expect(
+      formatRefinedTitle({ style: 'Bachata' }, ['Evening', 'Beginning'], 'en')
+    ).toBe('Bachata classes in the evening');
+
+    expect(
+      formatRefinedTitle({ style: 'Ballet', level: 'Training' }, [], 'es')
+    ).toBe('Clases de Ballet nivel Training');
+
+    expect(
+      formatRefinedTitle({ style: 'Ballet' }, ['Para crianças'], 'pt')
+    ).toBe('Aulas de Ballet para crianças');
+  });
 });

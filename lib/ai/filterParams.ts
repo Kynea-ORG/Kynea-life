@@ -79,8 +79,8 @@ export function parseFilterParams(params: RawParams): {
   }
   const level = text(params.level);
   if (level) {
-    const l = level.toLowerCase();
-    if (!l.includes('adult') && !l.includes('niñ') && !l.includes('kid') && !l.includes('child') && !l.includes('crian') && !l.includes('chibolo')) {
+    const l = normalizeText(level);
+    if (!isAgeLikeTerm(l)) {
       filters.level = level;
     }
   }
@@ -157,15 +157,26 @@ function isAdultTerm(norm: string): boolean {
   return norm.includes('adult') || norm.includes('+18') || norm.includes('mayor') || norm.includes('maior');
 }
 
+function isAgeLikeTerm(norm: string): boolean {
+  return (
+    norm.includes('adult') ||
+    /\bnin[oa]s?\b/.test(norm) ||
+    /\bkids?\b/.test(norm) ||
+    /\bchild(?:ren)?\b/.test(norm) ||
+    /\bcriancas?\b/.test(norm) ||
+    /\bchibolos?\b/.test(norm)
+  );
+}
+
 function isKidsTerm(norm: string): boolean {
   return (
-    norm.includes('nin') ||
-    norm.includes('kid') ||
-    norm.includes('child') ||
-    norm.includes('crian') ||
-    norm.includes('chibolo') ||
-    norm.includes('peque') ||
-    norm.includes('infantil')
+    /\bnin[oa]s?\b/.test(norm) ||
+    /\bkids?\b/.test(norm) ||
+    /\bchild(?:ren)?\b/.test(norm) ||
+    /\bcriancas?\b/.test(norm) ||
+    /\bchibolos?\b/.test(norm) ||
+    /\bpeque(?:s|n[oa]s?)?\b/.test(norm) ||
+    /\binfantil(?:es)?\b/.test(norm)
   );
 }
 
@@ -239,7 +250,7 @@ function formatModalityChip(modality: NonNullable<AiSearchFilters['modality']>, 
 function formatLevelChip(level: string, locale: AppLocale): string {
   if (locale === 'es') return level;
   const norm = normalizeText(level);
-  if (norm.includes('todos') || norm.includes('all')) {
+  if (norm.includes('todos') || /\ball\b/.test(norm)) {
     return locale === 'en' ? 'All levels' : 'Todos os níveis';
   }
   if (isBeginnerTerm(norm)) return locale === 'en' ? 'Beginner' : 'Iniciante';
@@ -348,14 +359,18 @@ export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters):
 }
 
 const DAY_SYNONYM_GROUPS = [
-  ['lun', 'lunes', 'mon', 'monday', 'seg', 'segunda'],
-  ['mar', 'martes', 'tue', 'tuesday', 'ter', 'terca'],
-  ['mie', 'miercoles', 'wed', 'wednesday', 'qua', 'quarta'],
-  ['jue', 'jueves', 'thu', 'thursday', 'qui', 'quinta'],
-  ['vie', 'viernes', 'fri', 'friday', 'sex', 'sexta'],
-  ['sab', 'sabado', 'sabados', 'sat', 'saturday'],
-  ['dom', 'domingo', 'domingos', 'sun', 'sunday'],
+  ['lun', 'lunes', 'mon', 'monday', 'mondays', 'seg', 'segunda', 'segundas'],
+  ['mar', 'martes', 'tue', 'tuesday', 'tuesdays', 'ter', 'terca', 'tercas'],
+  ['mie', 'miercoles', 'wed', 'wednesday', 'wednesdays', 'qua', 'quarta', 'quartas'],
+  ['jue', 'jueves', 'thu', 'thursday', 'thursdays', 'qui', 'quinta', 'quintas'],
+  ['vie', 'viernes', 'fri', 'friday', 'fridays', 'sex', 'sexta', 'sextas'],
+  ['sab', 'sabado', 'sabados', 'sat', 'saturday', 'saturdays'],
+  ['dom', 'domingo', 'domingos', 'sun', 'sunday', 'sundays'],
 ] as const;
+
+const DAY_SYNONYM_REGEXES = DAY_SYNONYM_GROUPS.map(
+  group => new RegExp(`\\b(?:${group.join('|')})\\b`),
+);
 
 function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
   const normTag = normalizeText(tag);
@@ -382,11 +397,10 @@ function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
       return false;
 
     case 'days': {
-      if (normLabel.includes(normTag) || normTag.includes(normLabel)) return true;
       const labelTokens = normLabel.split(/[\s,]+/).filter(Boolean);
-      return DAY_SYNONYM_GROUPS.some(group => {
+      return DAY_SYNONYM_GROUPS.some((group, idx) => {
         const list = group as readonly string[];
-        return labelTokens.some(tok => list.includes(tok)) && list.some(syn => normTag.includes(syn));
+        return labelTokens.some(tok => list.includes(tok)) && DAY_SYNONYM_REGEXES[idx].test(normTag);
       });
     }
 
@@ -441,8 +455,8 @@ export function buildFilterChips(
   if (filters.timeOfDay) addChip({ kind: 'time', label: timeLabels[filters.timeOfDay] });
   if (filters.modality) addChip({ kind: 'modality', label: formatModalityChip(filters.modality, activeLocale) });
   if (filters.level) {
-    const l = filters.level.toLowerCase();
-    if (!l.includes('adult') && !l.includes('niñ') && !l.includes('kid') && !l.includes('child') && !l.includes('crian') && !l.includes('chibolo')) {
+    const l = normalizeText(filters.level);
+    if (!isAgeLikeTerm(l)) {
       addChip({ kind: 'level', label: formatLevelChip(filters.level, activeLocale) });
     }
   }
@@ -483,8 +497,8 @@ export function removeChip(
   for (const key of KIND_TO_FILTER_KEYS[chip.kind]) delete next[key];
 
   if (chip.kind === 'age' && next.level) {
-    const l = next.level.toLowerCase();
-    if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('chibolo')) {
+    const l = normalizeText(next.level);
+    if (isAgeLikeTerm(l)) {
       delete next.level;
     }
   }

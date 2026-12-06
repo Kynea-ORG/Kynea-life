@@ -36,12 +36,33 @@ describe('revalidateLocalizedPath', () => {
     expect(mockRevalidatePath.mock.calls.map(c => c[0])).toEqual(['/', '/en', '/pt', '/es']);
 
     mockRevalidatePath.mockReset();
+    revalidateLocalizedPath('/', 'layout');
+    expect(mockRevalidatePath.mock.calls).toEqual([
+      ['/', 'layout'],
+      ['/en', 'layout'],
+      ['/pt', 'layout'],
+      ['/es', 'layout'],
+      ['/[locale]', 'layout'],
+    ]);
+
+    mockRevalidatePath.mockReset();
     revalidateLocalizedPath('/dashboard', 'layout');
     expect(mockRevalidatePath.mock.calls).toEqual([
       ['/dashboard', 'layout'],
       ['/en/dashboard', 'layout'],
       ['/pt/dashboard', 'layout'],
       ['/es/dashboard', 'layout'],
+      ['/[locale]/dashboard', 'layout'],
+    ]);
+
+    mockRevalidatePath.mockReset();
+    revalidateLocalizedPath('/clases', 'page');
+    expect(mockRevalidatePath.mock.calls).toEqual([
+      ['/clases', 'page'],
+      ['/en/clases', 'page'],
+      ['/pt/clases', 'page'],
+      ['/es/clases', 'page'],
+      ['/[locale]/clases', 'page'],
     ]);
   });
 });

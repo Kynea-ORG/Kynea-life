@@ -88,6 +88,17 @@ function normStr(s: string): string {
     .trim();
 }
 
+function isKidsTerm(s: string): boolean {
+  return (
+    /\bnin[oa]s?\b/.test(s) ||
+    /\bkids?\b/.test(s) ||
+    /\bchild(?:ren)?\b/.test(s) ||
+    /\bcriancas?\b/.test(s) ||
+    /\bchibolos?\b/.test(s) ||
+    /\binfantil(?:es)?\b/.test(s)
+  );
+}
+
 /**
  * Genera un título limpio, natural y determinista para la página de resultados
  * cuando el usuario ha refinado o relajado filtros (ej. buscar fuera de una ciudad
@@ -115,9 +126,9 @@ export function formatRefinedTitle(
   // 2. Nivel
   if (filters?.level) {
     const l = normStr(filters.level);
-    if (l.includes('adult') || l.includes('nin') || l.includes('kid') || l.includes('child') || l.includes('crian') || l.includes('chibolo')) {
+    if (l.includes('adult') || isKidsTerm(l)) {
       // Ignorar si por error quedó un valor de edad en level
-    } else if (l.includes('principiante') || l.includes('iniciacion') || l.includes('cero') || l.includes('beginner') || l.includes('iniciante') || l.includes('zero') || l.includes('basico') || l.includes('basic')) {
+    } else if (l.includes('principiante') || l.includes('iniciacion') || /\b(?:cero|zero)\b/.test(l) || l.includes('beginner') || l.includes('iniciante') || l.includes('basico') || l.includes('basic')) {
       parts.push(copy.beginner);
     } else if (l.includes('intermedio') || l.includes('intermediate') || l.includes('intermediario')) {
       parts.push(copy.intermediate);
@@ -133,14 +144,14 @@ export function formatRefinedTitle(
   // 3. Público / Edad
   if (filters?.ageGroup) {
     const a = normStr(filters.ageGroup);
-    if (a.includes('nin') || a.includes('infantil') || a.includes('kid') || a.includes('child') || a.includes('crian') || a.includes('chibolo')) {
+    if (isKidsTerm(a)) {
       parts.push(copy.kids);
     } else if (a.includes('adult')) {
       parts.push(copy.adults);
     }
   } else if (normTags.some(t => t.includes('adult'))) {
     parts.push(copy.adults);
-  } else if (normTags.some(t => t.includes('nin') || t.includes('kid') || t.includes('child') || t.includes('crian') || t.includes('chibolo') || t.includes('infantil'))) {
+  } else if (normTags.some(t => isKidsTerm(t))) {
     parts.push(copy.kids);
   }
 
