@@ -40,7 +40,7 @@ export function formatBookingDate(
 
 export function formatDate(
   date: Date | string | number,
-  locale: AppLocale = DEFAULT_LOCALE,
+  locale: AppLocale | string = DEFAULT_LOCALE,
   options: Intl.DateTimeFormatOptions = {
     day: 'numeric',
     month: 'short',
@@ -49,7 +49,10 @@ export function formatDate(
 ): string {
   const parsed = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(parsed.getTime())) return '';
-  return new Intl.DateTimeFormat(getIntlLocale(locale), options).format(parsed);
+  return new Intl.DateTimeFormat(getIntlLocale(locale), {
+    timeZone: BOOKING_TIME_ZONE,
+    ...options,
+  }).format(parsed);
 }
 
 export function formatNumber(

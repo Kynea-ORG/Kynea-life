@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { hasLocale } from 'next-intl';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { pickNamespaces } from '@/i18n/request';
 import { redirect } from '@/i18n/navigation';
 import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
 import { createClient } from '@/lib/supabase/server';
@@ -56,12 +57,17 @@ export default async function ConvertirAcademiaPage({
     .maybeSingle();
   if (pendingRequest) return redirect({ href: '/dashboard', locale });
 
+  const allMessages = await getMessages();
+  const clientMessages = pickNamespaces(allMessages, ['common', 'header', 'auth']);
+
   return (
-    <ConvertirAcademiaClient
-      initialName={profile.name ?? ''}
-      initialPhotoUrl={profile.photo_url ?? ''}
-      initialPhotoPosition={profile.photo_position || '50% 50%'}
-      initialPhotoZoom={profile.photo_zoom ?? 1}
-    />
+    <NextIntlClientProvider locale={locale} messages={clientMessages}>
+      <ConvertirAcademiaClient
+        initialName={profile.name ?? ''}
+        initialPhotoUrl={profile.photo_url ?? ''}
+        initialPhotoPosition={profile.photo_position || '50% 50%'}
+        initialPhotoZoom={profile.photo_zoom ?? 1}
+      />
+    </NextIntlClientProvider>
   );
 }

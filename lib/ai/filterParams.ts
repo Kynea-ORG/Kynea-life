@@ -5,6 +5,8 @@
 // filtros que quedan: así searchClassesWithAi se salta a Gemini y respeta
 // exactamente lo que se ve en pantalla (incluso si ya no queda ningún filtro).
 import type { AppLocale } from '@/i18n/routing';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
 import { normalizeAiLocale } from './locale';
 import type { AiSearchFilters } from './types';
 
@@ -270,20 +272,32 @@ function formatAgeChip(ageGroup: string, locale: AppLocale): string {
   return ageGroup;
 }
 
-export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters): boolean {
+export function isTagRedundantWithFilter(
+  tag: string,
+  filters: AiSearchFilters,
+  styleTranslations?: Record<string, StyleTranslations>,
+): boolean {
   const normTag = normalizeText(tag);
   if (!normTag) return true;
 
   // 1. Estilo
   if (filters.style) {
-    const normStyle = normalizeText(filters.style);
-    if (
-      normTag === normStyle ||
-      normTag === `clases de ${normStyle}` ||
-      normTag === `${normStyle} classes` ||
-      normTag === `aulas de ${normStyle}`
-    ) {
-      return true;
+    const candidateStyles = new Set<string>([normalizeText(filters.style)]);
+    const translations = styleTranslations?.[filters.style];
+    if (translations) {
+      for (const val of Object.values(translations)) {
+        if (val) candidateStyles.add(normalizeText(val));
+      }
+    }
+    for (const normStyle of candidateStyles) {
+      if (
+        normTag === normStyle ||
+        normTag === `clases de ${normStyle}` ||
+        normTag === `${normStyle} classes` ||
+        normTag === `aulas de ${normStyle}`
+      ) {
+        return true;
+      }
     }
   }
 
@@ -406,13 +420,20 @@ function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
 
     case 'style':
     case 'district':
-    case 'city':
-      return (
-        normTag === normLabel ||
-        normTag === `clases de ${normLabel}` ||
-        normTag === `${normLabel} classes` ||
-        normTag === `aulas de ${normLabel}`
+    case 'city': {
+      const candidates = [normLabel];
+      if (chip.value) {
+        const normVal = normalizeText(chip.value);
+        if (normVal && normVal !== normLabel) candidates.push(normVal);
+      }
+      return candidates.some(
+        c =>
+          normTag === c ||
+          normTag === `clases de ${c}` ||
+          normTag === `${c} classes` ||
+          normTag === `aulas de ${c}`,
       );
+    }
 
     case 'modality':
       return (
@@ -430,6 +451,7 @@ export function buildFilterChips(
   filters: AiSearchFilters,
   tags: string[],
   locale?: AppLocale,
+  styleTranslations?: Record<string, StyleTranslations>,
 ): FilterChip[] {
   const activeLocale = normalizeAiLocale(locale);
   const dayLabels = DAY_LABELS_BY_LOCALE[activeLocale];
@@ -444,7 +466,13 @@ export function buildFilterChips(
     chips.push(chip);
   };
 
-  if (filters.style) addChip({ kind: 'style', label: filters.style });
+  if (filters.style) {
+    const localizedStyle = translateStyleName(
+      { name: filters.style, translations: styleTranslations?.[filters.style] },
+      activeLocale,
+    );
+    addChip({ kind: 'style', label: localizedStyle, value: filters.style });
+  }
   if (filters.district) addChip({ kind: 'district', label: filters.district });
   if (filters.city) addChip({ kind: 'city', label: filters.city });
   if (filters.maxPrice) addChip({ kind: 'price', label: formatPriceChip(filters.maxPrice, activeLocale) });
@@ -465,7 +493,7 @@ export function buildFilterChips(
   for (const tag of tags) {
     const trimmed = tag.trim();
     if (!trimmed) continue;
-    if (isTagRedundantWithFilter(trimmed, filters)) continue;
+    if (isTagRedundantWithFilter(trimmed, filters, styleTranslations)) continue;
     addChip({ kind: 'tag', label: trimmed, value: trimmed });
   }
 

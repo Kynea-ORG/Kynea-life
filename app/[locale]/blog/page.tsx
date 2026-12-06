@@ -8,7 +8,7 @@ import SmartImage from '@/components/SmartImage';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
 import { buildAlternates, buildLocalizedUrl, buildOpenGraph } from '@/lib/i18n/metadata';
-import { getIntlLocale } from '@/lib/i18n/format';
+import { BOOKING_TIME_ZONE, formatDate, getIntlLocale } from '@/lib/i18n/format';
 import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
 import { fetchPublishedPosts, fetchBlogCategories } from '@/lib/blog/queries';
@@ -66,9 +66,19 @@ export async function generateMetadata({
 
 function formatBlogDate(iso: string, locale: AppLocale): string {
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
   const intlLocale = getIntlLocale(locale);
-  const datePart = date.toLocaleDateString(intlLocale, { day: '2-digit', month: 'long', year: 'numeric' });
-  const timePart = date.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' });
+  const datePart = formatDate(date, locale, {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: BOOKING_TIME_ZONE,
+  });
+  const timePart = new Intl.DateTimeFormat(intlLocale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: BOOKING_TIME_ZONE,
+  }).format(date);
   return `${datePart} · ${timePart}`;
 }
 

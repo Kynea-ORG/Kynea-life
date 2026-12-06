@@ -16,9 +16,10 @@ export const dynamic = 'force-dynamic';
 
 type LocaleWarmResult = {
   locale: AppLocale;
-  status: 'already_cached' | 'generated_and_saved';
+  status: 'already_cached' | 'generated_and_saved' | 'save_failed';
   weekday: string;
   suggestions: AiSuggestions;
+  error?: string;
 };
 
 export async function GET(request: NextRequest) {
@@ -66,10 +67,19 @@ export async function GET(request: NextRequest) {
       }
 
       const classes = await getClassesOnce();
-      const suggestions = await generateCatalogAiSuggestions(classes, supabase, { force, city, locale });
+      let saveError: string | undefined;
+      const suggestions = await generateCatalogAiSuggestions(classes, supabase, {
+        force,
+        city,
+        locale,
+        onSaveError: (err) => {
+          saveError = err;
+        },
+      });
       results.push({
         locale,
-        status: 'generated_and_saved',
+        status: saveError ? 'save_failed' : 'generated_and_saved',
+        ...(saveError ? { error: saveError } : {}),
         weekday: todayWeekday,
         suggestions,
       });
@@ -77,34 +87,53 @@ export async function GET(request: NextRequest) {
 
     const primary = results[0];
     if (rawLocaleParam) {
-      return NextResponse.json({
-        ok: true,
-        status: primary.status,
+      const ok = primary.status !== 'save_failed';
+      return NextResponse.json(
+        {
+          ok,
+          status: primary.status,
+          ...(primary.error ? { error: primary.error } : {}),
+          date: todayDateStr,
+          weekday: primary.weekday,
+          city,
+          locale: primary.locale,
+          suggestions: primary.suggestions,
+        },
+        { status: ok ? 200 : 500 },
+      );
+    }
+
+    const hasSaveFailure = results.some(r => r.status === 'save_failed');
+    const overallStatus = hasSaveFailure
+      ? 'save_failed'
+      : results.every(r => r.status === 'already_cached')
+        ? 'already_cached'
+        : 'generated_and_saved';
+
+    return NextResponse.json(
+      {
+        ok: !hasSaveFailure,
+        status: overallStatus,
         date: todayDateStr,
         weekday: primary.weekday,
         city,
         locale: primary.locale,
+        locales: targetLocales,
         suggestions: primary.suggestions,
-      });
-    }
-
-    const overallStatus = results.every(r => r.status === 'already_cached')
-      ? 'already_cached'
-      : 'generated_and_saved';
-
-    return NextResponse.json({
-      ok: true,
-      status: overallStatus,
-      date: todayDateStr,
-      weekday: primary.weekday,
-      city,
-      locale: primary.locale,
-      locales: targetLocales,
-      suggestions: primary.suggestions,
-      byLocale: Object.fromEntries(
-        results.map(r => [r.locale, { status: r.status, weekday: r.weekday, suggestions: r.suggestions }])
-      ),
-    });
+        byLocale: Object.fromEntries(
+          results.map(r => [
+            r.locale,
+            {
+              status: r.status,
+              ...(r.error ? { error: r.error } : {}),
+              weekday: r.weekday,
+              suggestions: r.suggestions,
+            },
+          ]),
+        ),
+      },
+      { status: hasSaveFailure ? 500 : 200 },
+    );
   } catch (error) {
     console.error('[cron/daily-suggestions] Error ejecutando cron diario:', error);
     return NextResponse.json(

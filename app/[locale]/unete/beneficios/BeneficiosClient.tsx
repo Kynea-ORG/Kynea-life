@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import Header from '@/components/Header';
@@ -7,20 +8,13 @@ import Footer from '@/components/Footer';
 import { UserPlus, CalendarPlus, MessageCircle, ChevronDown, ShieldCheck } from 'lucide-react';
 import { trackAuthCtaClick } from '@/lib/analytics';
 
-const HERO_LINES = ['Baila.', 'Enseña.', 'Crece.'] as const;
+const STEP_DEFS = [
+  { n: '1', Icon: UserPlus,      titleKey: 'step1Title', textKey: 'step1Text' },
+  { n: '2', Icon: CalendarPlus,  titleKey: 'step2Title', textKey: 'step2Text' },
+  { n: '3', Icon: MessageCircle, titleKey: 'step3Title', textKey: 'step3Text' },
+] as const;
 
-const STEPS = [
-  { n: '1', Icon: UserPlus,      title: 'Crea tu perfil',       text: 'Cuéntanos tu experiencia, estilos que enseñas y datos de contacto. Toma un par de minutos.' },
-  { n: '2', Icon: CalendarPlus,  title: 'Publica tu clase',     text: 'Agrega horarios, ubicación y precio. Queda visible al instante, sin revisión manual.' },
-  { n: '3', Icon: MessageCircle, title: 'Alumnos te contactan', text: 'Te escriben directo por WhatsApp o Instagram — tú decides cómo cerrar la inscripción.' },
-];
-
-const FAQS = [
-  { q: '¿Tiene algún costo publicar mis clases?', a: 'No. Publicar y mantener tu perfil en Kynea es gratis, sin comisiones sobre lo que cobras a tus alumnos.' },
-  { q: '¿Cómo me contactan los alumnos?', a: 'Directo por WhatsApp o Instagram, con el contacto que tú configures en tu perfil — Kynea no intermedia el pago ni la comunicación.' },
-  { q: '¿Puedo editar mi clase después de publicarla?', a: 'Sí, desde tu panel puedes editar horarios, precio, ubicación o pausar la clase cuando quieras.' },
-  { q: '¿Necesito tener un local propio?', a: 'No — puedes publicar clases en un local, un parque, o cualquier espacio donde dictes, indicando la dirección real.' },
-];
+const FAQ_KEYS = ['faq1', 'faq2', 'faq3', 'faq4'] as const;
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -120,6 +114,8 @@ export default function BeneficiosClient({
 }: {
   teacherCount: number; classCount: number; cityCount: number;
 }) {
+  const t = useTranslations('auth.benefits');
+  const heroLines = [t('heroLine1'), t('heroLine2'), t('heroLine3')];
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mounted, setMounted] = useState(false);
 
@@ -159,11 +155,11 @@ export default function BeneficiosClient({
             {/* Copy */}
             <div className="relative z-10">
               <h1 className="mb-5">
-                {HERO_LINES.map((line, i) => (
+                {heroLines.map((line, i) => (
                   <span
                     key={line}
-                    className={`block text-[36px] lg:text-[64px] font-black tracking-tighter leading-[0.94] transition-[opacity,transform] duration-700 ease-out ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'} ${i === HERO_LINES.length - 1 ? '' : 'text-white'}`}
-                    style={{ transitionDelay: `${80 + i * 110}ms`, color: i === HERO_LINES.length - 1 ? '#E9C72A' : undefined }}
+                    className={`block text-[36px] lg:text-[64px] font-black tracking-tighter leading-[0.94] transition-[opacity,transform] duration-700 ease-out ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'} ${i === heroLines.length - 1 ? '' : 'text-white'}`}
+                    style={{ transitionDelay: `${80 + i * 110}ms`, color: i === heroLines.length - 1 ? '#E9C72A' : undefined }}
                   >
                     {line}
                   </span>
@@ -174,7 +170,7 @@ export default function BeneficiosClient({
                 className={`text-[16px] lg:text-[18px] text-white/75 mb-7 leading-relaxed max-w-md transition-[opacity,transform] duration-700 ease-out ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
                 style={{ transitionDelay: '440ms' }}
               >
-                Profesores de salsa, hip hop, ballet, breaking y más ya publican gratis en Kynea — sin comisiones, sin trámites. Sube tu clase y llega a cientos de alumnos en toda Latinoamérica.
+                {t('heroSubtitle')}
               </p>
 
               <div
@@ -186,7 +182,7 @@ export default function BeneficiosClient({
                   onClick={() => trackAuthCtaClick({ action: 'registro', location: 'beneficios_hero' })}
                   className="btn-hero-white btn-cta-ring"
                 >
-                  <span>Publica tu primera clase →</span>
+                  <span>{t('heroCta')}</span>
                 </Link>
 
                 <div className="flex items-center gap-3">
@@ -194,8 +190,8 @@ export default function BeneficiosClient({
                     <ShieldCheck className="w-[18px] h-[18px]" style={{ color: '#E9C72A' }} />
                   </span>
                   <span className="text-[13px] leading-tight">
-                    <span className="block font-bold text-white">Sé un profesor verificado</span>
-                    <span className="block text-white/60">Confianza desde el primer momento</span>
+                    <span className="block font-bold text-white">{t('verifiedTitle')}</span>
+                    <span className="block text-white/60">{t('verifiedSubtitle')}</span>
                   </span>
                 </div>
               </div>
@@ -205,9 +201,9 @@ export default function BeneficiosClient({
                 style={{ transitionDelay: '640ms' }}
               >
                 {[
-                  { value: `${teacherCount}+`, label: 'Profesores activos' },
-                  { value: `${classCount}+`,   label: 'Clases publicadas' },
-                  { value: `${cityCount}+`,    label: 'Ciudades' },
+                  { value: `${teacherCount}+`, label: t('statTeachers') },
+                  { value: `${classCount}+`,   label: t('statClasses') },
+                  { value: `${cityCount}+`,    label: t('statCities') },
                 ].map((stat) => (
                   <div key={stat.label}>
                     <CountUp value={stat.value} className="text-[24px] lg:text-[32px] font-black text-white tracking-tighter tabular-nums leading-none" />
@@ -229,7 +225,7 @@ export default function BeneficiosClient({
               <StyleTag text="Hip Hop" tone="white" mounted={mounted} delay={150} float="slow2" className="top-[28%] right-[2%] rotate-[6deg] z-20" />
               <StyleTag text="Ballet" tone="dark" mounted={mounted} delay={450} float="slow" className="top-[48%] -left-6 -rotate-[5deg] z-20" />
               <StyleTag text="Flamenco" tone="dark" mounted={mounted} delay={600} float="slow" className="top-[68%] -right-10 rotate-[10deg] z-20" />
-              <StyleTag text="Contemporáneo" tone="white" mounted={mounted} delay={750} float="slow2" className="bottom-[4%] left-[4%] -rotate-[4deg] z-20" />
+              <StyleTag text={t('tagContemporary')} tone="white" mounted={mounted} delay={750} float="slow2" className="bottom-[4%] left-[4%] -rotate-[4deg] z-20" />
             </div>
           </div>
 
@@ -250,23 +246,23 @@ export default function BeneficiosClient({
       <section className="bg-white py-16 lg:py-24">
         <div className="max-w-[1100px] mx-auto px-6">
           <span className="inline-flex items-center bg-primary text-white text-[11px] font-black uppercase tracking-wide px-3.5 py-1.5 rounded-full mb-5">
-            Sin importar tu estilo
+            {t('howBadge')}
           </span>
           <Reveal>
             <h2 className="text-[28px] lg:text-[42px] font-black text-neutral-900 tracking-tighter leading-[1.05] mb-12 lg:mb-16 max-w-lg">
-              Tres pasos, una clase publicada
+              {t('howTitle')}
             </h2>
           </Reveal>
 
           <div className="grid md:grid-cols-3 gap-x-10 gap-y-12">
-            {STEPS.map(({ n, Icon, title, text }, i) => (
+            {STEP_DEFS.map(({ n, Icon, titleKey, textKey }, i) => (
               <Reveal key={n} delay={i * 120}>
                 <div className="flex items-center gap-3 mb-4">
                   <span className="text-[15px] font-black text-primary">{n}</span>
                   <Icon className="w-5 h-5 text-neutral-900" />
                 </div>
-                <h3 className="text-[19px] font-bold text-neutral-900 mb-2">{title}</h3>
-                <p className="text-[14.5px] text-neutral-600 leading-relaxed">{text}</p>
+                <h3 className="text-[19px] font-bold text-neutral-900 mb-2">{t(titleKey)}</h3>
+                <p className="text-[14.5px] text-neutral-600 leading-relaxed">{t(textKey)}</p>
               </Reveal>
             ))}
           </div>
@@ -278,28 +274,28 @@ export default function BeneficiosClient({
         <div className="max-w-[720px] mx-auto px-6">
           <Reveal>
             <h2 className="text-[28px] lg:text-[36px] font-black text-neutral-900 tracking-tighter mb-10 lg:mb-14">
-              Lo que más preguntan los profesores
+              {t('faqTitle')}
             </h2>
           </Reveal>
 
           <div className="flex flex-col">
-            {FAQS.map((faq, i) => {
+            {FAQ_KEYS.map((faqKey, i) => {
               const open = openFaq === i;
               return (
-                <Reveal key={faq.q} delay={i * 80} className="border-b border-neutral-200">
+                <Reveal key={faqKey} delay={i * 80} className="border-b border-neutral-200">
                   <button
                     type="button"
                     onClick={() => setOpenFaq(open ? null : i)}
                     className="w-full flex items-center justify-between gap-4 py-5 text-left"
                   >
-                    <span className="text-[16px] font-bold text-neutral-900">{faq.q}</span>
+                    <span className="text-[16px] font-bold text-neutral-900">{t(`${faqKey}Q`)}</span>
                     <ChevronDown className={`w-5 h-5 text-neutral-400 shrink-0 transition-transform duration-300 ease-out ${open ? 'rotate-180' : ''}`} />
                   </button>
                   <div
                     className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
                   >
                     <div className="overflow-hidden">
-                      <p className="pb-5 text-[14.5px] text-neutral-600 leading-relaxed max-w-lg">{faq.a}</p>
+                      <p className="pb-5 text-[14.5px] text-neutral-600 leading-relaxed max-w-lg">{t(`${faqKey}A`)}</p>
                     </div>
                   </div>
                 </Reveal>
@@ -313,17 +309,17 @@ export default function BeneficiosClient({
       <section className="bg-pink-800 py-16 lg:py-20">
         <Reveal className="max-w-[720px] mx-auto px-6 text-center" delay={0}>
           <h2 className="text-[28px] lg:text-[42px] font-black tracking-tighter text-white mb-4 leading-[1.05]">
-            Tu próxima clase puede estar publicada hoy
+            {t('finalTitle')}
           </h2>
           <p className="text-[16px] text-white/75 mb-9 max-w-lg mx-auto leading-relaxed">
-            Gratis, sin comisiones, y sin trámites complicados.
+            {t('finalSubtitle')}
           </p>
           <Link
             href="/profesores/unete"
             onClick={() => trackAuthCtaClick({ action: 'registro', location: 'beneficios_cta_final' })}
             className="btn-hero"
           >
-            Únete como profesor →
+            {t('finalCta')}
           </Link>
         </Reveal>
       </section>

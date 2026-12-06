@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import commonEs from '@/messages/es/common.json';
 import CountrySelect from './CountrySelect';
+
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={{ common: commonEs }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 afterEach(cleanup);
 

@@ -9,7 +9,7 @@ import Footer from '@/components/Footer';
 import SmartImage from '@/components/SmartImage';
 import { Link } from '@/i18n/navigation';
 import { LOCALES, type AppLocale } from '@/i18n/routing';
-import { getIntlLocale } from '@/lib/i18n/format';
+import { BOOKING_TIME_ZONE, formatDate, getIntlLocale } from '@/lib/i18n/format';
 import { buildLocalizedUrl } from '@/lib/i18n/metadata';
 import type { BlogPost } from '@/lib/blog/types';
 import { estimateReadingTime, slugifyHeading, getBlogAccent, type Heading } from '@/lib/blog/helpers';
@@ -61,9 +61,19 @@ function InlineCta({
 
 function formatBlogDate(iso: string, locale: AppLocale): string {
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
   const intlLocale = getIntlLocale(locale);
-  const datePart = date.toLocaleDateString(intlLocale, { day: '2-digit', month: 'long', year: 'numeric' });
-  const timePart = date.toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' });
+  const datePart = formatDate(date, locale, {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: BOOKING_TIME_ZONE,
+  });
+  const timePart = new Intl.DateTimeFormat(intlLocale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: BOOKING_TIME_ZONE,
+  }).format(date);
   return `${datePart} · ${timePart}`;
 }
 

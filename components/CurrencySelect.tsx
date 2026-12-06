@@ -1,6 +1,7 @@
 'use client';
 import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslations } from 'next-intl';
 import { Search, ChevronDown, Check, X } from 'lucide-react';
 import {
   findCurrencyByCode,
@@ -36,12 +37,14 @@ function getServerMobileSnapshot() {
 export default function CurrencySelect({
   value,
   onChange,
-  placeholder = 'Seleccionar moneda…',
+  placeholder,
   className = '',
   error,
   disabled = false,
   id,
 }: CurrencySelectProps) {
+  const t = useTranslations('common.selectors.currency');
+  const resolvedPlaceholder = placeholder ?? t('placeholder');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -189,7 +192,7 @@ export default function CurrencySelect({
           ) : value ? (
             <span className="font-semibold text-neutral-900">{value}</span>
           ) : (
-            <span className="text-neutral-400">{placeholder}</span>
+            <span className="text-neutral-400">{resolvedPlaceholder}</span>
           )}
         </div>
         <ChevronDown
@@ -213,7 +216,7 @@ export default function CurrencySelect({
               type="text"
               value={search}
               onChange={handleSearchChange}
-              placeholder="Buscar por moneda, país o código..."
+              placeholder={t('searchPlaceholder')}
               className="w-full bg-transparent text-sm text-neutral-900 placeholder-neutral-400 outline-none"
             />
             {search && (
@@ -225,7 +228,7 @@ export default function CurrencySelect({
                   searchInputRef.current?.focus();
                 }}
                 className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer"
-                title="Limpiar búsqueda"
+                title={t('clearSearch')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -278,7 +281,7 @@ export default function CurrencySelect({
               })
             ) : (
               <div className="py-6 text-center text-sm text-neutral-400">
-                No se encontraron monedas
+                {t('empty')}
               </div>
             )}
           </div>
@@ -310,16 +313,16 @@ export default function CurrencySelect({
             <div className="px-5 py-3 flex items-center justify-between border-b border-neutral-100 shrink-0">
               <div>
                 <h3 id="currency-modal-title" className="text-base font-bold text-neutral-900">
-                  Seleccionar moneda
+                  {t('modalTitle')}
                 </h3>
                 <p className="text-xs text-neutral-500">
-                  {filteredCurrencies.length} {filteredCurrencies.length === 1 ? 'moneda' : 'monedas disponibles'}
+                  {t('availableCount', { count: filteredCurrencies.length })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                aria-label="Cerrar modal"
+                aria-label={t('closeModal')}
                 className="w-10 h-10 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-600 hover:bg-neutral-200 active:scale-95 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -335,7 +338,7 @@ export default function CurrencySelect({
                   type="text"
                   value={search}
                   onChange={handleSearchChange}
-                  placeholder="Buscar por moneda, país o código..."
+                  placeholder={t('searchPlaceholder')}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -349,7 +352,7 @@ export default function CurrencySelect({
                       setHighlightedIndex(0);
                       searchInputRef.current?.focus();
                     }}
-                    aria-label="Limpiar búsqueda"
+                    aria-label={t('clearSearch')}
                     className="p-1 text-neutral-400 hover:text-neutral-600 rounded-full cursor-pointer ml-1"
                   >
                     <X className="w-4 h-4" />
@@ -404,7 +407,7 @@ export default function CurrencySelect({
                 })
               ) : (
                 <div className="py-12 text-center text-sm text-neutral-400">
-                  No se encontraron monedas para &ldquo;{search}&rdquo;
+                  {t('emptyForQuery', { query: search })}
                 </div>
               )}
             </div>

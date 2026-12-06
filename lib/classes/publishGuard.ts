@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { tServerError } from '@/lib/i18n/actionErrors';
 import { publishError } from './validation';
 
 export type ContactChannel = 'whatsapp' | 'instagram';
@@ -22,12 +23,12 @@ export function missingContactChannels(contactMode: string, profile: ContactProf
   return missing;
 }
 
-function missingChannelMessage(missing: ContactChannel[]): string {
+function missingChannelMessage(missing: ContactChannel[], locale?: string): string {
   if (missing.length === 2) {
-    return 'Agrega tu WhatsApp e Instagram en tu perfil para poder publicar esta clase.';
+    return tServerError('classes.missingContactBoth', undefined, locale);
   }
   const label = missing[0] === 'whatsapp' ? 'WhatsApp' : 'Instagram';
-  return `Agrega tu ${label} en tu perfil para poder publicar esta clase.`;
+  return tServerError('classes.missingContactSingle', { channel: label }, locale);
 }
 
 // ─── Server-side guard ───────────────────────────────────────────────────────
@@ -47,7 +48,8 @@ function missingChannelMessage(missing: ContactChannel[]): string {
 export async function assertPublishAllowed(
   supabase: SupabaseClient,
   userId: string,
-  contactMode: string
+  contactMode: string,
+  locale?: string,
 ): Promise<void> {
   const { data: profile, error } = await supabase
     .from('profiles')
@@ -59,13 +61,13 @@ export async function assertPublishAllowed(
     // Plain Error, not a publishError with a specific code: this failure
     // isn't specific to academia accounts or contact channels, so it must
     // not surface either one's copy to a user whose lookup just failed.
-    throw new Error('No se pudo verificar el estado de tu cuenta — intenta de nuevo.');
+    throw new Error(tServerError('classes.verifyAccountError', undefined, locale));
   }
 
   if (profile?.role === 'academia' && !profile.academia_approved_at) {
     throw publishError({
       code: 'ACADEMIA_NOT_APPROVED',
-      message: 'Tu academia todavía está en revisión — puedes guardar como borrador mientras tanto.',
+      message: tServerError('classes.academiaNotApproved', undefined, locale),
     });
   }
 
@@ -75,6 +77,6 @@ export async function assertPublishAllowed(
   });
 
   if (missing.length > 0) {
-    throw publishError({ code: 'MISSING_CONTACT_CHANNEL', missing, message: missingChannelMessage(missing) });
+    throw publishError({ code: 'MISSING_CONTACT_CHANNEL', missing, message: missingChannelMessage(missing, locale) });
   }
 }

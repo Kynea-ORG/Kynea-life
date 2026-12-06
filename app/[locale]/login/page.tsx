@@ -39,18 +39,21 @@ function LoginPageContent() {
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetError, setResetError] = useState('');
-  const [resetCooldown, setResetCooldown] = useState(() => {
-    if (typeof window === 'undefined') return 0;
+  const [resetCooldown, setResetCooldown] = useState(0);
+
+  useEffect(() => {
     try {
       const savedUntil = sessionStorage.getItem('kynea_reset_until');
       if (savedUntil) {
         const remaining = Math.ceil((parseInt(savedUntil, 10) - Date.now()) / 1000);
-        if (remaining > 0) return remaining;
+        if (remaining > 0) {
+          const timer = setTimeout(() => setResetCooldown(remaining), 0);
+          return () => clearTimeout(timer);
+        }
         sessionStorage.removeItem('kynea_reset_until');
       }
     } catch {}
-    return 0;
-  });
+  }, []);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [loginFailed, setLoginFailed] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);

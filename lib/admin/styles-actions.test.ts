@@ -6,12 +6,14 @@ const {
   mockCreateAdminClient,
   mockSafeRevalidateTag,
   mockRevalidateLocalizedPath,
+  mockClearAiCache,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockFetchIsAdmin: vi.fn(),
   mockCreateAdminClient: vi.fn(),
   mockSafeRevalidateTag: vi.fn(),
   mockRevalidateLocalizedPath: vi.fn(),
+  mockClearAiCache: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -31,6 +33,10 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/cache', () => ({
   safeRevalidateTag: mockSafeRevalidateTag,
   revalidateLocalizedPath: mockRevalidateLocalizedPath,
+}));
+
+vi.mock('@/lib/ai/gateway', () => ({
+  clearAiCache: mockClearAiCache,
 }));
 
 import {
@@ -86,6 +92,7 @@ describe('lib/admin/styles-actions', () => {
     mockCreateAdminClient.mockReset();
     mockSafeRevalidateTag.mockReset();
     mockRevalidateLocalizedPath.mockReset();
+    mockClearAiCache.mockReset();
   });
 
   describe('authorization guards', () => {
@@ -260,6 +267,20 @@ describe('lib/admin/styles-actions', () => {
         else process.env.NEXT_PUBLIC_SUPABASE_URL = prevEnv;
       }
 
+      const longEnRes = await createDanceStyle({
+        name: 'Salsa',
+        slug: 'salsa',
+        translations: { en: 'A'.repeat(81) },
+      });
+      expect(longEnRes).toMatchObject({ ok: false, code: 'INVALID_NAME' });
+
+      const longPtRes = await createDanceStyle({
+        name: 'Salsa',
+        slug: 'salsa',
+        translations: { pt: 'B'.repeat(81) },
+      });
+      expect(longPtRes).toMatchObject({ ok: false, code: 'INVALID_NAME' });
+
       expect(mockCreateAdminClient).not.toHaveBeenCalled();
     });
 
@@ -366,6 +387,7 @@ describe('lib/admin/styles-actions', () => {
         is_featured: true,
         image_url: '/categorias/salsa-calena.webp',
       });
+      expect(mockClearAiCache).toHaveBeenCalledTimes(1);
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('catalog', 'max');
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('stats', 'max');
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('classes', 'max');
@@ -443,7 +465,8 @@ describe('lib/admin/styles-actions', () => {
           ok: true,
           style: { id: 5, name: 'Ballet Clásico', slug: 'ballet' },
         });
-        expect(mockSafeRevalidateTag).toHaveBeenCalledWith('catalog', 'max');
+        expect(mockClearAiCache).toHaveBeenCalledTimes(1);
+      expect(mockSafeRevalidateTag).toHaveBeenCalledWith('catalog', 'max');
         expect(mockSafeRevalidateTag).toHaveBeenCalledWith('stats', 'max');
         expect(mockSafeRevalidateTag).toHaveBeenCalledWith('classes', 'max');
         expect(mockSafeRevalidateTag).toHaveBeenCalledWith('profiles', 'max');
@@ -508,6 +531,7 @@ describe('lib/admin/styles-actions', () => {
         expect.objectContaining({ deleted_at: expect.any(String) }),
       );
       expect(updateChain.eq).toHaveBeenCalledWith('id', 7);
+      expect(mockClearAiCache).toHaveBeenCalledTimes(1);
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('catalog', 'max');
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('stats', 'max');
       expect(mockRevalidateLocalizedPath).toHaveBeenCalledWith('/dashboard/admin/categorias');
@@ -532,6 +556,7 @@ describe('lib/admin/styles-actions', () => {
       expect(res).toMatchObject({ ok: true, style: { id: 7, deleted_at: null } });
       expect(updateChain.update).toHaveBeenCalledWith({ deleted_at: null });
       expect(updateChain.eq).toHaveBeenCalledWith('id', 7);
+      expect(mockClearAiCache).toHaveBeenCalledTimes(1);
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('catalog', 'max');
       expect(mockSafeRevalidateTag).toHaveBeenCalledWith('stats', 'max');
       expect(mockRevalidateLocalizedPath).toHaveBeenCalledWith('/dashboard/admin/categorias');

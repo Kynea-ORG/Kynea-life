@@ -1,13 +1,28 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import esDashboard from '@/messages/es/dashboard.json';
 import ProfesorasClient from './ProfesorasClient';
+
+const render = (ui: React.ReactElement) =>
+  rtlRender(
+    <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 afterEach(cleanup);
 
 const { mockSetProfileIsWoman } = vi.hoisted(() => ({ mockSetProfileIsWoman: vi.fn() }));
 vi.mock('@/lib/admin/actions', () => ({ setProfileIsWoman: mockSetProfileIsWoman }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>{children}</a>
+  ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 const profesores = [
   { id: 'p1', name: 'Ana Pérez', slug: 'ana-perez', photoUrl: null, isWoman: true },

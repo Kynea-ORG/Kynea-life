@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import createIntlMiddleware from 'next-intl/middleware';
 import { NextResponse, type NextRequest } from 'next/server';
-import { routing, type AppLocale } from '@/i18n/routing';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import {
   extractLocaleFromPath,
   isAppLocale,
@@ -48,6 +48,65 @@ function resolveActiveLocale(intlResponse: NextResponse, fallbackLocale: AppLoca
   return fallbackLocale;
 }
 
+const RATE_LIMIT_MESSAGES: Record<AppLocale, { auth: string; search: string }> = {
+  es: {
+    auth: 'Demasiadas solicitudes. Por favor espera unos momentos antes de intentar nuevamente.',
+    search: 'Has realizado demasiadas búsquedas en poco tiempo. Por favor espera unos momentos antes de intentar nuevamente.',
+  },
+  en: {
+    auth: 'Too many requests. Please wait a moment before trying again.',
+    search: 'You have made too many searches in a short time. Please wait a moment before trying again.',
+  },
+  pt: {
+    auth: 'Muitas solicitações. Por favor, aguarde alguns instantes antes de tentar novamente.',
+    search: 'Você fez muitas buscas em pouco tempo. Por favor, aguarde alguns instantes antes de tentar novamente.',
+  },
+};
+
+function parseAcceptLanguage(header: string | null): AppLocale | null {
+  if (!header) return null;
+  const candidates = header
+    .split(',')
+    .map(part => {
+      const [rawTag, ...params] = part.trim().split(';');
+      const tag = rawTag?.trim().toLowerCase() ?? '';
+      let q = 1;
+      for (const param of params) {
+        const match = /^q=([0-9.]+)$/i.exec(param.trim());
+        if (match) {
+          const parsed = Number.parseFloat(match[1]);
+          if (Number.isFinite(parsed)) q = parsed;
+        }
+      }
+      return { base: tag.split('-')[0], q };
+    })
+    .filter(c => c.base && c.q > 0)
+    .sort((a, b) => b.q - a.q);
+
+  for (const { base } of candidates) {
+    if (isAppLocale(base)) return base;
+  }
+  return null;
+}
+
+function detectRequestLocale(
+  request: NextRequest,
+  pathLocale: AppLocale,
+  hasPathPrefix: boolean,
+): AppLocale {
+  if (hasPathPrefix) return pathLocale;
+  const cookieLocale = request.cookies.get('NEXT_LOCALE')?.value;
+  if (isAppLocale(cookieLocale)) return cookieLocale;
+  return parseAcceptLanguage(request.headers.get('accept-language')) ?? DEFAULT_LOCALE;
+}
+
+function copyResponseCookies(from: NextResponse, to: NextResponse): NextResponse {
+  for (const cookie of from.cookies.getAll()) {
+    to.cookies.set(cookie);
+  }
+  return to;
+}
+
 function applyCookies(response: NextResponse, cookies: CookieToSet[]): NextResponse {
   for (const { name, value, options } of cookies) {
     response.cookies.set(name, value, options);
@@ -59,7 +118,8 @@ function applyCookies(response: NextResponse, cookies: CookieToSet[]): NextRespo
 // The exported function must be named `proxy`.
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const { locale: pathLocale, pathWithoutLocale } = extractLocaleFromPath(path);
+  const { locale: pathLocale, hasPrefix: hasPathPrefix, pathWithoutLocale } = extractLocaleFromPath(path);
+  const requestLocale = detectRequestLocale(request, pathLocale, hasPathPrefix);
 
   // Rate limiting en rutas sensibles de autenticación (ignora prefetching de Next.js)
   const isPrefetch =
@@ -79,7 +139,7 @@ export async function proxy(request: NextRequest) {
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
-        'Demasiadas solicitudes. Por favor espera unos momentos antes de intentar nuevamente.',
+        RATE_LIMIT_MESSAGES[requestLocale].auth,
         {
           status: 429,
           headers: {
@@ -102,7 +162,7 @@ export async function proxy(request: NextRequest) {
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
-        'Has realizado demasiadas búsquedas en poco tiempo. Por favor espera unos momentos antes de intentar nuevamente.',
+        RATE_LIMIT_MESSAGES[requestLocale].search,
         {
           status: 429,
           headers: {
@@ -125,8 +185,8 @@ export async function proxy(request: NextRequest) {
   if (process.env.COMING_SOON_MODE === 'true') {
     if (pathWithoutLocale !== '/coming-soon') {
       const rewriteHeaders = new Headers(request.headers);
-      rewriteHeaders.set('X-NEXT-INTL-LOCALE', pathLocale);
-      return NextResponse.rewrite(new URL(`/${pathLocale}/coming-soon`, request.url), {
+      rewriteHeaders.set('X-NEXT-INTL-LOCALE', requestLocale);
+      return NextResponse.rewrite(new URL(`/${requestLocale}/coming-soon`, request.url), {
         request: { headers: rewriteHeaders },
       });
     }
@@ -180,10 +240,9 @@ export async function proxy(request: NextRequest) {
       pathWithoutLocale.startsWith('/convertir-academia')) &&
     !user
   ) {
-    return applyCookies(
-      NextResponse.redirect(new URL(localizePath('/login', activeLocale), request.url)),
-      supabaseCookies,
-    );
+    const redirectRes = NextResponse.redirect(new URL(localizePath('/login', activeLocale), request.url));
+    copyResponseCookies(intlResponse, redirectRes);
+    return applyCookies(redirectRes, supabaseCookies);
   }
 
   // Enforce onboarding: authenticated users who haven't completed it can only access
@@ -200,10 +259,9 @@ export async function proxy(request: NextRequest) {
       pathWithoutLocale === '/' ||
       ONBOARDING_FREE.some(p => pathWithoutLocale.startsWith(p));
     if (!isAllowed) {
-      return applyCookies(
-        NextResponse.redirect(new URL(localizePath('/onboarding', activeLocale), request.url)),
-        supabaseCookies,
-      );
+      const redirectRes = NextResponse.redirect(new URL(localizePath('/onboarding', activeLocale), request.url));
+      copyResponseCookies(intlResponse, redirectRes);
+      return applyCookies(redirectRes, supabaseCookies);
     }
   }
 

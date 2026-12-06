@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Loader2, Upload, Building2 } from 'lucide-react';
@@ -11,8 +12,6 @@ import PlacesAddressField from '@/components/PlacesAddressField';
 import { DEFAULT_ACADEMIA_COVER } from '@/lib/utils';
 import { compressImage } from '@/lib/images/compressImage';
 import { startRouteProgress } from '@/lib/navigation/progress';
-
-const STEPS = ['Sobre tu academia', 'Ubicación y marca'];
 
 // Pantalla propia (no un wizard inline en /dashboard) — la card de ahí es
 // muy ancha para un formulario paso a paso; ver AcademiaConversionCard.tsx.
@@ -28,6 +27,8 @@ export default function ConvertirAcademiaClient({
   initialPhotoZoom: number;
 }) {
   const router = useRouter();
+  const t = useTranslations('auth.convertAcademy');
+  const STEPS = [t('step1Title'), t('step2Title')];
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -68,7 +69,7 @@ export default function ConvertirAcademiaClient({
       const { url } = await uploadProfileImage(formData, suffix);
       onDone(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al subir la imagen');
+      setError(err instanceof Error ? err.message : t('imageUploadError'));
     } finally {
       setLoading(false);
     }
@@ -99,7 +100,7 @@ export default function ConvertirAcademiaClient({
       startRouteProgress();
       router.push('/dashboard');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo enviar la solicitud.');
+      setError(err instanceof Error ? err.message : t('submitError'));
       setSubmitting(false);
     }
   }
@@ -109,7 +110,7 @@ export default function ConvertirAcademiaClient({
       <header className="bg-white border-b border-neutral-200 px-6 py-4 flex items-center justify-center relative">
         <Image src="/logo.png" alt="Kynea" width={100} height={32} />
         <Link href="/dashboard" className="absolute left-6 top-1/2 -translate-y-1/2 text-sm text-neutral-600 hover:text-neutral-800 flex items-center gap-1">
-          <ChevronLeft className="w-4 h-4" /> Dashboard
+          <ChevronLeft className="w-4 h-4" /> {t('backToDashboard')}
         </Link>
       </header>
 
@@ -120,15 +121,15 @@ export default function ConvertirAcademiaClient({
               <Building2 className="w-4 h-4 text-pink-600" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-neutral-900">Convertir a academia</h1>
-              <p className="text-sm text-neutral-600">No pierdes tus clases ni tu perfil actual — todo es opcional</p>
+              <h1 className="text-xl font-black text-neutral-900">{t('title')}</h1>
+              <p className="text-sm text-neutral-600">{t('subtitle')}</p>
             </div>
           </div>
 
           <div className="mb-6">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-semibold text-neutral-700">
-                Paso {step + 1} de {STEPS.length}: {STEPS[step]}
+                {t('stepProgress', { current: step + 1, total: STEPS.length, label: STEPS[step] })}
               </span>
               <span className="text-xs text-neutral-400">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
             </div>
@@ -147,7 +148,7 @@ export default function ConvertirAcademiaClient({
             {step === 0 && (
               <div className="animate-fade-in space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Nombre de la academia</label>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('nameLabel')}</label>
                   <input
                     type="text"
                     value={form.name}
@@ -156,7 +157,7 @@ export default function ConvertirAcademiaClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">RUC (opcional)</label>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('rucLabel')}</label>
                   <input
                     type="text"
                     value={form.ruc}
@@ -167,29 +168,29 @@ export default function ConvertirAcademiaClient({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Tamaño del equipo</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('teamSizeLabel')}</label>
                     <select
                       value={form.teamSize}
                       onChange={e => set('teamSize', e.target.value)}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none bg-white"
                     >
-                      <option value="">Seleccionar…</option>
-                      <option value="1-2">1-2 profesores</option>
-                      <option value="3-5">3-5 profesores</option>
-                      <option value="6+">6+ profesores</option>
+                      <option value="">{t('selectPlaceholder')}</option>
+                      <option value="1-2">{t('teamSize1_2')}</option>
+                      <option value="3-5">{t('teamSize3_5')}</option>
+                      <option value="6+">{t('teamSize6Plus')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Cantidad de sedes</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('branchCountLabel')}</label>
                     <select
                       value={form.branchCount}
                       onChange={e => set('branchCount', e.target.value)}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none bg-white"
                     >
-                      <option value="">Seleccionar…</option>
-                      <option value="1">1 sede</option>
-                      <option value="2-3">2-3 sedes</option>
-                      <option value="4+">4+ sedes</option>
+                      <option value="">{t('selectPlaceholder')}</option>
+                      <option value="1">{t('branch1')}</option>
+                      <option value="2-3">{t('branch2_3')}</option>
+                      <option value="4+">{t('branch4Plus')}</option>
                     </select>
                   </div>
                 </div>
@@ -199,10 +200,10 @@ export default function ConvertirAcademiaClient({
             {step === 1 && (
               <div className="animate-fade-in space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Dirección de tu sede principal</label>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('addressLabel')}</label>
                   <PlacesAddressField
                     value={form.address}
-                    placeholder="Av. Benavides 1234"
+                    placeholder={t('addressPlaceholder')}
                     onManualChange={v => {
                       set('address', v);
                       set('placeId', '');
@@ -221,17 +222,17 @@ export default function ConvertirAcademiaClient({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Distrito</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('districtLabel')}</label>
                     <input
                       type="text"
                       value={form.district}
                       onChange={e => set('district', e.target.value)}
-                      placeholder="Ej. Miraflores"
+                      placeholder={t('districtPlaceholder')}
                       className="w-full border-2 border-neutral-200 rounded-btn px-4 py-3 text-sm text-neutral-800 outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Ciudad</label>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('cityLabel')}</label>
                     <input
                       type="text"
                       value={form.city}
@@ -243,7 +244,7 @@ export default function ConvertirAcademiaClient({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Logo</label>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">{t('logoLabel')}</label>
                   <input
                     ref={photoInputRef}
                     type="file"
@@ -254,7 +255,7 @@ export default function ConvertirAcademiaClient({
                   <div className="flex items-center gap-3">
                     <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-neutral-200 bg-neutral-100 shrink-0 flex items-center justify-center">
                       {photoUrl
-                        ? <SmartImage src={photoUrl} alt="Logo" fill sizes="56px" className="object-cover" style={{ objectPosition: photoPosition, transform: `scale(${photoZoom})` }} />
+                        ? <SmartImage src={photoUrl} alt={t('logoLabel')} fill sizes="56px" className="object-cover" style={{ objectPosition: photoPosition, transform: `scale(${photoZoom})` }} />
                         : <span className="text-lg font-black text-neutral-400">{form.name.charAt(0) || '?'}</span>
                       }
                     </div>
@@ -264,14 +265,14 @@ export default function ConvertirAcademiaClient({
                       disabled={uploadingPhoto}
                       className="text-xs font-semibold text-primary hover:text-primary-dark"
                     >
-                      {uploadingPhoto ? 'Subiendo…' : photoUrl ? 'Cambiar logo' : 'Subir logo'}
+                      {uploadingPhoto ? t('uploading') : photoUrl ? t('changeLogo') : t('uploadLogo')}
                     </button>
                   </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-neutral-700">Portada de tu perfil</label>
+                    <label className="block text-xs font-semibold text-neutral-700">{t('coverLabel')}</label>
                     {coverUrl && (
                       <button
                         type="button"
@@ -279,7 +280,7 @@ export default function ConvertirAcademiaClient({
                         disabled={uploadingCover}
                         className="text-xs font-semibold text-primary hover:text-primary-dark"
                       >
-                        {uploadingCover ? 'Subiendo…' : 'Cambiar portada'}
+                        {uploadingCover ? t('uploading') : t('changeCover')}
                       </button>
                     )}
                   </div>
@@ -307,19 +308,19 @@ export default function ConvertirAcademiaClient({
                       disabled={uploadingCover}
                       className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-dashed border-neutral-300 hover:border-neutral-500 transition-colors group"
                     >
-                      <SmartImage src={DEFAULT_ACADEMIA_COVER} alt="Portada de ejemplo" fill sizes="500px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
+                      <SmartImage src={DEFAULT_ACADEMIA_COVER} alt={t('sampleCoverAlt')} fill sizes="500px" className="object-cover opacity-60 group-hover:opacity-40 transition-opacity" />
                       <div className="absolute inset-0 flex items-center justify-center bg-black/10">
                         {uploadingCover ? (
                           <Loader2 className="w-5 h-5 animate-spin text-white" />
                         ) : (
                           <span className="text-xs font-semibold text-white bg-neutral-900/70 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-                            <Upload className="w-3.5 h-3.5" /> Subir tu portada
+                            <Upload className="w-3.5 h-3.5" /> {t('uploadCover')}
                           </span>
                         )}
                       </div>
                     </button>
                   )}
-                  <p className="text-[11px] text-neutral-400 mt-1.5">Esta es una portada de ejemplo — puedes reemplazarla ahora o después.</p>
+                  <p className="text-[11px] text-neutral-400 mt-1.5">{t('sampleCoverHint')}</p>
                 </div>
               </div>
             )}
@@ -330,7 +331,7 @@ export default function ConvertirAcademiaClient({
                   onClick={() => setStep(s => s - 1)}
                   className="flex items-center gap-2 px-5 py-3 border border-neutral-900 rounded-btn text-sm font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors active:scale-[0.97]"
                 >
-                  <ChevronLeft className="w-4 h-4" /> Atrás
+                  <ChevronLeft className="w-4 h-4" /> {t('back')}
                 </button>
               )}
               <button
@@ -339,7 +340,7 @@ export default function ConvertirAcademiaClient({
                 className={`btn-dark flex-1 ${submitting ? 'cursor-wait disabled:opacity-75' : ''}`}
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                {submitting ? 'Enviando solicitud…' : step === STEPS.length - 1 ? 'Enviar solicitud' : 'Continuar'}
+                {submitting ? t('submitting') : step === STEPS.length - 1 ? t('submit') : t('continue')}
                 {!submitting && <ChevronRight className="w-4 h-4" />}
               </button>
             </div>

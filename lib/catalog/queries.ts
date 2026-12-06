@@ -68,6 +68,7 @@ export interface LocationOption {
   district?: string;
   label: string;
   activeClassesCount: number;
+  isWholeCity?: boolean;
 }
 
 function cleanLocationName(str?: string | null): string {
@@ -137,15 +138,16 @@ async function getLocationOptions(): Promise<LocationOption[]> {
       map.set(wholeCityKey, {
         city: cityName,
         district: undefined,
-        label: `${cityName} (Toda la ciudad)`,
+        label: cityName,
         activeClassesCount: stats.count,
+        isWholeCity: true,
       });
     }
   }
 
   return Array.from(map.values()).sort((a, b) => {
-    const aIsAll = a.label.includes('(Toda la ciudad)');
-    const bIsAll = b.label.includes('(Toda la ciudad)');
+    const aIsAll = Boolean(a.isWholeCity) || a.label.includes('(Toda la ciudad)');
+    const bIsAll = Boolean(b.isWholeCity) || b.label.includes('(Toda la ciudad)');
     if (aIsAll && !bIsAll && a.activeClassesCount > 0) return -1;
     if (!aIsAll && bIsAll && b.activeClassesCount > 0) return 1;
 

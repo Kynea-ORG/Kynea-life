@@ -3,6 +3,8 @@ import { cookies } from 'next/headers';
 import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { isAppLocale } from '@/lib/i18n/paths';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
 import type { AppLocale } from '@/i18n/routing';
 import { extractSocialHandle, buildWebsiteUrl } from '@/lib/utils';
 
@@ -37,9 +39,10 @@ export async function updateProfile(updates: {
     lng?: number;
   };
 }) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const profileUpdate: Record<string, unknown> = {};
   if (updates.name             !== undefined) profileUpdate.name = updates.name;
@@ -94,7 +97,7 @@ export async function updateProfile(updates: {
         const { error: venueUpdateErr } = await supabase
           .from('venues')
           .update({
-            name: updates.name || 'Sede principal',
+            name: updates.name || tServerError('profiles.primaryVenueDefault', undefined, locale),
             address: address.trim(),
             district: district?.trim() || null,
             city: city?.trim() || null,
@@ -107,7 +110,7 @@ export async function updateProfile(updates: {
       } else {
         const { error: venueInsertErr } = await supabase.from('venues').insert({
           owner_id: user.id,
-          name: updates.name || 'Sede principal',
+          name: updates.name || tServerError('profiles.primaryVenueDefault', undefined, locale),
           address: address.trim(),
           district: district?.trim() || null,
           city: city?.trim() || null,
@@ -214,9 +217,10 @@ export async function requestAcademiaConversion(input: {
   coverImagePosition?: string;
   coverImageZoom?: number;
 }) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   // Solo un profesor puede pedir convertirse en academia — app/convertir-academia/page.tsx
   // ya redirige a quien no lo es, pero ese es un gate de UI, no de seguridad:
@@ -230,7 +234,7 @@ export async function requestAcademiaConversion(input: {
     .single();
   if (profileError) throw new Error(profileError.message);
   if (profile.role !== 'profesor') {
-    throw new Error('Solo un profesor puede solicitar convertirse en academia.');
+    throw new Error(tServerError('profiles.onlyProfesorCanConvert', undefined, locale));
   }
 
   await updateProfile({
@@ -263,7 +267,7 @@ export async function requestAcademiaConversion(input: {
     // academia_requests_one_pending_per_profile (partial unique index)
     // rejects a second pending request — surface a friendly message
     // instead of the raw Postgres constraint error.
-    if (error.code === '23505') throw new Error('Ya tienes una solicitud pendiente de revisión.');
+    if (error.code === '23505') throw new Error(tServerError('profiles.pendingRequestExists', undefined, locale));
     throw new Error(error.message);
   }
 
@@ -278,9 +282,10 @@ export async function requestAcademiaConversion(input: {
 // no aplica a un profesor individual, que ya puede registrarse así desde
 // cero sin ningún filtro).
 export async function upgradeToProfesor() {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const { error } = await supabase.rpc('upgrade_alumno_to_profesor');
   if (error) throw new Error(error.message);
@@ -300,9 +305,10 @@ export async function upgradeToProfesor() {
 // Marca la pantalla de bienvenida de academia como vista — ver migración 42
 // y AcademiaWelcomeModal.tsx. Se llama una sola vez, al cerrar el modal.
 export async function dismissAcademiaWelcome() {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const { error } = await supabase
     .from('profiles')
@@ -320,13 +326,14 @@ export async function dismissAcademiaWelcome() {
  * 3) profiles.preferred_locale (best-effort; ignora si la columna aún no existe en BD)
  */
 export async function updatePreferredLocale(locale: AppLocale) {
+  const actionLocale = await getActionLocale();
   if (!isAppLocale(locale)) {
-    throw new Error('Invalid locale');
+    throw new Error(tServerError('profiles.invalidLocale', undefined, actionLocale));
   }
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, actionLocale));
 
   const cookieStore = await cookies();
   cookieStore.set('NEXT_LOCALE', locale, {

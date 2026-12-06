@@ -60,17 +60,19 @@ describe('proxy.ts + next-intl integration', () => {
     expect(getUserMock).not.toHaveBeenCalled();
   });
 
-  it('applies rate limiting to localized auth and search routes', async () => {
+  it('applies rate limiting to localized auth and search routes with localized 429 messages', async () => {
     checkRateLimitMock.mockResolvedValueOnce({ success: false, reset: Date.now() + 30_000 });
     const resAuth = await proxy(new NextRequest('https://www.kynea.dance/en/login'));
     expect(resAuth.status).toBe(429);
+    expect(await resAuth.text()).toContain('Too many requests');
 
     checkRateLimitMock.mockResolvedValueOnce({ success: false, reset: Date.now() + 30_000 });
     const resSearch = await proxy(new NextRequest('https://www.kynea.dance/pt/resultados?q=salsa'));
     expect(resSearch.status).toBe(429);
+    expect(await resSearch.text()).toContain('muitas buscas');
   });
 
-  it('preserves locale on COMING_SOON_MODE rewrites and keeps /api open', async () => {
+  it('preserves locale on COMING_SOON_MODE rewrites (prefix, NEXT_LOCALE cookie, Accept-Language) and keeps /api open', async () => {
     process.env.COMING_SOON_MODE = 'true';
 
     const apiRes = await proxy(new NextRequest('https://www.kynea.dance/api/cron/expire'));
@@ -79,6 +81,22 @@ describe('proxy.ts + next-intl integration', () => {
     const enRes = await proxy(new NextRequest('https://www.kynea.dance/en/clases'));
     expect(enRes.headers.get('x-middleware-rewrite')).toBe('https://www.kynea.dance/en/coming-soon');
     expect(enRes.headers.get('x-middleware-request-x-next-intl-locale')).toBe('en');
+
+    const cookiePtRes = await proxy(
+      new NextRequest('https://www.kynea.dance/clases', {
+        headers: { cookie: 'NEXT_LOCALE=pt' },
+      }),
+    );
+    expect(cookiePtRes.headers.get('x-middleware-rewrite')).toBe('https://www.kynea.dance/pt/coming-soon');
+    expect(cookiePtRes.headers.get('x-middleware-request-x-next-intl-locale')).toBe('pt');
+
+    const headerEnRes = await proxy(
+      new NextRequest('https://www.kynea.dance/', {
+        headers: { 'accept-language': 'en-US,en;q=0.9' },
+      }),
+    );
+    expect(headerEnRes.headers.get('x-middleware-rewrite')).toBe('https://www.kynea.dance/en/coming-soon');
+    expect(headerEnRes.headers.get('x-middleware-request-x-next-intl-locale')).toBe('en');
   });
 
   it('preserves Supabase Set-Cookie headers alongside next-intl rewrite', async () => {
@@ -98,10 +116,11 @@ describe('proxy.ts + next-intl integration', () => {
     expect(res.cookies.get('sb-access-token')?.value).toBe('refreshed-jwt');
   });
 
-  it('redirects unauthenticated users on protected routes preserving locale', async () => {
+  it('redirects unauthenticated users on protected routes preserving locale and intlResponse cookies', async () => {
     const enRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard'));
     expect(enRes.status).toBe(307);
     expect(enRes.headers.get('location')).toBe('https://www.kynea.dance/en/login');
+    expect(enRes.cookies.get('NEXT_LOCALE')?.value).toBe('en');
 
     const ptRes = await proxy(new NextRequest('https://www.kynea.dance/pt/convertir-academia'));
     expect(ptRes.status).toBe(307);

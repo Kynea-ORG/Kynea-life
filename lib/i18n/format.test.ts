@@ -24,6 +24,8 @@ describe('lib/i18n/format', () => {
     expect(formatDate(sample, 'es', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('15/06/2026');
     expect(formatDate(sample, 'en', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('06/15/2026');
     expect(formatDate(sample, 'pt', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('15/06/2026');
+    // Defaults to America/Lima (UTC-5): 2026-06-15T03:00:00Z is June 14 in Lima
+    expect(formatDate('2026-06-15T03:00:00Z', 'en', { year: 'numeric', month: '2-digit', day: '2-digit' })).toBe('06/14/2026');
     expect(formatDate('invalid-date', 'es')).toBe('');
   });
 

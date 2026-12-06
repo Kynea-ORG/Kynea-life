@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
+import { DEFAULT_LOCALE } from '@/i18n/routing';
+import { isAppLocale, localizePath } from '@/lib/i18n/paths';
 import { Loader2, ImagePlus, Clock, Star, ChevronDown, Check, Plus, X, ArrowLeft } from 'lucide-react';
 import type { BlogPost, BlogPostFormPayload, BlogAccentColor, BlogActionResult } from '@/lib/blog/types';
 import { createPost, updatePost } from '@/lib/blog/actions';
@@ -27,6 +29,7 @@ function autoResize(el: HTMLTextAreaElement) {
 // ve acá sea literalmente cómo va a quedar el post real, no una miniatura
 // aparte en una barra lateral que no se parece en nada al resultado final.
 function CoverImageSquare({ url, onUploaded }: { url: string; onUploaded: (url: string) => void }) {
+  const t = useTranslations('dashboard.admin.blog.form');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
 
@@ -52,15 +55,15 @@ function CoverImageSquare({ url, onUploaded }: { url: string; onUploaded: (url: 
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-neutral-400">
             <ImagePlus className="w-6 h-6" />
-            <span className="text-[12.5px] font-semibold">Subir portada</span>
+            <span className="text-[12.5px] font-semibold">{t('uploadCover')}</span>
           </div>
         )}
         <div className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/40 opacity-0 group-hover:opacity-100 transition-[background-color,opacity]">
-          {uploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <span className="text-[12.5px] font-semibold text-white">{url ? 'Cambiar portada' : 'Subir portada'}</span>}
+          {uploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <span className="text-[12.5px] font-semibold text-white">{url ? t('changeCover') : t('uploadCover')}</span>}
         </div>
         <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleChange} disabled={uploading} />
       </label>
-      <p className="text-[11.5px] text-neutral-400 mt-2">Cuadrada, mínimo 800×800px. Se usa así en la portada del artículo, y recortada a 16:10 en el listado del blog.</p>
+      <p className="text-[11.5px] text-neutral-400 mt-2">{t('coverHint')}</p>
       {error && <p className="text-xs text-red mt-1">{error}</p>}
     </div>
   );
@@ -74,6 +77,7 @@ function CoverImageSquare({ url, onUploaded }: { url: string; onUploaded: (url: 
 // menú explícito: categorías existentes para elegir con un clic, o escribir
 // para crear una nueva — sin adivinar si "Guías" ya existía como "guia".
 function CategoryPicker({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+  const t = useTranslations('dashboard.admin.blog.form');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -111,7 +115,7 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
         {value || (
           <span className="inline-flex items-center gap-1">
             <Plus className="w-3 h-3" />
-            Categoría
+            {t('categoryPlaceholder')}
           </span>
         )}
         <ChevronDown className="w-3 h-3" />
@@ -122,7 +126,7 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
             ref={inputRef}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Buscar o crear categoría…"
+            placeholder={t('searchOrCreateCategory')}
             className="w-full px-3 py-2.5 text-[13px] border-b border-neutral-100 outline-none placeholder:text-neutral-400"
             onKeyDown={e => {
               if (e.key === 'Enter' && canCreate) { e.preventDefault(); select(normalizedQuery); }
@@ -137,7 +141,7 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
                 className="w-full flex items-center gap-1.5 text-left px-3 py-2 text-[13px] text-neutral-400 hover:bg-neutral-50"
               >
                 <X className="w-3.5 h-3.5" />
-                Quitar categoría
+                {t('removeCategory')}
               </button>
             )}
             {filtered.map(c => (
@@ -153,7 +157,7 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
             ))}
             {filtered.length === 0 && !canCreate && (
               <p className="px-3 py-2 text-[13px] text-neutral-400">
-                {options.length === 0 ? 'Todavía no hay categorías creadas.' : 'Sin resultados.'}
+                {options.length === 0 ? t('noCategories') : t('noResults')}
               </p>
             )}
             {canCreate && (
@@ -163,7 +167,7 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
                 className="w-full text-left px-3 py-2 text-[13px] text-primary font-semibold hover:bg-primary-bg flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                Crear “{normalizedQuery}”
+                {t('createCategory', { name: normalizedQuery })}
               </button>
             )}
           </div>
@@ -177,14 +181,15 @@ function CategoryPicker({ value, onChange, options }: { value: string; onChange:
 // de swatches de la paleta curada (BLOG_ACCENTS) en vez de un <input
 // type=color> libre, así nunca se guarda una combinación de contraste rota.
 function AccentColorPicker({ value, onChange }: { value: BlogAccentColor | ''; onChange: (v: BlogAccentColor | '') => void }) {
+  const t = useTranslations('dashboard.admin.blog.form');
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <span className="text-[12.5px] font-semibold text-neutral-500 shrink-0">Color de portada:</span>
+      <span className="text-[12.5px] font-semibold text-neutral-500 shrink-0">{t('coverColorLabel')}</span>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => onChange('')}
-          title="Sin color"
+          title={t('noColor')}
           className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-neutral-400 transition-[border-color] ${value === '' ? 'border-neutral-900' : 'border-neutral-200 hover:border-neutral-400'}`}
         >
           ✕
@@ -207,6 +212,9 @@ function AccentColorPicker({ value, onChange }: { value: BlogAccentColor | ''; o
 
 export default function BlogPostForm({ post, existingCategories = [] }: { post?: BlogPost; existingCategories?: string[] }) {
   const router = useRouter();
+  const rawLocale = useLocale();
+  const locale = isAppLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const t = useTranslations('dashboard.admin.blog.form');
   const [postId, setPostId] = useState(post?.id);
   const isEdit = Boolean(post || postId);
   const [title, setTitle] = useState(post?.title ?? '');
@@ -281,7 +289,11 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
         // Si estábamos en /nuevo, sincronizamos la URL a /[id]/editar sin
         // recargar para que un refresh (F5) no pierda datos ni cree duplicados
         if (!post && typeof window !== 'undefined') {
-          window.history.replaceState(null, '', `/dashboard/admin/blog/${result.id}/editar`);
+          window.history.replaceState(
+            null,
+            '',
+            localizePath(`/dashboard/admin/blog/${result.id}/editar`, locale),
+          );
         }
       }
       if (result.slug) {
@@ -307,9 +319,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
     // blog en el acto — sin este aviso, un admin que solo quería "guardar
     // el cambio que acabo de hacer" podía despublicarlo sin darse cuenta.
     if (status === 'draft' && lastSavedStatusRef.current === 'published') {
-      const confirmed = window.confirm(
-        'Este post está publicado. Pasarlo a borrador lo va a ocultar del blog — dejará de verse para los visitantes hasta que lo vuelvas a publicar.\n\n¿Continuar?'
-      );
+      const confirmed = window.confirm(t('unpublishConfirm'));
       if (!confirmed) return;
     }
 
@@ -323,7 +333,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
     savingRef.current = false;
 
     if (!result.ok) {
-      setError(result.error ?? 'No se pudo guardar el post.');
+      setError(result.error ?? t('saveError'));
       return;
     }
 
@@ -374,20 +384,20 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
           <Link
             href="/dashboard/admin/blog"
             className="flex items-center justify-center w-7 h-7 -ml-1 rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
-            title="Volver a la lista de posts"
-            aria-label="Volver a la lista de posts"
+            title={t('backToList')}
+            aria-label={t('backToList')}
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <span className="text-[12px] font-bold uppercase tracking-widest text-neutral-400">
-            {isEdit ? 'Editar post' : 'Nuevo post'}
+            {isEdit ? t('editPost') : t('newPost')}
           </span>
           {/* Refleja tanto el autosave como guardado manual con indicación no estática */}
           {autosaveState !== 'idle' && (
             <span className="text-[12px] text-neutral-400 flex items-center gap-1">
-              {autosaveState === 'saving' && <><Loader2 className="w-3 h-3 animate-spin" /> Guardando…</>}
-              {autosaveState === 'saved' && 'Guardado'}
-              {autosaveState === 'error' && <span className="text-red">No se pudo autoguardar</span>}
+              {autosaveState === 'saving' && <><Loader2 className="w-3 h-3 animate-spin" /> {t('autosaveSaving')}</>}
+              {autosaveState === 'saved' && t('autosaveSaved')}
+              {autosaveState === 'error' && <span className="text-red">{t('autosaveError')}</span>}
             </span>
           )}
         </div>
@@ -397,12 +407,12 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
               ahora mismo sin guardar todavía. */}
           {postId && savedSlug && (
             <a
-              href={`/blog/${savedSlug}?preview=1`}
+              href={localizePath(`/blog/${savedSlug}?preview=1`, locale)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-sm font-semibold px-4 py-2 text-neutral-500 hover:text-neutral-900 transition-colors"
             >
-              Vista previa
+              {t('preview')}
             </a>
           )}
           {lastSavedStatus === 'published' ? (
@@ -413,7 +423,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                 disabled={saving}
                 className="text-sm font-semibold px-4 py-2 border border-neutral-300 text-neutral-600 hover:border-neutral-900 hover:text-neutral-900 rounded-btn transition-colors disabled:opacity-50"
               >
-                Pasar a borrador
+                {t('moveToDraft')}
               </button>
               <button
                 type="button"
@@ -422,7 +432,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                 className="flex items-center gap-1.5 text-sm font-bold px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-btn transition-colors disabled:opacity-50"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Guardar cambios
+                {t('saveChanges')}
               </button>
             </>
           ) : (
@@ -433,7 +443,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                 disabled={saving}
                 className="text-sm font-semibold px-4 py-2 border border-neutral-900 text-neutral-700 hover:bg-neutral-50 rounded-btn transition-colors disabled:opacity-50"
               >
-                Guardar borrador
+                {t('saveDraft')}
               </button>
               <button
                 type="button"
@@ -442,7 +452,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                 className="flex items-center gap-1.5 text-sm font-bold px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-btn transition-colors disabled:opacity-50"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Publicar
+                {t('publish')}
               </button>
             </>
           )}
@@ -474,7 +484,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                 value={title}
                 onChange={e => { setTitle(e.target.value); autoResize(e.target); }}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); excerptRef.current?.focus(); } }}
-                placeholder="Título de tu historia…"
+                placeholder={t('titlePlaceholder')}
                 rows={1}
                 className={`w-full text-[28px] sm:text-[36px] font-black tracking-tight leading-[1.12] mb-4 border-0 outline-none bg-transparent placeholder:text-neutral-300 resize-none overflow-hidden ${accent ? accent.text : 'text-neutral-900'}`}
               />
@@ -484,7 +494,7 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                   ref={excerptRef}
                   value={excerpt}
                   onChange={e => { setExcerpt(e.target.value); autoResize(e.target); }}
-                  placeholder="Escribe una bajada breve — aparece en el listado y como resumen…"
+                  placeholder={t('excerptPlaceholder')}
                   rows={1}
                   className="flex-1 text-[16px] sm:text-[17px] leading-snug border-0 outline-none resize-none overflow-hidden bg-transparent placeholder:text-neutral-400"
                 />
@@ -492,11 +502,11 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
               <div className={`flex items-center gap-3 text-[13px] ${accent ? accent.muted : 'text-neutral-500'}`}>
                 <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${avatarClass}`}>K</span>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={`font-semibold ${accent ? accent.text : 'text-neutral-800'}`}>Equipo Kynea</span>
+                  <span className={`font-semibold ${accent ? accent.text : 'text-neutral-800'}`}>{t('teamName')}</span>
                   <span>·</span>
-                  <span>Hoy</span>
+                  <span>{t('today')}</span>
                   <span>·</span>
-                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {estimateReadingTime(content)} min de lectura</span>
+                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {t('readTime', { minutes: estimateReadingTime(content) })}</span>
                 </div>
               </div>
             </div>
@@ -515,10 +525,10 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
             type="button"
             onClick={() => setIsFeatured(v => !v)}
             className={`flex items-center gap-2 text-[12.5px] font-semibold px-3.5 py-2 rounded-full border-2 transition-colors ${isFeatured ? 'bg-yellow border-yellow text-neutral-900' : 'bg-white border-neutral-200 text-neutral-500 hover:border-neutral-400'}`}
-            title="Un post destacado se muestra primero en el home del blog, antes que el más reciente."
+            title={t('featuredTitle')}
           >
             <Star className={`w-3.5 h-3.5 ${isFeatured ? 'fill-neutral-900' : ''}`} />
-            {isFeatured ? 'Destacado' : 'Destacar en el home'}
+            {isFeatured ? t('featured') : t('featureOnHome')}
           </button>
         </div>
       </div>
@@ -533,17 +543,17 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
           quedar apretado en media columna. */}
       <div className="max-w-[1080px] mx-auto px-6 pb-16 pt-8">
         <div className="pt-8 border-t border-neutral-100">
-          <h2 className="text-[13px] font-bold uppercase tracking-wide text-neutral-400 mb-6">SEO (opcional)</h2>
+          <h2 className="text-[13px] font-bold uppercase tracking-wide text-neutral-400 mb-6">{t('seoTitle')}</h2>
           <div className="space-y-5 max-w-[720px]">
             <div>
-              <label className={labelClass}>URL del post</label>
+              <label className={labelClass}>{t('urlLabel')}</label>
               <div className="flex items-center rounded-lg border border-neutral-200 focus-within:border-neutral-900 transition-colors overflow-hidden">
                 <span className="pl-3.5 text-[14px] text-neutral-400 select-none">/blog/</span>
                 <input
                   className="flex-1 text-[14px] py-2.5 pr-3.5 border-0 outline-none"
                   value={slug}
                   onChange={e => setSlug(e.target.value)}
-                  placeholder={isEdit ? '(no cambiar)' : 'se genera del título si lo dejas vacío'}
+                  placeholder={isEdit ? t('slugPlaceholderEdit') : t('slugPlaceholderCreate')}
                 />
               </div>
               {/* El slug ya asignado deja de tocarse solo cuando cambia el
@@ -551,16 +561,16 @@ export default function BlogPostForm({ post, existingCategories = [] }: { post?:
                   silencio los links ya compartidos) — vaciar este campo a
                   propósito es la única forma de pedir que se regenere. */}
               <p className="text-[11.5px] text-neutral-400 mt-1.5">
-                {isEdit ? 'Cambiarla mueve la URL del post — cualquier link ya compartido con la anterior deja de funcionar. Vacío = regenerar del título actual.' : 'Si lo dejas vacío, se genera automáticamente del título.'}
+                {isEdit ? t('slugHintEdit') : t('slugHintCreate')}
               </p>
             </div>
             <div>
-              <label className={labelClass}>Título para buscadores</label>
-              <input className={inputClass} value={metaTitle} onChange={e => setMetaTitle(e.target.value)} placeholder="Si lo dejas vacío, usa el título del post" />
+              <label className={labelClass}>{t('metaTitleLabel')}</label>
+              <input className={inputClass} value={metaTitle} onChange={e => setMetaTitle(e.target.value)} placeholder={t('metaTitlePlaceholder')} />
             </div>
             <div>
-              <label className={labelClass}>Descripción para buscadores</label>
-              <textarea className={inputClass} rows={2} value={metaDescription} onChange={e => setMetaDescription(e.target.value)} placeholder="Si lo dejas vacío, usa el resumen" />
+              <label className={labelClass}>{t('metaDescLabel')}</label>
+              <textarea className={inputClass} rows={2} value={metaDescription} onChange={e => setMetaDescription(e.target.value)} placeholder={t('metaDescPlaceholder')} />
             </div>
           </div>
         </div>

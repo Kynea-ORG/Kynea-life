@@ -12,6 +12,16 @@ import {
 
 let mockPathname = '/clases';
 let mockSearchParams = new URLSearchParams();
+let mockIsLoggedIn = false;
+const mockUpdatePreferredLocale = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('@/components/AuthProvider', () => ({
+  useAuth: () => ({ isLoggedIn: mockIsLoggedIn }),
+}));
+
+vi.mock('@/lib/profiles/actions', () => ({
+  updatePreferredLocale: (...args: unknown[]) => mockUpdatePreferredLocale(...args),
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -25,6 +35,9 @@ afterEach(() => {
   cleanup();
   mockPathname = '/clases';
   mockSearchParams = new URLSearchParams();
+  mockIsLoggedIn = false;
+  mockUpdatePreferredLocale.mockClear();
+  window.location.hash = '';
 });
 
 describe('LanguageSwitcher', () => {
@@ -98,5 +111,36 @@ describe('LanguageSwitcher', () => {
     expect(links[0]).toHaveAttribute('href', '/es/resultados?q=salsa&city=Lima');
     expect(links[1]).toHaveAttribute('href', '/en/resultados?q=salsa&city=Lima');
     expect(links[2]).toHaveAttribute('href', '/pt/resultados?q=salsa&city=Lima');
+  });
+
+  it('preserves location #hash across language links', () => {
+    mockPathname = '/clases';
+    window.location.hash = '#horarios';
+
+    render(
+      <NextIntlClientProvider locale="es" messages={{ common: commonEs }}>
+        <FooterLanguageLinks />
+      </NextIntlClientProvider>,
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links[0]).toHaveAttribute('href', '/es/clases#horarios');
+    expect(links[1]).toHaveAttribute('href', '/en/clases#horarios');
+    expect(links[2]).toHaveAttribute('href', '/pt/clases#horarios');
+  });
+
+  it('calls updatePreferredLocale when authenticated user switches language', () => {
+    mockIsLoggedIn = true;
+
+    render(
+      <NextIntlClientProvider locale="es" messages={{ common: commonEs }}>
+        <FooterLanguageLinks />
+      </NextIntlClientProvider>,
+    );
+
+    const enLink = screen.getByRole('link', { name: 'Cambiar idioma a English' });
+    fireEvent.click(enLink);
+
+    expect(mockUpdatePreferredLocale).toHaveBeenCalledWith('en');
   });
 });

@@ -29,5 +29,5 @@ export default async function AdminUsuariosPage({
     redirect(localizePath('/dashboard/admin/usuarios', locale));
   }
 
-  return <UsuariosClient {...data} />;
+  return <UsuariosClient {...data} locale={locale} />;
 }

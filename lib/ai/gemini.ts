@@ -510,7 +510,7 @@ export async function generateDynamicDaySuggestions(params: {
   const outputLanguage = getAiLanguageName(locale);
   const targetCity = params.city || 'Lima';
   const targetHour = params.hour ?? new Date().getHours();
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
   const targetDayLabel = params.isTomorrow ? `tomorrow-${params.targetWeekday || 'next'}` : params.todayWeekday.toLowerCase();
   const cacheKey = `${targetCity.toLowerCase()}::${dateStr}::${targetHour}::${targetDayLabel}::${locale}::${params.styles.slice(0, 5).join(',')}`;
   const cached = getFromCache(dynamicSuggestionsCache, cacheKey);
@@ -536,7 +536,8 @@ export async function generateDynamicDaySuggestions(params: {
     : 'Si mencionas estilo y distrito juntos en la misma frase, DEBE ser una de las COMBINACIONES REALES VERIFICADAS de la lista. JAMÁS inventes que un estilo se dicta en un distrito si no está en la lista de combinaciones reales.';
 
   const isLateNight = Boolean(params.isTomorrow || targetHour >= 23);
-  const targetDayName = params.targetWeekday || (isLateNight ? 'mañana' : params.todayWeekday);
+  const tomorrowWord = locale === 'en' ? 'tomorrow' : locale === 'pt' ? 'amanhã' : 'mañana';
+  const targetDayName = params.targetWeekday || (isLateNight ? tomorrowWord : params.todayWeekday);
 
   const prompt = isLateNight
     ? `Eres el generador de sugerencias de búsqueda de Kynea, la primera plataforma integral de danza en Latinoamérica.

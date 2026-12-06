@@ -12,10 +12,11 @@ import type { AppLocale } from '@/i18n/routing';
 import { getValidClassBadges } from '@/lib/ai/badges';
 import { generateDynamicDaySuggestions } from '@/lib/ai/gateway';
 import { normalizeAiLocale } from '@/lib/ai/locale';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { getIntlLocale } from '@/lib/i18n/format';
 import { getPublicClient } from '@/lib/supabase/public';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DanceClass } from '@/lib/types';
+import type { DanceClass, StyleTranslations } from '@/lib/types';
 
 export interface CatalogSignals {
   totalClasses: number;
@@ -177,9 +178,12 @@ export function buildAiSuggestions(
   s: CatalogSignals,
   isTomorrow: boolean = false,
   targetDayName?: string,
-  locale: AppLocale = 'es'
+  locale: AppLocale = 'es',
+  styleTranslations?: Record<string, StyleTranslations>,
 ): AiSuggestions {
   const activeLocale = normalizeAiLocale(locale);
+  const tStyle = (name: string) =>
+    translateStyleName({ name, translations: styleTranslations?.[name] }, activeLocale);
   const quick: string[] = [];
   const place: string[] = [getNeutralPlaceholder(activeLocale)];
 
@@ -192,11 +196,11 @@ export function buildAiSuggestions(
     }
 
     if (s.beginnerStyle) {
-      quick.push(`💃 Learn ${s.beginnerStyle} from scratch`);
+      quick.push(`💃 Learn ${tStyle(s.beginnerStyle)} from scratch`);
       place.push("I've never danced before, where do I start?");
     }
     if (s.beginnerPair) {
-      place.push(`${s.beginnerPair.style} for beginners in ${s.beginnerPair.district}…`);
+      place.push(`${tStyle(s.beginnerPair.style)} for beginners in ${s.beginnerPair.district}…`);
     }
 
     if (s.hasKids) {
@@ -207,8 +211,8 @@ export function buildAiSuggestions(
     if (s.topPair) {
       quick.push(
         isTomorrow && targetDayName
-          ? `📍 Dance ${s.topPair.style} in ${s.topPair.district} tomorrow`
-          : `📍 Dance ${s.topPair.style} in ${s.topPair.district}`
+          ? `📍 Dance ${tStyle(s.topPair.style)} in ${s.topPair.district} tomorrow`
+          : `📍 Dance ${tStyle(s.topPair.style)} in ${s.topPair.district}`
       );
     }
 
@@ -237,11 +241,11 @@ export function buildAiSuggestions(
     }
 
     if (s.beginnerStyle) {
-      quick.push(`💃 Aprender ${s.beginnerStyle} do zero`);
+      quick.push(`💃 Aprender ${tStyle(s.beginnerStyle)} do zero`);
       place.push('Nunca dancei antes, por onde começo?');
     }
     if (s.beginnerPair) {
-      place.push(`${s.beginnerPair.style} para iniciantes em ${s.beginnerPair.district}…`);
+      place.push(`${tStyle(s.beginnerPair.style)} para iniciantes em ${s.beginnerPair.district}…`);
     }
 
     if (s.hasKids) {
@@ -252,8 +256,8 @@ export function buildAiSuggestions(
     if (s.topPair) {
       quick.push(
         isTomorrow && targetDayName
-          ? `📍 Dançar ${s.topPair.style} em ${s.topPair.district} amanhã`
-          : `📍 Dançar ${s.topPair.style} em ${s.topPair.district}`
+          ? `📍 Dançar ${tStyle(s.topPair.style)} em ${s.topPair.district} amanhã`
+          : `📍 Dançar ${tStyle(s.topPair.style)} em ${s.topPair.district}`
       );
     }
 
@@ -395,7 +399,7 @@ export async function saveDailySuggestionsToDb(
   city: string = 'Lima',
   hour: number = getTodayLimaHour(),
   locale: AppLocale = 'es'
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   const activeLocale = normalizeAiLocale(locale);
   try {
     const sb = client ?? getPublicClient();
@@ -410,11 +414,17 @@ export async function saveDailySuggestionsToDb(
     if (activeLocale !== 'es') {
       payload.p_locale = activeLocale;
     }
-    await sb.rpc('save_daily_search_suggestions', payload);
-  } catch (err) {
-    if (activeLocale === 'es') {
-      console.error('[catalogSignals] Error saving daily suggestions:', err);
+    const { error } = (await sb.rpc('save_daily_search_suggestions', payload)) ?? {};
+    if (error) {
+      const message = error.message ?? 'Error al guardar sugerencias diarias';
+      console.error(`[catalogSignals] Error saving daily suggestions (${activeLocale}):`, error);
+      return { ok: false, error: message };
     }
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[catalogSignals] Error saving daily suggestions (${activeLocale}):`, err);
+    return { ok: false, error: message };
   }
 }
 
@@ -433,6 +443,7 @@ export async function generateCatalogAiSuggestions(
     city?: string;
     hour?: number;
     locale?: AppLocale;
+    onSaveError?: (error: string) => void;
   }
 ): Promise<AiSuggestions> {
   const activeLocale = normalizeAiLocale(options?.locale);
@@ -482,18 +493,29 @@ export async function generateCatalogAiSuggestions(
 
   const signals = computeCatalogSignals(targetClasses);
 
-  const styles = signals.styles.map(s => s.name);
+  // Recolecta traducciones de estilos disponibles en las clases para no mezclar español en en/pt
+  const styleTranslationsMap: Record<string, StyleTranslations> = {};
+  for (const c of classes) {
+    if (c.style && c.styleTranslations && !styleTranslationsMap[c.style]) {
+      styleTranslationsMap[c.style] = c.styleTranslations;
+    }
+  }
+  const localizeStyle = (name: string) =>
+    translateStyleName({ name, translations: styleTranslationsMap[name] }, activeLocale);
+
+  const styles = signals.styles.map(s => localizeStyle(s.name));
   const districts = isOnlineBucket ? [] : signals.districts.map(d => d.name);
   const levels = signals.levels;
 
   // Extraer combinaciones 100% reales existentes en el catálogo para el día objetivo: (estilo, distrito)
+  const locationPrep = activeLocale === 'en' ? 'in' : activeLocale === 'pt' ? 'em' : 'en';
   const realCombosSet = new Set<string>();
   if (!isOnlineBucket) {
     for (const c of targetClasses) {
       const district = c.district || c.venueName;
       const mainStyle = c.style;
       if (mainStyle && district) {
-        realCombosSet.add(`${mainStyle} en ${district}`);
+        realCombosSet.add(`${localizeStyle(mainStyle)} ${locationPrep} ${district}`);
       }
     }
   }
@@ -530,7 +552,7 @@ export async function generateCatalogAiSuggestions(
     hasBeginners: Boolean(signals.beginnerStyle || signals.beginnerPair),
   }).catch(() => null);
 
-  const baseSuggestions = buildAiSuggestions(signals, isTomorrow, targetWeekdayLocalized, activeLocale);
+  const baseSuggestions = buildAiSuggestions(signals, isTomorrow, targetWeekdayLocalized, activeLocale, styleTranslationsMap);
 
   const finalSuggestions: AiSuggestions = (aiGenerated && aiGenerated.length >= 3)
     ? {
@@ -541,7 +563,7 @@ export async function generateCatalogAiSuggestions(
 
   // 3. Persistimos de forma atómica en PostgreSQL para que las próximas visitas de esta hora y ciudad tarden 0ms
   if (finalSuggestions.quickPrompts.length > 0) {
-    await saveDailySuggestionsToDb(
+    const saveResult = await saveDailySuggestionsToDb(
       finalSuggestions,
       supabase,
       todayDateStr,
@@ -550,6 +572,9 @@ export async function generateCatalogAiSuggestions(
       targetHour,
       activeLocale
     );
+    if (!saveResult.ok && saveResult.error) {
+      options?.onSaveError?.(saveResult.error);
+    }
   }
 
   return finalSuggestions;

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { ChevronLeft, Star, MapPin, Globe, MessageCircle } from 'lucide-react';
@@ -66,12 +66,19 @@ function ProfesorEditorial({
     return price < cheapestPrice ? cls : cheapest;
   }, null);
 
+  const locale = useLocale();
+  const t = useTranslations('catalog.profileDetail');
+  const tModalities = useTranslations('catalog.modalities');
+
   const modalities = Array.from(new Set(classes.map(c => c.modality).filter(Boolean)));
   const modalityLabel =
-    modalities.length === 0 ? '—' : modalities.length === 1 ? modalities[0] : 'Presencial y online';
+    modalities.length === 0
+      ? '—'
+      : modalities.length === 1
+        ? (modalities[0] === 'Presencial' || modalities[0] === 'Online' ? tModalities(modalities[0]) : modalities[0])
+        : t('inPersonAndOnline');
   const cities = Array.from(new Set(classes.map(c => c.city).filter(Boolean)));
 
-  const locale = useLocale();
   const formatStyle = (styleName: string) =>
     translateStyleName({ name: styleName, translations: teacher.styleTranslations?.[styleName] }, locale);
   const translatedStyles = teacher.styles.map(formatStyle);
@@ -84,7 +91,7 @@ function ProfesorEditorial({
   const heroImage = isAcademia ? (teacher.coverImage || DEFAULT_ACADEMIA_COVER) : teacher.photo;
 
   const priceLabel = cheapestClass
-    ? formatPrice(cheapestClass.priceType, cheapestClass.offerPrice ?? cheapestClass.price, cheapestClass.currency)
+    ? formatPrice(cheapestClass.priceType, cheapestClass.offerPrice ?? cheapestClass.price, cheapestClass.currency, locale)
     : '—';
 
   // Ficha — mismo componente de ticker para ambos roles, pero las columnas
@@ -93,16 +100,21 @@ function ProfesorEditorial({
   // clases activas/modalidad, que no aplican a una academia con varias sedes.
   const ficha = isAcademia
     ? [
-        { label: 'Especialidad', value: translatedStyles.join(' · ') || '—' },
-        { label: 'Sedes', value: teacher.branchCount ? `${teacher.branchCount} ${teacher.branchCount === '1' ? 'sede' : 'sedes'}` : '—' },
-        { label: 'Equipo', value: teacher.teamSize ? `${teacher.teamSize} profesores` : '—' },
-        { label: 'Desde', value: priceLabel },
+        { label: t('specialty'), value: translatedStyles.join(' · ') || '—' },
+        {
+          label: t('branches'),
+          value: teacher.branchCount
+            ? `${teacher.branchCount} ${teacher.branchCount === '1' ? t('branchSingular') : t('branchPlural')}`
+            : '—',
+        },
+        { label: t('team'), value: teacher.teamSize ? t('teamTeachers', { count: teacher.teamSize }) : '—' },
+        { label: t('from'), value: priceLabel },
       ]
     : [
-        { label: 'Especialidad', value: translatedStyles.join(' · ') || '—' },
-        { label: 'Clases activas', value: `${classes.length} publicadas` },
-        { label: 'Modalidad', value: modalityLabel + (cities.length === 1 ? ` · ${cities[0]}` : '') },
-        { label: 'Desde', value: priceLabel },
+        { label: t('specialty'), value: translatedStyles.join(' · ') || '—' },
+        { label: t('activeClasses'), value: t('publishedCount', { count: classes.length }) },
+        { label: t('modality'), value: modalityLabel + (cities.length === 1 ? ` · ${cities[0]}` : '') },
+        { label: t('from'), value: priceLabel },
       ];
 
   return (
@@ -157,7 +169,7 @@ function ProfesorEditorial({
         )}
         <div className="relative z-10 max-w-[1200px] mx-auto px-6">
           <Link href="/clases" className="inline-flex items-center gap-1.5 text-sm text-white/80 hover:text-white mb-8 transition-colors">
-            <ChevronLeft className="w-4 h-4" /> Volver a clases
+            <ChevronLeft className="w-4 h-4" /> {t('backToClasses')}
           </Link>
 
           <div className="flex flex-wrap items-start gap-7">
@@ -190,7 +202,7 @@ function ProfesorEditorial({
                 {teacher.experience > 0 && (
                   <>
                     {teacher.nationality && <span>·</span>}
-                    <span>{formatExperience(teacher.experience)} de experiencia</span>
+                    <span>{t('experience', { duration: formatExperience(teacher.experience, locale) })}</span>
                   </>
                 )}
               </p>
@@ -248,7 +260,7 @@ function ProfesorEditorial({
                     onClick={() => socialClick('website')}
                     className="flex items-center gap-1.5 text-white/80 font-bold text-[14.5px] hover:text-white transition-colors"
                   >
-                    <Globe className="w-3.5 h-3.5" /> Sitio web
+                    <Globe className="w-3.5 h-3.5" /> {t('website')}
                   </a>
                 )}
               </div>
@@ -270,10 +282,10 @@ function ProfesorEditorial({
         />
         <div className="relative max-w-[1200px] mx-auto px-6 pt-9 md:pt-11">
           <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-primary mb-3.5">
-            {isAcademia ? 'Sobre la academia' : 'Sobre mí'}
+            {isAcademia ? t('aboutAcademy') : t('aboutMe')}
           </h2>
           <p className="font-figtree text-base md:text-[16px] leading-relaxed text-white/80 whitespace-pre-line break-words [overflow-wrap:anywhere] max-w-[760px]">
-            <LinkifiedText text={teacher.bio || (isAcademia ? 'Esta academia todavía no agregó una descripción.' : 'Este profesor aún no agregó una biografía.')} />
+            <LinkifiedText text={teacher.bio || (isAcademia ? t('noBioAcademy') : t('noBioTeacher'))} />
           </p>
 
           {/* Ubicación — solo academia; un profesor no tiene una sede propia
@@ -281,7 +293,7 @@ function ProfesorEditorial({
               en cada ClassCard, no en el perfil). */}
           {isAcademia && teacher.venueAddress && (
             <>
-              <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-primary mt-7 mb-3">Ubicación</h2>
+              <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-primary mt-7 mb-3">{t('location')}</h2>
               <span className="inline-flex items-center gap-1.5 text-sm text-white/75 bg-white/[0.06] border border-white/10 px-3.5 py-2 rounded-xl">
                 <MapPin className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                 {[teacher.venueAddress, teacher.venueDistrict, teacher.venueCity].filter(Boolean).join(', ')}
@@ -310,14 +322,14 @@ function ProfesorEditorial({
 
       {/* Clases — visibles directo, sin tab */}
       <div className="max-w-[1200px] mx-auto px-6 pt-9 md:pt-11 pb-14 md:pb-16">
-        <h2 className="text-xl md:text-2xl font-black text-white mb-5">Clases ({classes.length})</h2>
+        <h2 className="text-xl md:text-2xl font-black text-white mb-5">{t('classesHeading', { count: classes.length })}</h2>
         {classes.length === 0 ? (
           <div className="text-center py-16 text-white/40">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mx-auto mb-4">
               <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
             </svg>
             <p className="text-sm">
-              {isAcademia ? 'Esta academia todavía no tiene clases publicadas.' : 'Este profesor no tiene clases publicadas actualmente.'}
+              {isAcademia ? t('noClassesAcademy') : t('noClassesTeacher')}
             </p>
           </div>
         ) : (

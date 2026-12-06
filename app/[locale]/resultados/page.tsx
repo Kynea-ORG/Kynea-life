@@ -28,10 +28,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const [{ locale: rawLocale }, params] = await Promise.all([routeParams, searchParams]);
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
-  const t = await getTranslations({ locale, namespace: 'catalog' });
+  const [t, styleTranslations] = await Promise.all([
+    getTranslations({ locale, namespace: 'catalog' }),
+    fetchDanceStyles().then(buildStyleTranslationsMap).catch(() => ({})),
+  ]);
   const query = (params.q as string | undefined)?.trim() || '';
   const { filters, tags, refined } = parseFilterParams(params);
-  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale) : query;
+  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale, styleTranslations) : query;
 
   return {
     title: displayTitle ? t('meta.resultsTitle', { query: displayTitle }) : t('meta.resultsDefaultTitle'),
@@ -66,9 +69,8 @@ export default async function ResultadosPage({
 
   // r=1 → el usuario editó los chips: se respetan sus filtros y no se vuelve a llamar a Gemini
   const { filters, tags, refined } = parseFilterParams(params);
-  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale) : query;
 
-  const [aiSearchResult, profiles] = await Promise.all([
+  const [aiSearchResult, profiles, styleTranslations] = await Promise.all([
     searchClassesWithAi(query, {
       city,
       userTimezone,
@@ -76,7 +78,9 @@ export default async function ResultadosPage({
       refinement: refined ? { filters, tags } : undefined,
     }),
     searchProfilesByName(query),
+    fetchDanceStyles().then(buildStyleTranslationsMap).catch(() => ({})),
   ]);
+  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale, styleTranslations) : query;
 
   // Si encontramos profesores o academias reales en la base de datos, la búsqueda
   // SIEMPRE es válida (invalida un posible falso positivo de isOutOfDomain de la IA)
@@ -111,7 +115,7 @@ export default async function ResultadosPage({
 
   const noClasses = allClasses.length === 0;
   const interpreted = aiSearchResult.interpretation;
-  const [relaxations, suggestedStyles, styleTranslations] = noClasses
+  const [relaxations, suggestedStyles] = noClasses
     ? await Promise.all([
         !isOutOfDomain
           ? findRelaxations({
@@ -120,17 +124,15 @@ export default async function ResultadosPage({
               filters: interpreted?.filters ?? {},
               tags: interpreted?.matchBadges ?? [],
               locale,
+              styleTranslations,
               search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),
         fetchPublishedClasses({ city })
           .then(cs => computeCatalogSignals(cs).styles.slice(0, 6).map(s => s.name))
           .catch(() => [] as string[]),
-        fetchDanceStyles()
-          .then(buildStyleTranslationsMap)
-          .catch(() => ({})),
       ])
-    : [[], [] as string[], {}];
+    : [[], [] as string[]];
 
   const [t, allMessages] = await Promise.all([
     getTranslations({ locale, namespace: 'catalog' }),

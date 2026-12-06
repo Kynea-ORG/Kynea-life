@@ -2,6 +2,8 @@
 import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { fetchIsAdmin } from '@/lib/admin/queries';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
 import { fetchPostById } from './queries';
 import type { BlogPostFormPayload, BlogActionResult } from './types';
 
@@ -10,11 +12,12 @@ import type { BlogPostFormPayload, BlogActionResult } from './types';
 // Server Action es un endpoint direccionable por cualquiera que conozca su
 // id, el guard de la UI (app/dashboard/admin/layout.tsx) no alcanza solo.
 async function assertAdmin() {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
-  if (!(await fetchIsAdmin())) throw new Error('No autorizado');
-  return { supabase, user };
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
+  if (!(await fetchIsAdmin())) throw new Error(tServerError('auth.unauthorized', undefined, locale));
+  return { supabase, user, locale };
 }
 
 function revalidateBlog(slug?: string) {
@@ -25,10 +28,10 @@ function revalidateBlog(slug?: string) {
 }
 
 export async function createPost(payload: BlogPostFormPayload): Promise<BlogActionResult> {
-  const { supabase, user } = await assertAdmin();
+  const { supabase, user, locale } = await assertAdmin();
 
   if (!payload.title.trim()) {
-    return { ok: false, error: 'El título es obligatorio.' };
+    return { ok: false, error: tServerError('blog.titleRequired', undefined, locale) };
   }
 
   const { data, error } = await supabase
@@ -51,18 +54,18 @@ export async function createPost(payload: BlogPostFormPayload): Promise<BlogActi
     .select('id, slug')
     .single();
 
-  if (error || !data) return { ok: false, error: error?.message ?? 'No se pudo crear el post.' };
+  if (error || !data) return { ok: false, error: error?.message ?? tServerError('blog.createError', undefined, locale) };
 
   revalidateBlog(data.slug ?? undefined);
   return { ok: true, id: data.id, slug: data.slug ?? undefined };
 }
 
 export async function updatePost(id: string, payload: BlogPostFormPayload): Promise<BlogActionResult> {
-  await assertAdmin();
+  const { locale } = await assertAdmin();
   const supabase = await createClient();
 
   if (!payload.title.trim()) {
-    return { ok: false, error: 'El título es obligatorio.' };
+    return { ok: false, error: tServerError('blog.titleRequired', undefined, locale) };
   }
 
   // published_at se fija la primera vez que pasa a 'published' (o si quedó
@@ -90,7 +93,7 @@ export async function updatePost(id: string, payload: BlogPostFormPayload): Prom
     .select('id, slug')
     .single();
 
-  if (error || !data) return { ok: false, error: error?.message ?? 'No se pudo actualizar el post.' };
+  if (error || !data) return { ok: false, error: error?.message ?? tServerError('blog.updateError', undefined, locale) };
 
   revalidateBlog(existing?.slug);
   revalidateBlog(data.slug ?? undefined);

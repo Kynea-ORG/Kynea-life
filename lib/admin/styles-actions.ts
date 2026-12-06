@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
+import { clearAiCache } from '@/lib/ai/gateway';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchIsAdmin } from '@/lib/admin/queries';
@@ -11,6 +12,8 @@ import {
 } from '@/lib/classes/imageValidation';
 import { DEFAULT_LOCALE, LOCALES } from '@/i18n/routing';
 import { normalizeStyleSlug } from '@/lib/i18n/catalog';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
 import type { AdminDanceStyle, StyleTranslations } from '@/lib/types';
 
 export type StyleActionErrorCode =
@@ -75,16 +78,17 @@ const EXT_BY_MIME: Record<AllowedImageMime, string> = {
   'image/webp': 'webp',
 };
 
-async function requireAdmin(): Promise<void> {
+async function requireAdmin(locale: string): Promise<void> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
-  if (!(await fetchIsAdmin())) throw new Error('No autorizado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
+  if (!(await fetchIsAdmin())) throw new Error(tServerError('auth.unauthorized', undefined, locale));
 }
 
 function revalidateStyleCaches(): void {
+  clearAiCache();
   safeRevalidateTag('catalog', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('classes', 'max');
@@ -101,14 +105,21 @@ function escapeIlikePattern(value: string): string {
 
 const TRANSLATABLE_LOCALES = LOCALES.filter(locale => locale !== DEFAULT_LOCALE);
 
-function sanitizeTranslations(input?: StyleTranslations): StyleTranslations {
+function sanitizeTranslations(
+  input?: StyleTranslations,
+): { ok: true; value: StyleTranslations } | { ok: false; locale: string } {
   const result: StyleTranslations = {};
-  if (!input) return result;
+  if (!input) return { ok: true, value: result };
   for (const locale of TRANSLATABLE_LOCALES) {
     const value = input[locale]?.trim();
-    if (value) result[locale] = value;
+    if (value) {
+      if (value.length > MAX_NAME_LENGTH) {
+        return { ok: false, locale };
+      }
+      result[locale] = value;
+    }
   }
-  return result;
+  return { ok: true, value: result };
 }
 
 function mapRow(
@@ -185,6 +196,7 @@ function normalizeImageUrl(raw?: string | null): { ok: true; value: string | nul
 
 function validateAndNormalizeInput(
   input: DanceStyleInput,
+  locale: string,
 ):
   | {
       ok: true;
@@ -202,7 +214,7 @@ function validateAndNormalizeInput(
   if (!name || name.length > MAX_NAME_LENGTH) {
     return {
       ok: false,
-      error: 'El nombre es obligatorio y debe tener máximo 80 caracteres.',
+      error: tServerError('adminStyles.INVALID_NAME', undefined, locale),
       code: 'INVALID_NAME',
     };
   }
@@ -212,7 +224,7 @@ function validateAndNormalizeInput(
   if (!slug || slug.length > MAX_SLUG_LENGTH || !SLUG_RE.test(slug)) {
     return {
       ok: false,
-      error: 'El slug solo puede contener letras minúsculas, números y guiones.',
+      error: tServerError('adminStyles.INVALID_SLUG', undefined, locale),
       code: 'INVALID_SLUG',
     };
   }
@@ -221,14 +233,22 @@ function validateAndNormalizeInput(
   if (!normalizedImage.ok) {
     return {
       ok: false,
-      error: 'La URL de imagen debe ser una URL pública de Supabase Storage (https://...).',
+      error: tServerError('adminStyles.INVALID_IMAGE_URL', undefined, locale),
       code: 'INVALID_IMAGE_URL',
     };
   }
 
   const rawEmoji = (input.emoji ?? '').trim();
   const emoji = rawEmoji ? rawEmoji.slice(0, MAX_EMOJI_LENGTH) : null;
-  const translations = sanitizeTranslations(input.translations);
+  const translationsRes = sanitizeTranslations(input.translations);
+  if (!translationsRes.ok) {
+    return {
+      ok: false,
+      error: tServerError('adminStyles.INVALID_TRANSLATION', { locale: translationsRes.locale, max: MAX_NAME_LENGTH }, locale),
+      code: 'INVALID_NAME',
+    };
+  }
+  const translations = translationsRes.value;
   const is_featured = Boolean(input.is_featured);
 
   return {
@@ -237,16 +257,17 @@ function validateAndNormalizeInput(
   };
 }
 
-function mapUniqueViolation(message: string): { error: string; code: StyleActionErrorCode } {
+function mapUniqueViolation(message: string, locale: string): { error: string; code: StyleActionErrorCode } {
   const lower = message.toLowerCase();
   if (lower.includes('slug')) {
-    return { error: 'Ya existe una categoría con ese slug.', code: 'DUPLICATE_SLUG' };
+    return { error: tServerError('adminStyles.DUPLICATE_SLUG', undefined, locale), code: 'DUPLICATE_SLUG' };
   }
-  return { error: 'Ya existe una categoría con ese nombre.', code: 'DUPLICATE_NAME' };
+  return { error: tServerError('adminStyles.DUPLICATE_NAME', undefined, locale), code: 'DUPLICATE_NAME' };
 }
 
 export async function listAdminDanceStyles(): Promise<AdminDanceStyle[]> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
   const admin = createAdminClient();
 
   const [stylesRes, classStylesRes, profileStylesRes] = await Promise.all([
@@ -278,9 +299,10 @@ export async function listAdminDanceStyles(): Promise<AdminDanceStyle[]> {
 }
 
 export async function createDanceStyle(input: DanceStyleInput): Promise<StyleMutationResult> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
 
-  const validated = validateAndNormalizeInput(input);
+  const validated = validateAndNormalizeInput(input, locale);
   if (!validated.ok) return validated;
 
   const { name, slug, translations, emoji, is_featured, image_url } = validated.data;
@@ -292,10 +314,10 @@ export async function createDanceStyle(input: DanceStyleInput): Promise<StyleMut
   ]);
 
   if ((dupNameRes.data ?? []).length > 0) {
-    return { ok: false, error: 'Ya existe una categoría con ese nombre.', code: 'DUPLICATE_NAME' };
+    return { ok: false, error: tServerError('adminStyles.DUPLICATE_NAME', undefined, locale), code: 'DUPLICATE_NAME' };
   }
   if ((dupSlugRes.data ?? []).length > 0) {
-    return { ok: false, error: 'Ya existe una categoría con ese slug.', code: 'DUPLICATE_SLUG' };
+    return { ok: false, error: tServerError('adminStyles.DUPLICATE_SLUG', undefined, locale), code: 'DUPLICATE_SLUG' };
   }
 
   const { data, error } = await admin
@@ -306,11 +328,11 @@ export async function createDanceStyle(input: DanceStyleInput): Promise<StyleMut
 
   if (error || !data) {
     if (error?.code === '23505') {
-      return { ok: false, ...mapUniqueViolation(error.message) };
+      return { ok: false, ...mapUniqueViolation(error.message, locale) };
     }
     return {
       ok: false,
-      error: error?.message ?? 'No se pudo crear la categoría.',
+      error: error?.message ?? tServerError('adminStyles.DB_ERROR', undefined, locale),
       code: 'DB_ERROR',
     };
   }
@@ -323,13 +345,14 @@ export async function updateDanceStyle(
   id: number,
   input: DanceStyleInput,
 ): Promise<StyleMutationResult> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
 
   if (!Number.isInteger(id) || id <= 0) {
-    return { ok: false, error: 'ID de categoría inválido.', code: 'INVALID_ID' };
+    return { ok: false, error: tServerError('adminStyles.INVALID_ID', undefined, locale), code: 'INVALID_ID' };
   }
 
-  const validated = validateAndNormalizeInput(input);
+  const validated = validateAndNormalizeInput(input, locale);
   if (!validated.ok) return validated;
 
   const { name, slug, translations, emoji, is_featured, image_url } = validated.data;
@@ -342,10 +365,10 @@ export async function updateDanceStyle(
   ]);
 
   if ((dupNameRes.data ?? []).length > 0) {
-    return { ok: false, error: 'Ya existe una categoría con ese nombre.', code: 'DUPLICATE_NAME' };
+    return { ok: false, error: tServerError('adminStyles.DUPLICATE_NAME', undefined, locale), code: 'DUPLICATE_NAME' };
   }
   if ((dupSlugRes.data ?? []).length > 0) {
-    return { ok: false, error: 'Ya existe una categoría con ese slug.', code: 'DUPLICATE_SLUG' };
+    return { ok: false, error: tServerError('adminStyles.DUPLICATE_SLUG', undefined, locale), code: 'DUPLICATE_SLUG' };
   }
 
   const previousImageUrl = (currentRes.data as { image_url: string | null } | null)?.image_url ?? null;
@@ -359,13 +382,13 @@ export async function updateDanceStyle(
 
   if (error) {
     if (error.code === '23505') {
-      return { ok: false, ...mapUniqueViolation(error.message) };
+      return { ok: false, ...mapUniqueViolation(error.message, locale) };
     }
     return { ok: false, error: error.message, code: 'DB_ERROR' };
   }
 
   if (!data) {
-    return { ok: false, error: 'Categoría no encontrada.', code: 'NOT_FOUND' };
+    return { ok: false, error: tServerError('adminStyles.NOT_FOUND', undefined, locale), code: 'NOT_FOUND' };
   }
 
   if (previousImageUrl && previousImageUrl !== image_url) {
@@ -384,10 +407,11 @@ export async function updateDanceStyle(
 }
 
 export async function softDeleteDanceStyle(id: number): Promise<StyleMutationResult> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
 
   if (!Number.isInteger(id) || id <= 0) {
-    return { ok: false, error: 'ID de categoría inválido.', code: 'INVALID_ID' };
+    return { ok: false, error: tServerError('adminStyles.INVALID_ID', undefined, locale), code: 'INVALID_ID' };
   }
 
   const admin = createAdminClient();
@@ -402,7 +426,7 @@ export async function softDeleteDanceStyle(id: number): Promise<StyleMutationRes
     return { ok: false, error: error.message, code: 'DB_ERROR' };
   }
   if (!data) {
-    return { ok: false, error: 'Categoría no encontrada.', code: 'NOT_FOUND' };
+    return { ok: false, error: tServerError('adminStyles.NOT_FOUND', undefined, locale), code: 'NOT_FOUND' };
   }
 
   revalidateStyleCaches();
@@ -410,10 +434,11 @@ export async function softDeleteDanceStyle(id: number): Promise<StyleMutationRes
 }
 
 export async function restoreDanceStyle(id: number): Promise<StyleMutationResult> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
 
   if (!Number.isInteger(id) || id <= 0) {
-    return { ok: false, error: 'ID de categoría inválido.', code: 'INVALID_ID' };
+    return { ok: false, error: tServerError('adminStyles.INVALID_ID', undefined, locale), code: 'INVALID_ID' };
   }
 
   const admin = createAdminClient();
@@ -428,7 +453,7 @@ export async function restoreDanceStyle(id: number): Promise<StyleMutationResult
     return { ok: false, error: error.message, code: 'DB_ERROR' };
   }
   if (!data) {
-    return { ok: false, error: 'Categoría no encontrada.', code: 'NOT_FOUND' };
+    return { ok: false, error: tServerError('adminStyles.NOT_FOUND', undefined, locale), code: 'NOT_FOUND' };
   }
 
   revalidateStyleCaches();
@@ -438,17 +463,18 @@ export async function restoreDanceStyle(id: number): Promise<StyleMutationResult
 export async function uploadDanceStyleImage(
   formData: FormData,
 ): Promise<StyleImageUploadResult> {
-  await requireAdmin();
+  const locale = await getActionLocale();
+  await requireAdmin(locale);
 
   const file = formData.get('file');
   if (!(file instanceof File)) {
-    return { ok: false, error: 'No se recibió ningún archivo.', code: 'NO_FILE' };
+    return { ok: false, error: tServerError('adminStyles.NO_FILE', undefined, locale), code: 'NO_FILE' };
   }
 
   if (file.size <= 0) {
     return {
       ok: false,
-      error: 'El archivo de imagen está vacío.',
+      error: tServerError('adminStyles.EMPTY_FILE', undefined, locale),
       code: 'EMPTY_FILE',
     };
   }
@@ -456,17 +482,20 @@ export async function uploadDanceStyleImage(
   if (file.size > MAX_IMAGE_BYTES) {
     return {
       ok: false,
-      error: 'La imagen supera el máximo de 5 MB.',
+      error: tServerError('adminStyles.IMAGE_TOO_LARGE', undefined, locale),
       code: 'IMAGE_TOO_LARGE',
     };
   }
 
   const buf = new Uint8Array(await file.arrayBuffer());
-  const validation = validateImageFile({
-    type: file.type,
-    size: file.size,
-    head: buf.subarray(0, 16),
-  });
+  const validation = validateImageFile(
+    {
+      type: file.type,
+      size: file.size,
+      head: buf.subarray(0, 16),
+    },
+    locale,
+  );
   if (!validation.ok) {
     return {
       ok: false,

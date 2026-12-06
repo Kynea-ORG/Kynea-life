@@ -100,5 +100,78 @@
       "Sábado": "Sábado",
       "Domingo": "Domingo"
     }
+  },
+  "map": {
+    "yourLocation": "Tu ubicación",
+    "loadError": "No se pudo cargar el mapa",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "myLocation": "Mi ubicación",
+    "goToMyLocation": "Ir a mi ubicación",
+    "enableMyLocation": "Activar mi ubicación",
+    "centerMap": "Centrar mapa",
+    "viewMap": "Ver mapa"
+  },
+  "selectors": {
+    "country": {
+      "placeholder": "Seleccionar país…",
+      "other": "Otro",
+      "searchPlaceholder": "Buscar país...",
+      "mobileSearchPlaceholder": "Buscar por nombre o código...",
+      "clearSearch": "Limpiar búsqueda",
+      "empty": "No se encontraron países",
+      "modalTitle": "Seleccionar país",
+      "availableCount": "{count, plural, one {# país} other {# países disponibles}}",
+      "closeModal": "Cerrar modal"
+    },
+    "currency": {
+      "placeholder": "Seleccionar moneda…",
+      "searchPlaceholder": "Buscar por moneda, país o código...",
+      "clearSearch": "Limpiar búsqueda",
+      "empty": "No se encontraron monedas",
+      "emptyForQuery": "No se encontraron monedas para “{query}”",
+      "modalTitle": "Seleccionar moneda",
+      "availableCount": "{count, plural, one {# moneda} other {# monedas disponibles}}",
+      "closeModal": "Cerrar modal"
+    },
+    "phoneCountry": {
+      "searchPlaceholder": "Buscar país o prefijo (+51)...",
+      "clearSearch": "Limpiar búsqueda",
+      "empty": "No se encontraron países",
+      "modalTitle": "Código de país",
+      "modalSubtitle": "Selecciona el prefijo para tu WhatsApp",
+      "closeModal": "Cerrar modal"
+    },
+    "imagePosition": {
+      "previewAlt": "Vista previa",
+      "removePhoto": "Eliminar foto",
+      "dragHint": "Arrastra la foto para centrarla",
+      "reset": "Restablecer"
+    },
+    "socialHandle": {
+      "clearLabel": "Limpiar {label}",
+      "extractedHandle": "Usuario extraído:",
+      "willConnectTo": "Se conectará a",
+      "willOpen": "Se abrirá",
+      "test": "Probar",
+      "platforms": {
+        "instagram": {
+          "placeholder": "usuario o pega tu link de Instagram",
+          "hint": "Usuario o enlace"
+        },
+        "tiktok": {
+          "placeholder": "usuario o pega tu link de TikTok",
+          "hint": "Usuario o enlace"
+        },
+        "youtube": {
+          "placeholder": "canal o pega tu link de YouTube",
+          "hint": "Canal o enlace"
+        },
+        "website": {
+          "placeholder": "tuacademia.com",
+          "hint": "Enlace web"
+        }
+      }
+    }
   }
 }
