@@ -42,6 +42,19 @@ export function extractLocaleFromPath(pathname: string): ExtractedLocalePath {
 }
 
 /**
+ * Quita el prefijo de locale (si existe) conservando query string y hash.
+ * Útil antes de propagar `?redirect=` o pasar rutas a `router.push`/`replace` de `@/i18n/navigation`.
+ */
+export function stripLocaleFromPath(path: string): string {
+  const match = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(path);
+  const rawPathname = match?.[1] || '/';
+  const search = match?.[2] ?? '';
+  const hash = match?.[3] ?? '';
+  const { pathWithoutLocale } = extractLocaleFromPath(rawPathname);
+  return `${pathWithoutLocale}${search}${hash}`;
+}
+
+/**
  * Construye una ruta localizada respetando `localePrefix: 'as-needed'`
  * (`es` sin prefijo; `en` y `pt` con prefijo). Preserva query string y hash.
  */

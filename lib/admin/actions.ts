@@ -1,6 +1,5 @@
 'use server';
-import { revalidatePath } from 'next/cache';
-import { safeRevalidateTag } from '@/lib/cache';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchIsAdmin } from '@/lib/admin/queries';
@@ -82,10 +81,10 @@ export async function approveAcademiaRequest(requestId: string, approve: boolean
 
   // 'layout' type: the pending-count badge lives in the persistent
   // app/dashboard/admin/layout.tsx, not just this page.
-  revalidatePath('/dashboard/admin', 'layout');
-  revalidatePath('/profesores');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/admin', 'layout');
+  revalidateLocalizedPath('/profesores');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('stats', 'max');
 }
@@ -110,9 +109,9 @@ export async function setProfileIsWoman(
   });
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath('/dashboard/admin/profesoras');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/admin/profesoras');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('classes', 'max');
   return { ok: true };

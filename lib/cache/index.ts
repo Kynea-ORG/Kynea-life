@@ -58,6 +58,10 @@ export function revalidateLocalizedPath(path: string, type?: 'layout' | 'page'):
   }
   // next-intl with localePrefix: 'as-needed' internally rewrites '/' -> '/es'
   targets.add(cleanPath === '/' ? `/${DEFAULT_LOCALE}` : `/${DEFAULT_LOCALE}${cleanPath}`);
+  // Next.js 16 dynamic segment invalidation for app/[locale]/... layouts & pages
+  if (type) {
+    targets.add(cleanPath === '/' ? '/[locale]' : `/[locale]${cleanPath}`);
+  }
 
   for (const target of targets) {
     try {

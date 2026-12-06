@@ -1,6 +1,6 @@
 // lib/ai/badges.test.ts
 import { describe, it, expect } from 'vitest';
-import { getValidClassBadges } from './badges';
+import { getValidClassBadges, hasMorningBadgeIntent } from './badges';
 import type { DanceClass } from '@/lib/types';
 
 describe('getValidClassBadges', () => {
@@ -253,11 +253,26 @@ describe('getValidClassBadges', () => {
     const valid = getValidClassBadges(morningClass, [
       'Por la mañana',
       'En la mañana',
+      'Horario mañana',
+      'Horario manana',
       'De manhã',
       'Pela manhã',
       'In the morning',
     ]);
-    expect(valid).toEqual(['Por la mañana', 'En la mañana', 'De manhã', 'Pela manhã', 'In the morning']);
+    expect(valid).toEqual([
+      'Por la mañana',
+      'En la mañana',
+      'Horario mañana',
+      'Horario manana',
+      'De manhã',
+      'Pela manhã',
+      'In the morning',
+    ]);
+
+    expect(hasMorningBadgeIntent('Horario mañana')).toBe(true);
+    expect(hasMorningBadgeIntent('Horario manana')).toBe(true);
+    expect(hasMorningBadgeIntent('Mañana')).toBe(false);
+    expect(getValidClassBadges(mockClass, ['Horario mañana', 'Horario manana'])).toEqual([]);
   });
 });
 

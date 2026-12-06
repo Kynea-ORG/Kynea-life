@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
-import { extractLocaleFromPath, isAppLocale, localizePath } from '@/lib/i18n/paths';
+import { extractLocaleFromPath, isAppLocale, localizePath, stripLocaleFromPath } from '@/lib/i18n/paths';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { NextResponse } from 'next/server';
 
@@ -19,14 +19,19 @@ export async function GET(request: Request) {
   // normal role-resolution logic finishes (e.g. the class a user was trying
   // to contact when the login/registro gate sent them here via Google).
   const safePath = safeRedirectPath(next);
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const safePathLocale = safePath ? extractLocaleFromPath(safePath.split(/[?#]/)[0] || '/') : null;
+  const rawRedirectLocale = rawRedirectTarget
+    ? extractLocaleFromPath(rawRedirectTarget.split(/[?#]/)[0] || '/')
+    : null;
   const locale: AppLocale = isAppLocale(localeParam)
     ? localeParam
-    : safePath && extractLocaleFromPath(safePath).hasPrefix
-      ? extractLocaleFromPath(safePath).locale
-      : redirectTarget && extractLocaleFromPath(redirectTarget).hasPrefix
-        ? extractLocaleFromPath(redirectTarget).locale
+    : safePathLocale?.hasPrefix
+      ? safePathLocale.locale
+      : rawRedirectLocale?.hasPrefix
+        ? rawRedirectLocale.locale
         : DEFAULT_LOCALE;
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   // Only accept known roles — ignore anything else
   const incomingRole = VALID_ROLES.has(roleParam) ? roleParam : null;
 

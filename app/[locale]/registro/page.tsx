@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { safeRedirectPath } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { trackAuthCtaClick, trackAuthAttempt } from '@/lib/analytics';
 import { startRouteProgress } from '@/lib/navigation/progress';
 
@@ -30,7 +31,8 @@ function RegistroPageContent() {
   const locale = useLocale();
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [showPass, setShowPass] = useState(false);

@@ -7,6 +7,7 @@ import { Sparkles, Compass, MessageCircle, Loader2, ArrowRight } from 'lucide-re
 import { createClient } from '@/lib/supabase/client';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { trackOnboardingComplete } from '@/lib/analytics';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 
 // Pure intro carousel — no data is collected here, just a quick tour of what
 // Kynea offers before dropping the student into /clases. See the profesor/
@@ -33,7 +34,7 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
     // the profesor/academia wizard sets, just without any form data behind it.
     await supabase.auth.updateUser({ data: { onboarding_done: true } });
     trackOnboardingComplete({ role: 'alumno', skipped });
-    router.push(redirectTo);
+    router.push(stripLocaleFromPath(redirectTo));
   }
 
   const { icon: Icon, titleKey, descKey } = SLIDE_KEYS[slide];

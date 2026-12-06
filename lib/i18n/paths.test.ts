@@ -4,6 +4,7 @@ import {
   isAppLocale,
   isNonLocalizedPath,
   localizePath,
+  stripLocaleFromPath,
 } from './paths';
 
 describe('lib/i18n/paths', () => {
@@ -69,6 +70,15 @@ describe('lib/i18n/paths', () => {
       '/pt/login?next=/dashboard#top',
     );
     expect(localizePath('/pt/clases/', 'es')).toBe('/clases');
+  });
+
+  it('strips locale prefixes while preserving query string and hash', () => {
+    expect(stripLocaleFromPath('/en/clases?foo=1#bar')).toBe('/clases?foo=1#bar');
+    expect(stripLocaleFromPath('/pt/dashboard/mis-clases?tab=2')).toBe('/dashboard/mis-clases?tab=2');
+    expect(stripLocaleFromPath('/en?foo=1#top')).toBe('/?foo=1#top');
+    expect(stripLocaleFromPath('/es')).toBe('/');
+    expect(stripLocaleFromPath('/clases?q=salsa')).toBe('/clases?q=salsa');
+    expect(stripLocaleFromPath('/english?a=1')).toBe('/english?a=1');
   });
 
   it('identifies non-localized technical routes', () => {

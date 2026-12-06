@@ -18,6 +18,7 @@ import { compressImage } from '@/lib/images/compressImage';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { trackSignUp, trackOnboardingStepComplete, trackOnboardingComplete } from '@/lib/analytics';
 import { safeRedirectPath, DEFAULT_ACADEMIA_COVER, extractSocialHandle, formatSocialHandle, buildWebsiteUrl } from '@/lib/utils';
+import { stripLocaleFromPath } from '@/lib/i18n/paths';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import SmartImage from '@/components/SmartImage';
 import PlacesAddressField from '@/components/PlacesAddressField';
@@ -36,7 +37,8 @@ function OnboardingContent() {
   const messages = useMessages();
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   // Un alumno pasando a profesor llega acá con ?upgrade=profesor (ver
   // BecomeTeacherModal.tsx) — ve el wizard normal de profesor en vez del
   // carrusel de AlumnoWelcome. Ver migración 45 y el plan de esta feature.

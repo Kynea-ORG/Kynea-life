@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('@/lib/cache', () => ({ safeRevalidateTag: vi.fn() }));
+vi.mock('@/lib/cache', () => ({ safeRevalidateTag: vi.fn(), revalidateLocalizedPath: vi.fn() }));
 
 vi.mock('@/lib/admin/queries', () => ({
   fetchIsAdmin: mockFetchIsAdmin,
