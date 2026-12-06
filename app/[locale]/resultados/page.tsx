@@ -29,7 +29,7 @@ export async function generateMetadata({
   const t = await getTranslations({ locale, namespace: 'catalog' });
   const query = (params.q as string | undefined)?.trim() || '';
   const { filters, tags, refined } = parseFilterParams(params);
-  const displayTitle = refined ? formatRefinedTitle(filters, tags) : query;
+  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale) : query;
 
   return {
     title: displayTitle ? t('meta.resultsTitle', { query: displayTitle }) : t('meta.resultsDefaultTitle'),
@@ -64,7 +64,7 @@ export default async function ResultadosPage({
 
   // r=1 → el usuario editó los chips: se respetan sus filtros y no se vuelve a llamar a Gemini
   const { filters, tags, refined } = parseFilterParams(params);
-  const displayTitle = refined ? formatRefinedTitle(filters, tags) : query;
+  const displayTitle = refined ? formatRefinedTitle(filters, tags, locale) : query;
 
   const [aiSearchResult, profiles] = await Promise.all([
     searchClassesWithAi(query, {
@@ -117,6 +117,7 @@ export default async function ResultadosPage({
               city,
               filters: interpreted?.filters ?? {},
               tags: interpreted?.matchBadges ?? [],
+              locale,
               search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),

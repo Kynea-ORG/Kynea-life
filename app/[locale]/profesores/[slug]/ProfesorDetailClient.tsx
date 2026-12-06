@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { ChevronLeft, Star, MapPin, Globe, MessageCircle } from 'lucide-react';
 import { InstagramIcon, TikTokIcon, YouTubeIcon } from '@/components/icons/SocialIcons';

@@ -1,11 +1,18 @@
 'use client';
 import { useState, useEffect, useTransition } from 'react';
-import { useTranslations } from 'next-intl';
+import { useMessages, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import SmartImage from '@/components/SmartImage';
 import { Link, useRouter } from '@/i18n/navigation';
 import { PlusCircle, Edit2, Copy, Eye, EyeOff, ExternalLink, Trash2, MoreHorizontal, Clock, BookOpen, Loader2 } from 'lucide-react';
-import { getStatusColor, getTypeLabel, formatPrice, formatTimeSlots } from '@/lib/utils';
+import { getStatusColor } from '@/lib/utils';
+import {
+  formatLocalizedPrice,
+  formatLocalizedTimeSlots,
+  translateClassType,
+  translateLevel,
+  translateStyleName,
+} from '@/lib/i18n/catalog';
 import { updateClass, deleteClass as deleteClassAction, duplicateClass as duplicateClassAction, cancelAutoPublish } from '@/lib/classes/actions';
 import { creationToast } from '@/lib/classes/seriesLabels';
 import { limaToday } from '@/lib/classes/series';
@@ -28,6 +35,7 @@ interface MisClasesClientProps {
 
 export default function MisClasesClient({ initialClasses, academiaPending = false, isSuperuser = false }: MisClasesClientProps) {
   const t = useTranslations('dashboard.misClases');
+  const messages = useMessages() as Record<string, unknown>;
   const router = useRouter();
   const searchParams = useSearchParams();
   const formatViewsText = (views: number) => t('viewsCount', { count: views });
@@ -298,7 +306,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   )}
                   <div className="min-w-0">
                     <p className="font-semibold text-neutral-900 text-sm truncate">{cls.title}</p>
-                    <p className="text-xs text-neutral-600 truncate">{cls.style} · {cls.level}</p>
+                    <p className="text-xs text-neutral-600 truncate">
+                      {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                    </p>
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5 truncate">
                         {cls.externalOrganizer ? (
@@ -312,7 +322,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   </div>
                 </div>
                 <div role="cell">
-                  <span className="text-xs text-neutral-600 bg-neutral-100 px-2 py-1 rounded-full">{getTypeLabel(cls.type)}</span>
+                  <span className="text-xs text-neutral-600 bg-neutral-100 px-2 py-1 rounded-full">
+                    {translateClassType(messages, cls.type)}
+                  </span>
                 </div>
                 <div role="cell">
                   <span className={`text-xs font-semibold px-2 py-1 rounded-full ${getStatusColor(cls.status)}`}>
@@ -320,7 +332,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   </span>
                 </div>
                 <div role="cell" className="text-xs text-neutral-600 min-w-0">
-                  <span className="truncate block">{formatTimeSlots(cls.timeSlots).split(' | ')[0]}</span>
+                  <span className="truncate block">{formatLocalizedTimeSlots(cls.timeSlots, messages).split(' | ')[0]}</span>
                 </div>
                 <div role="cell" className="text-xs text-neutral-600">
                   {cls.availableSpots ?? '—'}/{cls.maxSpots ?? '—'}
@@ -337,7 +349,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   </div>
                 )}
                 <div role="cell" className="text-xs font-semibold text-neutral-900">
-                  {formatPrice(cls.priceType, cls.price, cls.currency)}
+                  {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
                 </div>
                 <div role="cell">
                   {confirmDelete === cls.id ? (
@@ -456,7 +468,9 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-bold text-neutral-900 text-sm">{cls.title}</p>
-                    <p className="text-xs text-neutral-600">{cls.style} · {cls.level}</p>
+                    <p className="text-xs text-neutral-600">
+                      {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                    </p>
                     {isSuperuser && (
                       <p className="text-[11px] font-semibold mt-0.5">
                         {cls.externalOrganizer ? (
@@ -476,7 +490,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${getStatusColor(cls.status)}`}>
                     {t(`status.${cls.status}`)}
                   </span>
-                  <span className="text-xs text-neutral-900 font-semibold">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                  <span className="text-xs text-neutral-900 font-semibold">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                   {isSuperuser && (
                     <span className="text-xs text-neutral-600 flex items-center gap-1 tabular-nums">
                       <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -484,7 +498,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-neutral-600 mt-1">{formatTimeSlots(cls.timeSlots).split(' | ')[0]}</p>
+                <p className="text-xs text-neutral-600 mt-1">{formatLocalizedTimeSlots(cls.timeSlots, messages).split(' | ')[0]}</p>
               </div>
             </div>
 

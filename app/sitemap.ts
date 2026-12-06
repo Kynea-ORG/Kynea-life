@@ -16,6 +16,8 @@ function buildSitemapLanguages(
   for (const locale of locales) {
     languages[locale] = buildLocalizedUrl(pathname, locale);
   }
+  const defaultLocale = locales.includes(DEFAULT_LOCALE) ? DEFAULT_LOCALE : locales[0];
+  languages['x-default'] = buildLocalizedUrl(pathname, defaultLocale);
   return languages;
 }
 

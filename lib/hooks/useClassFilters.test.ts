@@ -9,8 +9,11 @@ const mockPush = vi.fn();
 const mockReplace = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace }),
   useSearchParams: () => mockSearchParams,
+}));
+
+vi.mock('@/i18n/navigation', () => ({
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
 function createSampleClass(partial: Partial<DanceClass>): DanceClass {

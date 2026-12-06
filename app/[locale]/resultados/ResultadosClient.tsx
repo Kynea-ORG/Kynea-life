@@ -1,8 +1,9 @@
 'use client';
 import { useState, useEffect, useTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useMessages, useTranslations } from 'next-intl';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
+import { normalizeAiLocale } from '@/lib/ai/locale';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ClassCard from '@/components/ClassCard';
@@ -278,7 +279,8 @@ export default function ResultadosClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, totalResults]);
 
-  const chips = interpretedFilters ? buildFilterChips(interpretedFilters, interpretedTags) : [];
+  const activeLocale = normalizeAiLocale(useLocale());
+  const chips = interpretedFilters ? buildFilterChips(interpretedFilters, interpretedTags, activeLocale) : [];
   const chipHref = (chip: (typeof chips)[number]) => {
     const next = removeChip(interpretedFilters!, interpretedTags, chip);
     return buildRefinementHref(query, city, next.filters, next.tags);

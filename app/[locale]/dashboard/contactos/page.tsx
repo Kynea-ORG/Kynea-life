@@ -1,6 +1,7 @@
 import { hasLocale } from 'next-intl';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { translateLevel, translateStyleName } from '@/lib/i18n/catalog';
 import { requireRole } from '@/lib/auth/requireRole';
 import { getUser } from '@/lib/auth/getUser';
 import { fetchTeacherClasses } from '@/lib/classes/queries';
@@ -20,10 +21,12 @@ export default async function ContactosPage({
   const user = await getUser();
   if (!user) return null;
 
-  const [allClasses, t] = await Promise.all([
+  const [allClasses, t, allMessages] = await Promise.all([
     fetchTeacherClasses(user.id),
     getTranslations({ locale, namespace: 'dashboard.contactos' }),
+    getMessages(),
   ]);
+  const messages = allMessages as Record<string, unknown>;
   const published = allClasses.filter(c => c.status === 'published');
 
   const totalContacts = published.reduce((s, c) => s + (c.metrics?.contacts ?? 0), 0);
@@ -79,7 +82,9 @@ export default async function ContactosPage({
               <div key={cls.id} className="grid grid-cols-[1fr_auto_auto_auto] gap-4 px-5 py-4 items-center hover:bg-neutral-50 transition-colors">
                 <div className="min-w-0">
                   <p className="font-semibold text-neutral-900 text-sm truncate">{cls.title}</p>
-                  <p className="text-xs text-neutral-400 mt-0.5">{cls.style} · {cls.level}</p>
+                  <p className="text-xs text-neutral-400 mt-0.5">
+                    {translateStyleName(messages, cls.style, cls.styleSlug)} · {translateLevel(messages, cls.level)}
+                  </p>
                 </div>
                 <div className="w-20 text-center">
                   <span className={`text-[15px] font-bold ${(cls.metrics?.contacts ?? 0) > 0 ? 'text-green-text' : 'text-neutral-400'}`}>

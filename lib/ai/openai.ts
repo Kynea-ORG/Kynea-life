@@ -4,7 +4,7 @@ import type { AiSearchInterpretation } from './types';
 import { checkQueryDomain } from './domainGuard';
 import { getAiConfig } from './config';
 import { buildSystemPrompt, sanitizeSearchQuery } from './gemini';
-import { getAiLanguageName, getOutOfDomainSummary, normalizeAiLocale } from './locale';
+import { getAiLanguageName, getFallbackResultsSummary, getOutOfDomainSummary, normalizeAiLocale } from './locale';
 
 // In-Memory TTL Cache (2 horas de vida, máximo 500 entradas para prevenir memory leaks)
 interface CacheEntry<T> {
@@ -346,17 +346,34 @@ export async function parseSearchQuery(
       if (!rawText) continue;
 
       const parsed = JSON.parse(rawText) as AiSearchInterpretation;
-      if (parsed.filters?.level) {
-        const l = parsed.filters.level.toLowerCase();
+      const isOutOfDomain = Boolean(parsed.isOutOfDomain);
+      const rawFilters = isOutOfDomain ? {} : (parsed.filters ?? {});
+      const filters = { ...rawFilters };
+
+      if (filters.level) {
+        const l = filters.level.toLowerCase();
         if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('child') || l.includes('crian') || l.includes('chibolo')) {
-          if (!parsed.filters.ageGroup) {
-            parsed.filters.ageGroup = l.includes('adult') ? 'Adultos' : 'Niños';
+          if (!filters.ageGroup) {
+            filters.ageGroup = l.includes('adult') ? 'Adultos' : 'Niños';
           }
-          parsed.filters.level = null;
+          filters.level = null;
         }
       }
-      setInCache(queryInterpretationCache, cacheKey, parsed);
-      return parsed;
+
+      const result: AiSearchInterpretation = {
+        isOutOfDomain,
+        filters,
+        semanticQuery: isOutOfDomain ? '' : sanitizeSearchQuery(parsed.semanticQuery ?? sanitized),
+        aiSummary: isOutOfDomain
+          ? getOutOfDomainSummary(locale)
+          : (parsed.aiSummary || getFallbackResultsSummary(locale, sanitized)),
+        matchBadges: isOutOfDomain ? [] : (Array.isArray(parsed.matchBadges) ? parsed.matchBadges.slice(0, 3) : []),
+        isDirectProfileSearch: isOutOfDomain ? false : Boolean(parsed.isDirectProfileSearch),
+        profileTarget: isOutOfDomain ? null : (parsed.profileTarget ?? null),
+      };
+
+      setInCache(queryInterpretationCache, cacheKey, result);
+      return result;
     } catch (err) {
       console.warn(`[openai:parseSearchQuery] Error intentando con ${model}:`, err);
     }

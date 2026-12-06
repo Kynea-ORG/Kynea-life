@@ -1,9 +1,9 @@
 'use client';
-import { useTranslations } from 'next-intl';
+import { useMessages, useTranslations } from 'next-intl';
 import { Bookmark, BookOpen, MapPin, Clock, ArrowRight, Hand } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import { Link } from '@/i18n/navigation';
-import { formatPrice, formatTimeSlots } from '@/lib/utils';
+import { formatLocalizedPrice, formatLocalizedTimeSlots, translateStyleName } from '@/lib/i18n/catalog';
 import { classUrl } from '@/lib/classes/helpers';
 import type { DanceClass } from '@/lib/types';
 import ProfesorConversionCard from '../ProfesorConversionCard';
@@ -16,6 +16,7 @@ export default function AlumnoClient({
   userName: string;
 }) {
   const t = useTranslations('dashboard.alumno');
+  const messages = useMessages() as Record<string, unknown>;
   const firstName = userName.split(' ')[0] || t('fallbackName');
 
   return (
@@ -76,7 +77,7 @@ export default function AlumnoClient({
                   <p className="font-bold text-neutral-900 text-[15px] leading-snug">{cls.title}</p>
                   <p className="text-[13px] text-neutral-600 mt-0.5">{cls.teacher.name}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="badge-pink text-[11px]">{cls.style}</span>
+                    <span className="badge-pink text-[11px]">{translateStyleName(messages, cls.style, cls.styleSlug)}</span>
                     {cls.district && (
                       <span className="text-[12px] text-neutral-400 flex items-center gap-1">
                         <MapPin className="w-3 h-3" />
@@ -86,12 +87,12 @@ export default function AlumnoClient({
                   </div>
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-[13px] font-bold text-neutral-900">
-                      {formatPrice(cls.priceType, cls.price, cls.currency)}
+                      {formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}
                     </span>
                     {cls.timeSlots.length > 0 && (
                       <span className="text-[12px] text-neutral-400 flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {formatTimeSlots(cls.timeSlots).split(' | ')[0]}
+                        {formatLocalizedTimeSlots(cls.timeSlots, messages).split(' | ')[0]}
                       </span>
                     )}
                   </div>

@@ -1,23 +1,42 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Check, ChevronDown, Globe } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { LOCALES, type AppLocale } from '@/i18n/routing';
 
-function useSafeLocaleAndPath(): { locale: AppLocale; pathname: string } {
+function useSafeLocaleAndPath(includeSearch: boolean): { locale: AppLocale; href: string } {
   const rawLocale = useLocale();
   const locale = (LOCALES as readonly string[]).includes(rawLocale)
     ? (rawLocale as AppLocale)
     : 'es';
   const pathname = usePathname() || '/';
-  return { locale, pathname };
+  const searchParams = useSearchParams();
+  const qs = includeSearch ? (searchParams?.toString() ?? '') : '';
+  return { locale, href: qs ? `${pathname}?${qs}` : pathname };
 }
 
-export function HeaderLanguageSwitcher({ overHero = false }: { overHero?: boolean }) {
+function useSafeLocaleAndPathNoSearch(): { locale: AppLocale; href: string } {
+  const rawLocale = useLocale();
+  const locale = (LOCALES as readonly string[]).includes(rawLocale)
+    ? (rawLocale as AppLocale)
+    : 'es';
+  const pathname = usePathname() || '/';
+  return { locale, href: pathname };
+}
+
+function HeaderLanguageSwitcherBase({
+  overHero = false,
+  locale,
+  href,
+}: {
+  overHero?: boolean;
+  locale: AppLocale;
+  href: string;
+}) {
   const t = useTranslations('common.language');
-  const { locale, pathname } = useSafeLocaleAndPath();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -76,7 +95,7 @@ export function HeaderLanguageSwitcher({ overHero = false }: { overHero?: boolea
             return (
               <Link
                 key={loc}
-                href={pathname}
+                href={href}
                 locale={loc}
                 prefetch={false}
                 role="menuitem"
@@ -105,9 +124,34 @@ export function HeaderLanguageSwitcher({ overHero = false }: { overHero?: boolea
   );
 }
 
-export function MobileLanguageSwitcher({ onSelect }: { onSelect?: () => void }) {
+function HeaderLanguageSwitcherInner({ overHero = false }: { overHero?: boolean }) {
+  const { locale, href } = useSafeLocaleAndPath(true);
+  return <HeaderLanguageSwitcherBase overHero={overHero} locale={locale} href={href} />;
+}
+
+function HeaderLanguageSwitcherFallback({ overHero = false }: { overHero?: boolean }) {
+  const { locale, href } = useSafeLocaleAndPathNoSearch();
+  return <HeaderLanguageSwitcherBase overHero={overHero} locale={locale} href={href} />;
+}
+
+export function HeaderLanguageSwitcher({ overHero = false }: { overHero?: boolean }) {
+  return (
+    <Suspense fallback={<HeaderLanguageSwitcherFallback overHero={overHero} />}>
+      <HeaderLanguageSwitcherInner overHero={overHero} />
+    </Suspense>
+  );
+}
+
+function MobileLanguageSwitcherBase({
+  onSelect,
+  locale,
+  href,
+}: {
+  onSelect?: () => void;
+  locale: AppLocale;
+  href: string;
+}) {
   const t = useTranslations('common.language');
-  const { locale, pathname } = useSafeLocaleAndPath();
 
   return (
     <div className="px-5 py-3 border-t border-neutral-100 flex items-center justify-between gap-3">
@@ -122,7 +166,7 @@ export function MobileLanguageSwitcher({ onSelect }: { onSelect?: () => void }) 
           return (
             <Link
               key={loc}
-              href={pathname}
+              href={href}
               locale={loc}
               prefetch={false}
               aria-current={isActive ? 'true' : undefined}
@@ -143,9 +187,26 @@ export function MobileLanguageSwitcher({ onSelect }: { onSelect?: () => void }) 
   );
 }
 
-export function FooterLanguageLinks() {
+function MobileLanguageSwitcherInner({ onSelect }: { onSelect?: () => void }) {
+  const { locale, href } = useSafeLocaleAndPath(true);
+  return <MobileLanguageSwitcherBase onSelect={onSelect} locale={locale} href={href} />;
+}
+
+function MobileLanguageSwitcherFallback({ onSelect }: { onSelect?: () => void }) {
+  const { locale, href } = useSafeLocaleAndPathNoSearch();
+  return <MobileLanguageSwitcherBase onSelect={onSelect} locale={locale} href={href} />;
+}
+
+export function MobileLanguageSwitcher({ onSelect }: { onSelect?: () => void }) {
+  return (
+    <Suspense fallback={<MobileLanguageSwitcherFallback onSelect={onSelect} />}>
+      <MobileLanguageSwitcherInner onSelect={onSelect} />
+    </Suspense>
+  );
+}
+
+function FooterLanguageLinksBase({ locale, href }: { locale: AppLocale; href: string }) {
   const t = useTranslations('common.language');
-  const { locale, pathname } = useSafeLocaleAndPath();
 
   return (
     <nav aria-label={t('label')} className="inline-flex items-center gap-2.5">
@@ -157,7 +218,7 @@ export function FooterLanguageLinks() {
           return (
             <li key={loc}>
               <Link
-                href={pathname}
+                href={href}
                 locale={loc}
                 prefetch={false}
                 aria-current={isActive ? 'page' : undefined}
@@ -175,5 +236,23 @@ export function FooterLanguageLinks() {
         })}
       </ul>
     </nav>
+  );
+}
+
+function FooterLanguageLinksInner() {
+  const { locale, href } = useSafeLocaleAndPath(true);
+  return <FooterLanguageLinksBase locale={locale} href={href} />;
+}
+
+function FooterLanguageLinksFallback() {
+  const { locale, href } = useSafeLocaleAndPathNoSearch();
+  return <FooterLanguageLinksBase locale={locale} href={href} />;
+}
+
+export function FooterLanguageLinks() {
+  return (
+    <Suspense fallback={<FooterLanguageLinksFallback />}>
+      <FooterLanguageLinksInner />
+    </Suspense>
   );
 }

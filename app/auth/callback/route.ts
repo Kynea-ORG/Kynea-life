@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
-import { isAppLocale, localizePath } from '@/lib/i18n/paths';
+import { extractLocaleFromPath, isAppLocale, localizePath } from '@/lib/i18n/paths';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { NextResponse } from 'next/server';
 
@@ -13,7 +13,6 @@ export async function GET(request: Request) {
   const next = searchParams.get('next') ?? '';
   const roleParam = searchParams.get('role') ?? '';
   const localeParam = searchParams.get('locale');
-  const locale: AppLocale = isAppLocale(localeParam) ? localeParam : DEFAULT_LOCALE;
 
   // `next` bypasses role resolution entirely (email confirm / password reset
   // flows, below) — `redirect` is a DIFFERENT param: where to land AFTER the
@@ -21,6 +20,13 @@ export async function GET(request: Request) {
   // to contact when the login/registro gate sent them here via Google).
   const safePath = safeRedirectPath(next);
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const locale: AppLocale = isAppLocale(localeParam)
+    ? localeParam
+    : safePath && extractLocaleFromPath(safePath).hasPrefix
+      ? extractLocaleFromPath(safePath).locale
+      : redirectTarget && extractLocaleFromPath(redirectTarget).hasPrefix
+        ? extractLocaleFromPath(redirectTarget).locale
+        : DEFAULT_LOCALE;
   // Only accept known roles — ignore anything else
   const incomingRole = VALID_ROLES.has(roleParam) ? roleParam : null;
 
@@ -30,10 +36,10 @@ export async function GET(request: Request) {
     if (!error) {
       // Email confirmation / password reset flows — go straight to destination
       if (safePath) {
-        const dest = safePath.startsWith('/reset-password')
-          ? `${origin}/reset-password?recovery=1`
-          : `${origin}${safePath}`;
-        return NextResponse.redirect(dest);
+        const targetPath = safePath.startsWith('/reset-password') || extractLocaleFromPath(safePath).pathWithoutLocale.startsWith('/reset-password')
+          ? '/reset-password?recovery=1'
+          : safePath;
+        return NextResponse.redirect(`${origin}${localizePath(targetPath, locale)}`);
       }
 
       const { data: { user } } = await supabase.auth.getUser();
@@ -77,7 +83,10 @@ export async function GET(request: Request) {
         // Existing user with a role — redirect to their area, or back to
         // whatever they were trying to do (e.g. the login gate on a class
         // contact modal) when a redirectTarget is present.
-        const dest = redirectTarget ?? (profile.role === 'alumno' ? '/clases' : '/dashboard');
+        const dest = localizePath(
+          redirectTarget ?? (profile.role === 'alumno' ? '/clases' : '/dashboard'),
+          locale,
+        );
         // If they came from /registro with a different role, warn them they already have an account
         const notice = roleMismatchNotice(incomingRole, profile.role);
         // `login=1` is a one-shot flag for LoginSuccessListener (mounted in
@@ -85,9 +94,10 @@ export async function GET(request: Request) {
         // server-side and has no dataLayer access of its own.
         const params = new URLSearchParams({ login: '1' });
         if (notice) params.set('notice', notice);
-        return NextResponse.redirect(`${origin}${dest}?${params.toString()}`);
+        const sep = dest.includes('?') ? '&' : '?';
+        return NextResponse.redirect(`${origin}${dest}${sep}${params.toString()}`);
       }
     }
   }
-  return NextResponse.redirect(`${origin}/login?error=link_invalido`);
+  return NextResponse.redirect(`${origin}${localizePath('/login?error=link_invalido', locale)}`);
 }

@@ -1,6 +1,5 @@
 'use server';
-import { revalidatePath } from 'next/cache';
-import { safeRevalidateTag } from '@/lib/cache';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { fetchIsAdmin } from '@/lib/admin/queries';
 import { fetchPostById } from './queries';
@@ -19,9 +18,9 @@ async function assertAdmin() {
 }
 
 function revalidateBlog(slug?: string) {
-  revalidatePath('/blog');
-  if (slug) revalidatePath(`/blog/${slug}`);
-  revalidatePath('/dashboard/admin/blog');
+  revalidateLocalizedPath('/blog');
+  if (slug) revalidateLocalizedPath(`/blog/${slug}`);
+  revalidateLocalizedPath('/dashboard/admin/blog');
   safeRevalidateTag('blog');
 }
 

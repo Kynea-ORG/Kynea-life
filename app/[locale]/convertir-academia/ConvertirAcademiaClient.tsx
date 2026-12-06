@@ -1,7 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Loader2, Upload, Building2 } from 'lucide-react';
 import { requestAcademiaConversion } from '@/lib/profiles/actions';

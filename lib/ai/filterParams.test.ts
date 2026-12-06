@@ -178,4 +178,41 @@ describe('removeChip', () => {
     expect(chips[0].kind).toBe('age');
     expect(chips[0].label).toBe('Adultos');
   });
+
+  it('localiza chips en inglés y portugués y deduplica tags multilingües', () => {
+    const filters = {
+      style: 'Salsa',
+      maxPrice: 50,
+      daysOfWeek: [0, 5],
+      timeOfDay: 'morning' as const,
+      modality: 'Presencial' as const,
+      level: 'Principiante',
+      ageGroup: 'Niños',
+    };
+    const enChips = buildFilterChips(filters, ['For beginners', 'In-person', 'Kids', 'Morning'], 'en');
+    expect(enChips.map(c => c.label)).toEqual([
+      'Salsa',
+      'Up to PEN 50',
+      'Mon, Sat',
+      'Morning',
+      'In-person',
+      'Beginner',
+      'Kids',
+    ]);
+
+    const ptChips = buildFilterChips(filters, ['Iniciante', 'Crianças', 'De manhã'], 'pt');
+    expect(ptChips.map(c => c.label)).toEqual([
+      'Salsa',
+      'Até PEN 50',
+      'Seg, Sáb',
+      'Manhã',
+      'Presencial',
+      'Iniciante',
+      'Crianças',
+    ]);
+
+    const levelChipEn = enChips.find(c => c.kind === 'level')!;
+    const afterRemove = removeChip(filters, ['For beginners', 'Stress relief'], levelChipEn);
+    expect(afterRemove.tags).toEqual(['Stress relief']);
+  });
 });

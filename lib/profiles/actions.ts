@@ -1,7 +1,6 @@
 'use server';
 import { cookies } from 'next/headers';
-import { revalidatePath } from 'next/cache';
-import { safeRevalidateTag } from '@/lib/cache';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { isAppLocale } from '@/lib/i18n/paths';
 import type { AppLocale } from '@/i18n/routing';
@@ -141,15 +140,15 @@ export async function updateProfile(updates: {
     }
   }
 
-  revalidatePath('/dashboard/perfil');
-  revalidatePath('/dashboard/configuracion');
+  revalidateLocalizedPath('/dashboard/perfil');
+  revalidateLocalizedPath('/dashboard/configuracion');
   // 'layout' so the shared dashboard sidebar (name/photo, fetched in
   // app/dashboard/layout.tsx) revalidates too — it stays mounted across
   // client-side nav within /dashboard/*, so a plain 'page' revalidation
   // of '/dashboard' alone wouldn't refresh it.
-  revalidatePath('/dashboard', 'layout');
-  revalidatePath('/profesores');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard', 'layout');
+  revalidateLocalizedPath('/profesores');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('classes', 'max');
 }
@@ -237,7 +236,7 @@ export async function requestAcademiaConversion(input: {
   }
 
   // AcademiaConversionCard lives on the dashboard home, not Configuración.
-  revalidatePath('/dashboard');
+  revalidateLocalizedPath('/dashboard');
 }
 
 // Un alumno pasando a profesor — ver migración 45 y el plan de esta
@@ -259,9 +258,9 @@ export async function upgradeToProfesor() {
   // en lib/auth/actions.ts.
   await supabase.auth.updateUser({ data: { role: 'profesor' } });
 
-  revalidatePath('/dashboard', 'layout');
-  revalidatePath('/profesores');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard', 'layout');
+  revalidateLocalizedPath('/profesores');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('stats', 'max');
 }
@@ -279,7 +278,7 @@ export async function dismissAcademiaWelcome() {
     .eq('id', user.id);
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard', 'layout');
+  revalidateLocalizedPath('/dashboard', 'layout');
 }
 
 /**
@@ -329,5 +328,5 @@ export async function updatePreferredLocale(locale: AppLocale) {
     // Ignore when column does not exist yet
   }
 
-  revalidatePath('/dashboard', 'layout');
+  revalidateLocalizedPath('/dashboard', 'layout');
 }

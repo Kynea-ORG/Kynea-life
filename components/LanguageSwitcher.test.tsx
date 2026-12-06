@@ -11,10 +11,12 @@ import {
 } from './LanguageSwitcher';
 
 let mockPathname = '/clases';
+let mockSearchParams = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => mockPathname,
+  useSearchParams: () => mockSearchParams,
   redirect: vi.fn(),
   permanentRedirect: vi.fn(),
 }));
@@ -22,6 +24,7 @@ vi.mock('next/navigation', () => ({
 afterEach(() => {
   cleanup();
   mockPathname = '/clases';
+  mockSearchParams = new URLSearchParams();
 });
 
 describe('LanguageSwitcher', () => {
@@ -79,5 +82,21 @@ describe('LanguageSwitcher', () => {
     expect(links[0]).toHaveAttribute('href', '/es/clases');
     expect(links[1]).toHaveAttribute('href', '/en/clases');
     expect(links[2]).toHaveAttribute('href', '/pt/clases');
+  });
+
+  it('preserves query params across language links', () => {
+    mockPathname = '/resultados';
+    mockSearchParams = new URLSearchParams('q=salsa&city=Lima');
+
+    render(
+      <NextIntlClientProvider locale="es" messages={{ common: commonEs }}>
+        <FooterLanguageLinks />
+      </NextIntlClientProvider>,
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links[0]).toHaveAttribute('href', '/es/resultados?q=salsa&city=Lima');
+    expect(links[1]).toHaveAttribute('href', '/en/resultados?q=salsa&city=Lima');
+    expect(links[2]).toHaveAttribute('href', '/pt/resultados?q=salsa&city=Lima');
   });
 });
