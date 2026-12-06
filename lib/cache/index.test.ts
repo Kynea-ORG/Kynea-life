@@ -1,5 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { safeCache, safeRevalidateTag } from './index';
+import { safeCache, safeRevalidateTag, revalidateLocalizedPath } from './index';
+
+const mockRevalidatePath = vi.fn();
+vi.mock('next/cache', async importOriginal => {
+  const actual = await importOriginal<typeof import('next/cache')>();
+  return {
+    ...actual,
+    revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
+  };
+});
 
 describe('safeCache', () => {
   it('executes callback directly in test environment without throwing', async () => {
@@ -17,5 +26,22 @@ describe('safeRevalidateTag', () => {
     expect(() => {
       safeRevalidateTag('classes', 'max');
     }).not.toThrow();
+  });
+});
+
+describe('revalidateLocalizedPath', () => {
+  it('revalidates default and all localized paths for root and nested routes', () => {
+    mockRevalidatePath.mockReset();
+    revalidateLocalizedPath('/');
+    expect(mockRevalidatePath.mock.calls.map(c => c[0])).toEqual(['/', '/en', '/pt', '/es']);
+
+    mockRevalidatePath.mockReset();
+    revalidateLocalizedPath('/dashboard', 'layout');
+    expect(mockRevalidatePath.mock.calls).toEqual([
+      ['/dashboard', 'layout'],
+      ['/en/dashboard', 'layout'],
+      ['/pt/dashboard', 'layout'],
+      ['/es/dashboard', 'layout'],
+    ]);
   });
 });

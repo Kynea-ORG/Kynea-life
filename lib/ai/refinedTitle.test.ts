@@ -61,4 +61,25 @@ describe('formatRefinedTitle', () => {
       formatRefinedTitle({ style: 'Flamenco', ageGroup: 'Adultos' }, ['Tarde'])
     ).toBe('Clases de Flamenco para adultos en la tarde');
   });
+
+  it('localiza títulos refinados en inglés y portugués', () => {
+    expect(
+      formatRefinedTitle(
+        { style: 'Salsa', level: 'Principiante', ageGroup: 'Niños', timeOfDay: 'morning', daysOfWeek: [5, 6], district: 'Miraflores' },
+        [],
+        'en',
+      )
+    ).toBe('Salsa classes for beginners for kids in the morning on weekends in Miraflores');
+
+    expect(
+      formatRefinedTitle(
+        { style: 'Salsa', level: 'Principiante', ageGroup: 'Niños', timeOfDay: 'evening', daysOfWeek: [5], district: 'Miraflores' },
+        [],
+        'pt',
+      )
+    ).toBe('Aulas de Salsa para iniciantes para crianças à noite aos sábados em Miraflores');
+
+    expect(formatRefinedTitle(null, [], 'en')).toBe('All classes');
+    expect(formatRefinedTitle(null, [], 'pt')).toBe('Todas as aulas');
+  });
 });

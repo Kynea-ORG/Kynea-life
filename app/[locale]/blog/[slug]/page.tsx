@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
-import { buildAlternates, buildLocalizedUrl, OG_LOCALE_MAP } from '@/lib/i18n/metadata';
+import { buildLocalizedUrl, OG_LOCALE_MAP } from '@/lib/i18n/metadata';
+import { isAppLocale } from '@/lib/i18n/paths';
 import { getIntlLocale } from '@/lib/i18n/format';
 import { fetchPostBySlug, fetchPostBySlugAny, fetchRelatedPosts } from '@/lib/blog/queries';
 import { extractHeadings, extractFaqs, estimateReadingTime, publishedDateIso, BLOG_FALLBACK_IMAGE } from '@/lib/blog/helpers';
@@ -36,8 +37,10 @@ export async function generateMetadata({
 
   const title = post.metaTitle || `${post.title} — Kynea`;
   const description = post.metaDescription || (post.excerpt ? truncateForMeta(post.excerpt) : undefined);
+  const rawPostLocale = (post as { locale?: string }).locale;
+  const postLocale: AppLocale = isAppLocale(rawPostLocale) ? rawPostLocale : DEFAULT_LOCALE;
   const pathname = `/blog/${post.slug}`;
-  const canonical = buildLocalizedUrl(pathname, locale);
+  const canonical = buildLocalizedUrl(pathname, postLocale);
   const imageUrl = post.coverImage
     ? (post.coverImage.startsWith('http') ? post.coverImage : `${SITE_URL}${post.coverImage}`)
     : undefined;
@@ -46,14 +49,20 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: buildAlternates(pathname, locale),
+    alternates: {
+      canonical,
+      languages: {
+        [postLocale]: canonical,
+        'x-default': canonical,
+      },
+    },
     ...(post.status !== 'published' && { robots: { index: false, follow: false } }),
     openGraph: {
       title,
       description,
       url: canonical,
       siteName: 'Kynea',
-      locale: OG_LOCALE_MAP[locale],
+      locale: OG_LOCALE_MAP[postLocale],
       type: 'article',
       publishedTime: publishedDateIso(post),
       modifiedTime: post.updatedAt,
@@ -90,11 +99,13 @@ export default async function BlogPostPage({
   const faqs = extractFaqs(post.content);
   const wordCount = post.content.trim().split(/\s+/).filter(Boolean).length;
 
+  const rawPostLocale = (post as { locale?: string }).locale;
+  const postLocale: AppLocale = isAppLocale(rawPostLocale) ? rawPostLocale : DEFAULT_LOCALE;
   const pathname = `/blog/${post.slug}`;
-  const canonical = buildLocalizedUrl(pathname, locale);
+  const canonical = buildLocalizedUrl(pathname, postLocale);
   const homeUrl = buildLocalizedUrl('/', locale);
   const blogUrl = buildLocalizedUrl('/blog', locale);
-  const inLanguage = getIntlLocale(locale);
+  const inLanguage = getIntlLocale(postLocale);
 
   const jsonLdImage = post.coverImage
     ? (post.coverImage.startsWith('http') ? post.coverImage : `${SITE_URL}${post.coverImage}`)

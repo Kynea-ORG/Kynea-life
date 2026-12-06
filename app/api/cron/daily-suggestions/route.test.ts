@@ -49,10 +49,10 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(json.status).toBe('already_cached');
   });
 
-  it('genera y persiste cuando no hay sugerencias cacheadas', async () => {
+  it('genera y persiste para es, en y pt cuando no se pasa locale explícito', async () => {
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
-    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
-    vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+    const fetchClassesSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
       quickPrompts: ['🔥 Bachata hoy'],
       placeholders: ['Placeholder'],
     });
@@ -63,10 +63,16 @@ describe('GET /api/cron/daily-suggestions', () => {
     const json = await res.json();
     expect(json.ok).toBe(true);
     expect(json.status).toBe('generated_and_saved');
+    expect(json.locales).toEqual(['es', 'en', 'pt']);
     expect(json.suggestions.quickPrompts).toEqual(['🔥 Bachata hoy']);
+    expect(fetchClassesSpy).toHaveBeenCalledTimes(1);
+    expect(generateSpy).toHaveBeenCalledTimes(3);
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: false, city: 'Lima', locale: 'es' });
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: false, city: 'Lima', locale: 'en' });
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: false, city: 'Lima', locale: 'pt' });
   });
 
-  it('fuerza regeneración si se envía ?force=true aunque existan en BD', async () => {
+  it('fuerza regeneración en los 3 idiomas si se envía ?force=true sin locale', async () => {
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue({
       quickPrompts: ['Previo'],
       placeholders: ['Previo'],
@@ -83,7 +89,10 @@ describe('GET /api/cron/daily-suggestions', () => {
     const json = await res.json();
     expect(json.status).toBe('generated_and_saved');
     expect(json.locale).toBe('es');
+    expect(json.locales).toEqual(['es', 'en', 'pt']);
     expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima', locale: 'es' });
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima', locale: 'en' });
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima', locale: 'pt' });
   });
 
   it('soporta ?locale=en y degrada locales inválidos a es', async () => {

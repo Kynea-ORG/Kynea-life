@@ -61,6 +61,7 @@ describe('sitemap()', () => {
       es: 'https://www.kynea.dance',
       en: 'https://www.kynea.dance/en',
       pt: 'https://www.kynea.dance/pt',
+      'x-default': 'https://www.kynea.dance',
     });
 
     // Clase publicada
@@ -70,6 +71,7 @@ describe('sitemap()', () => {
       es: `https://www.kynea.dance${clsPath}`,
       en: `https://www.kynea.dance/en${clsPath}`,
       pt: `https://www.kynea.dance/pt${clsPath}`,
+      'x-default': `https://www.kynea.dance${clsPath}`,
     });
 
     // Perfiles (profesor y academia)
@@ -78,6 +80,7 @@ describe('sitemap()', () => {
       es: 'https://www.kynea.dance/profesores/ana-perez',
       en: 'https://www.kynea.dance/en/profesores/ana-perez',
       pt: 'https://www.kynea.dance/pt/profesores/ana-perez',
+      'x-default': 'https://www.kynea.dance/profesores/ana-perez',
     });
 
     const acadEntry = entries.find(e => e.url === 'https://www.kynea.dance/academias/estudio-lima');
@@ -85,6 +88,7 @@ describe('sitemap()', () => {
       es: 'https://www.kynea.dance/academias/estudio-lima',
       en: 'https://www.kynea.dance/en/academias/estudio-lima',
       pt: 'https://www.kynea.dance/pt/academias/estudio-lima',
+      'x-default': 'https://www.kynea.dance/academias/estudio-lima',
     });
 
     // Categoría activa (Salsa sí, Tango no)
@@ -93,6 +97,7 @@ describe('sitemap()', () => {
       es: 'https://www.kynea.dance/categorias/salsa',
       en: 'https://www.kynea.dance/en/categorias/salsa',
       pt: 'https://www.kynea.dance/pt/categorias/salsa',
+      'x-default': 'https://www.kynea.dance/categorias/salsa',
     });
     expect(entries.find(e => e.url.includes('/categorias/tango'))).toBeUndefined();
 
@@ -100,6 +105,7 @@ describe('sitemap()', () => {
     const postEntry = entries.find(e => e.url === 'https://www.kynea.dance/blog/guia-salsa-lima');
     expect(postEntry?.alternates?.languages).toEqual({
       es: 'https://www.kynea.dance/blog/guia-salsa-lima',
+      'x-default': 'https://www.kynea.dance/blog/guia-salsa-lima',
     });
   });
 });

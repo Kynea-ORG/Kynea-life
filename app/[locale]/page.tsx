@@ -16,6 +16,7 @@ import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { pickNamespaces } from '@/i18n/request';
+import { buildLocalizedUrl } from '@/lib/i18n/metadata';
 import HomeClient from './HomeClient';
 import AuthErrorBanner from '@/components/AuthErrorBanner';
 
@@ -24,6 +25,174 @@ import AuthErrorBanner from '@/components/AuthErrorBanner';
 // dinámico según el catálogo real, en vez de una lista fija a mano.
 const MIN_CLASSES_FOR_FEATURED_ROW = 4;
 const HOME_CLIENT_NAMESPACES = ['common', 'header', 'home', 'booking'] as const;
+
+const HOME_JSON_LD_COPY: Record<
+  AppLocale,
+  {
+    websiteDescription: string;
+    navigationName: string;
+    navItems: { name: string; description: string; path: string }[];
+    faqs: { question: string; answer: string }[];
+  }
+> = {
+  es: {
+    websiteDescription: 'Plataforma para buscar y descubrir clases de baile en Latinoamérica.',
+    navigationName: 'Navegación principal',
+    navItems: [
+      {
+        name: 'Clases de baile',
+        description: 'Explora y filtra clases de danza por estilo, nivel y ciudad.',
+        path: '/clases',
+      },
+      {
+        name: 'Profesores y Academias',
+        description: 'Descubre instructores y academias de baile verificadas.',
+        path: '/profesores',
+      },
+      {
+        name: 'Únete como profesor',
+        description: 'Publica tus clases de baile gratis y conecta con nuevos alumnos.',
+        path: '/unete',
+      },
+      {
+        name: 'Registra tu academia',
+        description: 'Gestiona la oferta de tu estudio de baile en un solo lugar.',
+        path: '/academias',
+      },
+      {
+        name: 'Iniciar sesión',
+        description: 'Accede a tu cuenta de Kynea.',
+        path: '/login',
+      },
+    ],
+    faqs: [
+      {
+        question: '¿Qué es Kynea y para qué sirve?',
+        answer:
+          'Kynea es la plataforma líder en Latinoamérica para buscar y descubrir clases de baile. Conecta a alumnos directamente con profesores independientes y academias verificadas sin intermediarios ni comisiones.',
+      },
+      {
+        question: '¿Cómo me contacto con un profesor o academia en Kynea?',
+        answer:
+          'El contacto es 100% directo. En cada clase o perfil de profesor encontrarás enlaces para comunicarte al instante por WhatsApp o Instagram.',
+      },
+      {
+        question: '¿Cómo puedo publicar mis clases de danza en Kynea?',
+        answer:
+          'Solo debes registrarte como profesor o academia desde la sección "Únete", completar tu perfil profesional y publicar tus clases con horarios, estilos y ubicación.',
+      },
+      {
+        question: '¿Tiene algún costo para los alumnos buscar clases?',
+        answer:
+          'No, para los alumnos buscar y explorar clases en Kynea es completamente gratuito.',
+      },
+    ],
+  },
+  en: {
+    websiteDescription: 'Platform to search and discover dance classes across Latin America.',
+    navigationName: 'Main navigation',
+    navItems: [
+      {
+        name: 'Dance classes',
+        description: 'Explore and filter dance classes by style, level, and city.',
+        path: '/clases',
+      },
+      {
+        name: 'Teachers & Academies',
+        description: 'Discover verified dance instructors and studios.',
+        path: '/profesores',
+      },
+      {
+        name: 'Join as a teacher',
+        description: 'Publish your dance classes for free and connect with new students.',
+        path: '/unete',
+      },
+      {
+        name: 'Register your academy',
+        description: 'Manage your dance studio offerings in one place.',
+        path: '/academias',
+      },
+      {
+        name: 'Log in',
+        description: 'Sign in to your Kynea account.',
+        path: '/login',
+      },
+    ],
+    faqs: [
+      {
+        question: 'What is Kynea and how does it work?',
+        answer:
+          'Kynea is a platform across Latin America for searching and discovering dance classes. It connects students directly with independent teachers and verified dance academies with no intermediaries or commissions.',
+      },
+      {
+        question: 'How do I contact a teacher or academy on Kynea?',
+        answer:
+          'Contact is 100% direct. On every class or teacher profile you will find links to message them instantly via WhatsApp or Instagram.',
+      },
+      {
+        question: 'How can I publish my dance classes on Kynea?',
+        answer:
+          'Simply sign up as a teacher or academy in the "Join" section, complete your profile, and publish your classes with schedules, styles, and location.',
+      },
+      {
+        question: 'Is there any cost for students to search for classes?',
+        answer: 'No, searching and exploring dance classes on Kynea is completely free for students.',
+      },
+    ],
+  },
+  pt: {
+    websiteDescription: 'Plataforma para buscar e descobrir aulas de dança na América Latina.',
+    navigationName: 'Navegação principal',
+    navItems: [
+      {
+        name: 'Aulas de dança',
+        description: 'Explore e filtre aulas de dança por estilo, nível e cidade.',
+        path: '/clases',
+      },
+      {
+        name: 'Professores e Academias',
+        description: 'Descubra instrutores e academias de dança verificados.',
+        path: '/profesores',
+      },
+      {
+        name: 'Junte-se como professor',
+        description: 'Publique suas aulas de dança grátis e conecte-se com novos alunos.',
+        path: '/unete',
+      },
+      {
+        name: 'Cadastre sua academia',
+        description: 'Gerencie a oferta do seu estúdio de dança em um só lugar.',
+        path: '/academias',
+      },
+      {
+        name: 'Entrar',
+        description: 'Acesse sua conta na Kynea.',
+        path: '/login',
+      },
+    ],
+    faqs: [
+      {
+        question: 'O que é a Kynea e para que serve?',
+        answer:
+          'A Kynea é a plataforma na América Latina para buscar e descobrir aulas de dança. Ela conecta alunos diretamente a professores independentes e academias verificadas, sem intermediários nem comissões.',
+      },
+      {
+        question: 'Como entro em contato com um professor ou academia na Kynea?',
+        answer:
+          'O contato é 100% direto. Em cada aula ou perfil de professor você encontra links para conversar na hora pelo WhatsApp ou Instagram.',
+      },
+      {
+        question: 'Como posso publicar minhas aulas de dança na Kynea?',
+        answer:
+          'Basta se cadastrar como professor ou academia na seção "Junte-se", completar seu perfil profissional e publicar suas aulas com horários, estilos e localização.',
+      },
+      {
+        question: 'Há algum custo para os alunos buscarem aulas?',
+        answer: 'Não, buscar e explorar aulas na Kynea é totalmente gratuito para os alunos.',
+      },
+    ],
+  },
+};
 
 export default async function Page({
   params,
@@ -109,21 +278,24 @@ export default async function Page({
     ? womenClassCount
     : null;
 
+  const homeLdCopy = HOME_JSON_LD_COPY[locale];
+  const homeUrl = buildLocalizedUrl('/', locale);
+  const searchUrl = buildLocalizedUrl('/buscar', locale);
   const homeJsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'WebSite',
-        '@id': `${SITE_URL}/#website`,
-        url: SITE_URL,
+        '@id': `${homeUrl}/#website`,
+        url: homeUrl,
         name: 'Kynea',
-        description: 'Plataforma para buscar y descubrir clases de baile en Latinoamérica.',
+        description: homeLdCopy.websiteDescription,
         inLanguage: locale,
         potentialAction: {
           '@type': 'SearchAction',
           target: {
             '@type': 'EntryPoint',
-            urlTemplate: `${SITE_URL}/buscar?q={search_term_string}`,
+            urlTemplate: `${searchUrl}?q={search_term_string}`,
           },
           'query-input': 'required name=search_term_string',
         },
@@ -143,88 +315,37 @@ export default async function Page({
       },
       {
         '@type': 'ItemList',
-        '@id': `${SITE_URL}/#navigation`,
-        name: 'Navegación principal',
-        itemListElement: [
-          {
-            '@type': 'SiteNavigationElement',
-            position: 1,
-            name: 'Clases de baile',
-            description: 'Explora y filtra clases de danza por estilo, nivel y ciudad.',
-            url: `${SITE_URL}/clases`,
-          },
-          {
-            '@type': 'SiteNavigationElement',
-            position: 2,
-            name: 'Profesores y Academias',
-            description: 'Descubre instructores y academias de baile verificadas.',
-            url: `${SITE_URL}/profesores`,
-          },
-          {
-            '@type': 'SiteNavigationElement',
-            position: 3,
-            name: 'Únete como profesor',
-            description: 'Publica tus clases de baile gratis y conecta con nuevos alumnos.',
-            url: `${SITE_URL}/unete`,
-          },
-          {
-            '@type': 'SiteNavigationElement',
-            position: 4,
-            name: 'Registra tu academia',
-            description: 'Gestiona la oferta de tu estudio de baile en un solo lugar.',
-            url: `${SITE_URL}/academias`,
-          },
-          {
-            '@type': 'SiteNavigationElement',
-            position: 5,
-            name: 'Iniciar sesión',
-            description: 'Accede a tu cuenta de Kynea.',
-            url: `${SITE_URL}/login`,
-          },
-        ],
+        '@id': `${homeUrl}/#navigation`,
+        name: homeLdCopy.navigationName,
+        itemListElement: homeLdCopy.navItems.map((item, idx) => ({
+          '@type': 'SiteNavigationElement',
+          position: idx + 1,
+          name: item.name,
+          description: item.description,
+          url: buildLocalizedUrl(item.path, locale),
+        })),
       },
       {
         '@type': 'FAQPage',
-        '@id': `${SITE_URL}/#faq`,
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: '¿Qué es Kynea y para qué sirve?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Kynea es la plataforma líder en Latinoamérica para buscar y descubrir clases de baile. Conecta a alumnos directamente con profesores independientes y academias verificadas sin intermediarios ni comisiones.',
-            },
+        '@id': `${homeUrl}/#faq`,
+        inLanguage: locale,
+        mainEntity: homeLdCopy.faqs.map(faq => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
           },
-          {
-            '@type': 'Question',
-            name: '¿Cómo me contacto con un profesor o academia en Kynea?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'El contacto es 100% directo. En cada clase o perfil de profesor encontrarás enlaces para comunicarte al instante por WhatsApp o Instagram.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: '¿Cómo puedo publicar mis clases de danza en Kynea?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'Solo debes registrarte como profesor o academia desde la sección "Únete", completar tu perfil profesional y publicar tus clases con horarios, estilos y ubicación.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: '¿Tiene algún costo para los alumnos buscar clases?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'No, para los alumnos buscar y explorar clases en Kynea es completamente gratuito.',
-            },
-          },
-        ],
+        })),
       },
     ],
   };
 
-  const homeClientMessages = pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES);
+  const catalogStyles = (allMessages.catalog as Record<string, unknown> | undefined)?.styles;
+  const homeClientMessages = {
+    ...pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES),
+    ...(catalogStyles ? { catalog: { styles: catalogStyles } } : {}),
+  };
 
   return (
     <>

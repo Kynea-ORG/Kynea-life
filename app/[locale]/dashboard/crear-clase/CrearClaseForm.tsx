@@ -1,7 +1,6 @@
 'use client';
 import { useState, useRef, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { Link, useRouter } from '@/i18n/navigation';
 import {
   ChevronLeft, ChevronRight, Plus, Trash2, Save,
   Upload, MapPin, Monitor, Loader2, X, Shield, Building2, UserCheck, ExternalLink,

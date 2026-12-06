@@ -1,4 +1,6 @@
-import { unstable_cache, revalidateTag } from 'next/cache';
+import { unstable_cache, revalidatePath, revalidateTag } from 'next/cache';
+import { DEFAULT_LOCALE, LOCALES } from '@/i18n/routing';
+import { extractLocaleFromPath, localizePath } from '@/lib/i18n/paths';
 
 /**
  * Safe wrapper around Next.js `unstable_cache`.
@@ -36,5 +38,36 @@ export function safeRevalidateTag(tag: string, profile: string = 'max'): void {
     revalidateTag(tag, profile);
   } catch {
     // Silently ignore outside Next.js server context (e.g. unit tests)
+  }
+}
+
+/**
+ * Revalidates a route across all supported locales (both unprefixed default `/`
+ * and prefixed `/es`, `/en`, `/pt` paths under `app/[locale]/...`).
+ */
+export function revalidateLocalizedPath(path: string, type?: 'layout' | 'page'): void {
+  const { pathWithoutLocale } = extractLocaleFromPath(path);
+  const cleanPath =
+    pathWithoutLocale.length > 1 && pathWithoutLocale.endsWith('/')
+      ? pathWithoutLocale.slice(0, -1)
+      : pathWithoutLocale;
+
+  const targets = new Set<string>();
+  for (const locale of LOCALES) {
+    targets.add(localizePath(cleanPath, locale));
+  }
+  // next-intl with localePrefix: 'as-needed' internally rewrites '/' -> '/es'
+  targets.add(cleanPath === '/' ? `/${DEFAULT_LOCALE}` : `/${DEFAULT_LOCALE}${cleanPath}`);
+
+  for (const target of targets) {
+    try {
+      if (type) {
+        revalidatePath(target, type);
+      } else {
+        revalidatePath(target);
+      }
+    } catch {
+      // Silently ignore outside Next.js server context (e.g. unit tests)
+    }
   }
 }

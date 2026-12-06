@@ -1,6 +1,53 @@
 // lib/ai/badges.ts
 import type { DanceClass } from '@/lib/types';
 
+function stripAccentsLower(value: string): string {
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+/**
+ * Detecta intención de franja horaria matutina (06:00-11:59) en una consulta libre.
+ * Evita falsos positivos con "amanhã" (PT = mañana/tomorrow) y "mañana" suelto (ES = tomorrow).
+ */
+export function hasMorningQueryIntent(rawText: string): boolean {
+  const norm = stripAccentsLower(rawText);
+  if (!norm) return false;
+  return (
+    /\b(?:por|en|de)\s+la\s+manana\b/.test(norm) ||
+    /\b(?:por\s+las|en\s+las|las)\s+mananas\b/.test(norm) ||
+    /\bmananas\b/.test(norm) ||
+    /\bmananer[oa]s?\b/.test(norm) ||
+    /\bmatutin[oa]s?\b/.test(norm) ||
+    /\bmatina(?:l|is)\b/.test(norm) ||
+    /\b(?:de|pela|na|da)\s+manha\b/.test(norm) ||
+    /\bmanhas\b/.test(norm) ||
+    /\b(?:in\s+the\s+)?mornings?\b/.test(norm) ||
+    /\bbefore\s+work\b/.test(norm) ||
+    /\bantes\s+do\s+trabalho\b/.test(norm) ||
+    /\bpre[- ]trabalho\b/.test(norm) ||
+    /\btemprano\b/.test(norm) ||
+    /\bantes\s+del\s+trabajo\b/.test(norm) ||
+    /\bantes\s+de\s+la\s+(?:chamba|oficina)\b/.test(norm) ||
+    /\bpre[- ]trabajo\b/.test(norm) ||
+    /\bmadrugador\w*\b/.test(norm)
+  );
+}
+
+/**
+ * Detecta si un badge corresponde a horario matutino (06:00-11:59).
+ * Usa fronteras de palabra / frases de franja para no confundir "amanhã" o "mañana" (tomorrow).
+ */
+export function hasMorningBadgeIntent(rawBadge: string): boolean {
+  const b = stripAccentsLower(rawBadge);
+  if (!b) return false;
+  return (
+    hasMorningQueryIntent(b) ||
+    /^manhas?$/.test(b) ||
+    /\bearly\b/.test(b) ||
+    /\btempran\w*\b/.test(b)
+  );
+}
+
 /**
  * Valida los badges generados por la IA contra las propiedades reales de una clase individual.
  * Solo conserva los badges que son 100% verídicos para ESA clase específica (ej. no mostrar
@@ -68,20 +115,7 @@ export function getValidClassBadges(
     }
 
     // 2b. Horario mañanero / Pre-trabajo / Mañanas (es / en / pt)
-    const isMorningOrPreWork =
-      b.includes('manana') ||
-      b.includes('manha') ||
-      b.includes('morning') ||
-      b.includes('early') ||
-      b.includes('before work') ||
-      b.includes('antes do trabalho') ||
-      b.includes('tempran') ||
-      b.includes('pre-trabajo') ||
-      b.includes('pre trabajo') ||
-      b.includes('antes del trabajo') ||
-      b.includes('antes de la chamba') ||
-      b.includes('antes de la oficina') ||
-      b.includes('madrugador');
+    const isMorningOrPreWork = hasMorningBadgeIntent(b);
 
     if (isMorningOrPreWork) {
       recognized = true;

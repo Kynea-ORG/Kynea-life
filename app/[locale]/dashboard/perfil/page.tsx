@@ -1,13 +1,25 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
+import { hasLocale } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { localizePath } from '@/lib/i18n/paths';
 import { createClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import PerfilClient from './PerfilClient';
 
-export default async function PerfilPage() {
+export default async function PerfilPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: rawLocale } = await params;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const user = await getUser();
-  if (!user) redirect('/login');
+  if (!user) redirect(localizePath('/login', locale));
 
   const supabase = await createClient();
 

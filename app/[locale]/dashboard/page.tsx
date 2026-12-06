@@ -1,5 +1,5 @@
 import { hasLocale } from 'next-intl';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import {
   PlusCircle, Upload, BookOpen, Clock, Eye, Users,
   MessageCircle, ChevronRight, ArrowUpRight, Hand,
@@ -13,7 +13,8 @@ import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { fetchTeacherClasses, fetchSuperuserClasses } from '@/lib/classes/queries';
 import { classUrl } from '@/lib/classes/helpers';
-import { getStatusColor, formatPrice, formatTimeSlots } from '@/lib/utils';
+import { getStatusColor } from '@/lib/utils';
+import { formatLocalizedPrice, formatLocalizedTimeSlots } from '@/lib/i18n/catalog';
 import AcademiaConversionCard from './AcademiaConversionCard';
 
 export default async function DashboardPage({
@@ -28,12 +29,14 @@ export default async function DashboardPage({
   const user = await getUser();
   if (!user) return redirect({ href: '/login', locale });
 
-  const [profile, isSuperuser, t, tStatus] = await Promise.all([
+  const [profile, isSuperuser, t, tStatus, allMessages] = await Promise.all([
     getCurrentProfile(),
     isSuperuserModeActive(),
     getTranslations({ locale, namespace: 'dashboard.home' }),
     getTranslations({ locale, namespace: 'dashboard.misClases.status' }),
+    getMessages(),
   ]);
+  const messages = allMessages as Record<string, unknown>;
 
   if (!isSuperuser && profile?.role === 'alumno') return redirect({ href: '/dashboard/alumno', locale });
 
@@ -155,7 +158,7 @@ export default async function DashboardPage({
                     {tStatus(cls.status)}
                   </span>
                 </div>
-                <p className="text-[13px] text-neutral-600 mt-0.5 truncate">{formatTimeSlots(cls.timeSlots)}</p>
+                <p className="text-[13px] text-neutral-600 mt-0.5 truncate">{formatLocalizedTimeSlots(cls.timeSlots, messages)}</p>
                 <div className="hidden sm:flex items-center gap-4 mt-1.5">
                   <span className="text-[13px] text-neutral-600 flex items-center gap-1">
                     <Eye className="w-3 h-3" /> {t('viewsCount', { count: cls.metrics.views })}
@@ -163,10 +166,10 @@ export default async function DashboardPage({
                   <span className="text-[13px] text-neutral-600 flex items-center gap-1">
                     <MessageCircle className="w-3 h-3" /> {t('contactsCount', { count: cls.metrics.contacts })}
                   </span>
-                  <span className="text-[13px] font-semibold text-neutral-900">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                  <span className="text-[13px] font-semibold text-neutral-900">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                 </div>
                 <div className="sm:hidden mt-1.5">
-                  <span className="text-[13px] font-semibold text-neutral-900">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                  <span className="text-[13px] font-semibold text-neutral-900">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                 </div>
               </div>
               <Link href={classUrl(cls)} className="text-[13px] text-neutral-600 hover:text-neutral-900 flex items-center gap-1 transition-colors shrink-0">

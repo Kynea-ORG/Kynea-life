@@ -473,4 +473,51 @@ describe('searchClassesWithAi', () => {
       expect(result.aiSummary).not.toContain('opciones de baile');
     });
   });
+
+  describe('regresión amanhã / mañana (tomorrow vs morning)', () => {
+    const setupMorningTest = (returnedClasses: DanceClass[], timeOfDay?: 'morning' | 'afternoon' | 'evening' | 'night') => {
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        filters: { style: 'Salsa', ...(timeOfDay ? { timeOfDay } : {}) },
+        semanticQuery: 'salsa',
+        aiSummary: 'Clases de salsa.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+      });
+      vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({
+        rpc: vi.fn().mockResolvedValue({ data: returnedClasses.map(c => ({ id: c.id })), error: null }),
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({ data: [] }),
+        }),
+      } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+      vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue(returnedClasses);
+    };
+
+    it('no descarta clases de tarde/noche cuando el usuario busca "amanhã" (PT)', async () => {
+      setupMorningTest([mockMorningClass, mockAfternoonClass, mockAdultClass]);
+      const result = await searchClassesWithAi('Dançar salsa em Miraflores amanhã', { locale: 'pt' });
+      expect(result.classes.map(c => c.id)).toEqual(['cls-morning', 'cls-afternoon', 'cls-adult']);
+    });
+
+    it('no descarta clases de tarde/noche cuando el usuario busca "mañana" (tomorrow en ES)', async () => {
+      setupMorningTest([mockMorningClass, mockAfternoonClass, mockAdultClass]);
+      const result = await searchClassesWithAi('Bailar salsa en Miraflores mañana', { locale: 'es' });
+      expect(result.classes.map(c => c.id)).toEqual(['cls-morning', 'cls-afternoon', 'cls-adult']);
+    });
+
+    it('sí filtra horario matutino con frases explícitas (es/en/pt)', async () => {
+      for (const [query, locale] of [
+        ['Salsa por la mañana', 'es'],
+        ['Salsa en la mañana', 'es'],
+        ['Salsa amanhã de manhã', 'pt'],
+        ['Salsa pela manhã', 'pt'],
+        ['Salsa in the morning', 'en'],
+      ] as const) {
+        setupMorningTest([mockMorningClass, mockAfternoonClass, mockAdultClass]);
+        const result = await searchClassesWithAi(query, { locale });
+        expect(result.classes.map(c => c.id)).toEqual(['cls-morning']);
+      }
+    });
+  });
 });

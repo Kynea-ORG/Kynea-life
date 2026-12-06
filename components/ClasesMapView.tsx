@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState, useMemo, useCallback, useTransition } from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import GoogleMap, { type MapPin } from '@/components/GoogleMap';
 import { MapPin as MapPinIcon, Building2, X, ChevronRight, List, Navigation, MapPinOff, Loader2 } from 'lucide-react';

@@ -239,6 +239,26 @@ describe('getValidClassBadges', () => {
     const validMorning = getValidClassBadges(morningClass, ['Tarde']);
     expect(validMorning).not.toContain('Tarde');
   });
+
+  it('no confunde "amanhã" (PT) ni "mañana" (tomorrow en ES) con horario matutino', () => {
+    const morningClass: DanceClass = {
+      ...mockClass,
+      timeSlots: [{ days: ['Jueves'], startTime: '08:00', endTime: '09:30' }],
+    };
+
+    // "Amanhã" y "Mañana" (tomorrow) NO son badges matutinos verificables
+    expect(getValidClassBadges(morningClass, ['Amanhã', 'Para amanhã', 'Mañana', 'Mañana jueves'])).toEqual([]);
+
+    // Frases de franja horaria matutina SÍ se reconocen en es/en/pt
+    const valid = getValidClassBadges(morningClass, [
+      'Por la mañana',
+      'En la mañana',
+      'De manhã',
+      'Pela manhã',
+      'In the morning',
+    ]);
+    expect(valid).toEqual(['Por la mañana', 'En la mañana', 'De manhã', 'Pela manhã', 'In the morning']);
+  });
 });
 
 

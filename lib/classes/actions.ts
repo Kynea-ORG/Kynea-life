@@ -1,7 +1,9 @@
 'use server';
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { safeRevalidateTag } from '@/lib/cache';
+import { getLocale } from 'next-intl/server';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
+import { isAppLocale, localizePath } from '@/lib/i18n/paths';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { assertRole } from '@/lib/auth/assertRole';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
@@ -18,6 +20,15 @@ import { assertPublishAllowed } from './publishGuard';
 import { CLASS_SELECT } from './queries';
 import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
 import { classCreationRateLimiter, checkRateLimit } from '@/lib/ratelimit';
+
+async function getActionLocale(): Promise<AppLocale> {
+  try {
+    const raw = await getLocale();
+    return isAppLocale(raw) ? raw : DEFAULT_LOCALE;
+  } catch {
+    return DEFAULT_LOCALE;
+  }
+}
 
 export async function createClass(formData: FormData): Promise<ClassActionResult> {
   const supabase = await createClient();
@@ -199,9 +210,9 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     seriesCopies = series.createdIds.length;
   }
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
@@ -210,7 +221,8 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   if (cols.status === 'published') params.set('published', '1');
   if (seriesCopies > 0) params.set('series', String(seriesCopies));
   const query = params.toString();
-  redirect(query ? `/dashboard/mis-clases?${query}` : '/dashboard/mis-clases');
+  const locale = await getActionLocale();
+  redirect(localizePath(query ? `/dashboard/mis-clases?${query}` : '/dashboard/mis-clases', locale));
 }
 
 export async function updateClass(classId: string, updates: ClassUpdatePayload): Promise<ClassActionResult> {
@@ -271,10 +283,10 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
 
   if (error) return { ok: false, error: { code: 'VALIDATION', message: error.message } };
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath(`/clases/${classId}`);
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath(`/clases/${classId}`);
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
@@ -297,9 +309,9 @@ export async function deleteClass(classId: string) {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
@@ -343,7 +355,7 @@ export async function duplicateClass(classId: string) {
     schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve(),
   ]);
 
-  revalidatePath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/dashboard/mis-clases');
 }
 
 // Una copia de serie en borrador deja de publicarse sola (el profesor la publicará a mano o la borrará).
@@ -362,7 +374,7 @@ export async function cancelAutoPublish(classId: string) {
   const { error } = await cancelQuery;
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/dashboard/mis-clases');
 }
 
 export async function updateClassFromForm(classId: string, formData: FormData): Promise<ClassActionResult> {
@@ -578,12 +590,13 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     return { ok: false, error: { code: 'VALIDATION', message: error.message } };
   }
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath(`/clases/${classId}`);
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath(`/clases/${classId}`);
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
-  redirect(cols.status === 'published' ? '/dashboard/mis-clases?published=1' : '/dashboard/mis-clases');
+  const locale = await getActionLocale();
+  redirect(localizePath(cols.status === 'published' ? '/dashboard/mis-clases?published=1' : '/dashboard/mis-clases', locale));
 }

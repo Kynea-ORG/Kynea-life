@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
+import { hasLocale } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import { localizePath } from '@/lib/i18n/paths';
 import SmartImage from '@/components/SmartImage';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import Header from '@/components/Header';
@@ -26,13 +30,19 @@ export const metadata: Metadata = {
 };
 
 export default async function ProfesoresPage({
+  params: routeParams,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams?: Promise<{ type?: string }>;
 }) {
+  const { locale: rawLocale } = await routeParams;
+  const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  setRequestLocale(locale);
+
   const params = await searchParams;
   if (params?.type === 'academia') {
-    redirect('/academias');
+    redirect(localizePath('/academias', locale));
   }
 
   const teachers = await fetchFeaturedProfiles('profesor');

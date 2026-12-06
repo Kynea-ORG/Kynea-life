@@ -4,7 +4,7 @@ import { getPublicClient } from '@/lib/supabase/public';
 import { fetchPublishedClasses, fetchClassesByIds } from '@/lib/classes/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import { generateEmbedding, parseSearchQuery, sanitizeSearchQuery } from './gateway';
-import { getValidClassBadges } from './badges';
+import { getValidClassBadges, hasMorningBadgeIntent, hasMorningQueryIntent } from './badges';
 import { checkQueryDomain } from './domainGuard';
 import {
   getNoBadgeMatchSummary,
@@ -304,28 +304,8 @@ export async function searchClassesWithAi(
           // B2. Horario mañanero / pre-trabajo (antes de entrar a la oficina)
           const isMorningSearch = Boolean(
             filters.timeOfDay === 'morning' ||
-            heuristicText.includes('manana') ||
-            heuristicText.includes('mañana') ||
-            heuristicText.includes('temprano') ||
-            heuristicText.includes('antes del trabajo') ||
-            heuristicText.includes('antes de la chamba') ||
-            heuristicText.includes('pre-trabajo') ||
-            heuristicText.includes('morning') ||
-            heuristicText.includes('before work') ||
-            heuristicText.includes('manhã') ||
-            heuristicText.includes('manha') ||
-            heuristicText.includes('antes do trabalho') ||
-            interpretation.matchBadges?.some(b => {
-              const norm = b.toLowerCase();
-              return (
-                norm.includes('manana') ||
-                norm.includes('mañana') ||
-                norm.includes('temprano') ||
-                norm.includes('morning') ||
-                norm.includes('manhã') ||
-                norm.includes('manha')
-              );
-            })
+            hasMorningQueryIntent(heuristicText) ||
+            interpretation.matchBadges?.some(b => hasMorningBadgeIntent(b))
           );
 
           if (isMorningSearch) {
