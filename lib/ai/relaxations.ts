@@ -3,6 +3,8 @@
 // Estado vacío guiado: cuando una búsqueda no devuelve clases, calcula qué
 // pasaría al quitar cada filtro (o la ciudad) y propone solo las opciones que
 // de verdad tienen resultados, con la cantidad exacta.
+import type { AppLocale } from '@/i18n/routing';
+import type { StyleTranslations } from '@/lib/types';
 import { buildFilterChips, buildRefinementHref, removeChip } from './filterParams';
 import type { AiSearchFilters } from './types';
 
@@ -17,7 +19,7 @@ export interface Relaxation {
 type SearchCount = (opts: { city?: string; filters: AiSearchFilters; tags: string[] }) => Promise<number>;
 
 export async function findRelaxations({
-  query, city, filters, tags, search, max = 3,
+  query, city, filters, tags, search, max = 3, locale, styleTranslations,
 }: {
   query: string;
   city?: string;
@@ -25,9 +27,11 @@ export async function findRelaxations({
   tags: string[];
   search: SearchCount;
   max?: number;
+  locale?: AppLocale;
+  styleTranslations?: Record<string, StyleTranslations>;
 }): Promise<Relaxation[]> {
   const candidates: { kind: Relaxation['kind']; label: string; city?: string; filters: AiSearchFilters; tags: string[] }[] =
-    buildFilterChips(filters, tags).map(chip => {
+    buildFilterChips(filters, tags, locale, styleTranslations).map(chip => {
       const next = removeChip(filters, tags, chip);
       const kind: Relaxation['kind'] = chip.kind === 'city' ? 'city' : 'filter';
       return { kind, label: chip.label, city: chip.kind === 'city' ? undefined : city, ...next };

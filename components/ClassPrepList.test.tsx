@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import classDetailMessages from '@/messages/es/classDetail.json';
 import ClassPrepList from './ClassPrepList';
+
+const messages = { classDetail: classDetailMessages };
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
 
 afterEach(cleanup);
 

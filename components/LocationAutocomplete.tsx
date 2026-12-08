@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { MapPin, Navigation, X, ChevronDown } from 'lucide-react';
 import type { LocationOption } from '@/lib/catalog/queries';
 
@@ -29,9 +30,18 @@ export default function LocationAutocomplete({
   onSelectLocation,
   onClearLocation,
   onUseCurrentLocation,
-  placeholder = '¿Dónde bailas?',
+  placeholder,
   className = '',
 }: LocationAutocompleteProps) {
+  const t = useTranslations('catalog');
+  const resolvedPlaceholder = placeholder ?? t('location.placeholder');
+  const getOptionLabel = useMemo(
+    () => (opt: LocationOption) =>
+      opt.isWholeCity || opt.label.includes('(Toda la ciudad)')
+        ? t('location.wholeCity', { city: opt.city })
+        : opt.label,
+    [t],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -43,10 +53,10 @@ export default function LocationAutocomplete({
       const matchDistrict = (opt.district || '').toLowerCase() === selectedDistrict.toLowerCase();
       return matchCity && matchDistrict;
     });
-    if (match) return match.label;
+    if (match) return getOptionLabel(match);
     if (selectedDistrict && selectedCity) return `${selectedDistrict}, ${selectedCity}`;
     return selectedDistrict || selectedCity;
-  }, [locationOptions, selectedCity, selectedDistrict]);
+  }, [locationOptions, selectedCity, selectedDistrict, getOptionLabel]);
 
   const [debouncedQuery, setDebouncedQuery] = useState(selectedLabel);
   const [inputValue, setInputValue] = useState(selectedLabel);
@@ -87,8 +97,9 @@ export default function LocationAutocomplete({
 
   const handleSelectOption = (opt: LocationOption) => {
     if (opt.activeClassesCount === 0) return;
-    setInputValue(opt.label);
-    setDebouncedQuery(opt.label);
+    const displayLabel = getOptionLabel(opt);
+    setInputValue(displayLabel);
+    setDebouncedQuery(displayLabel);
     setIsOpen(false);
     setActiveOptionIndex(-1);
     onSelectLocation(opt.city, opt.district || '');
@@ -113,25 +124,25 @@ export default function LocationAutocomplete({
     const q = normalizeText(effectiveQuery);
     if (q.length < 2) return [];
     const matches = locationOptions.filter(opt => {
-      const normLabel = normalizeText(opt.label);
+      const normLabel = normalizeText(getOptionLabel(opt));
       const normCity = normalizeText(opt.city);
       const normDistrict = opt.district ? normalizeText(opt.district) : '';
       return normLabel.includes(q) || normCity.includes(q) || normDistrict.includes(q);
     });
     return matches.sort((a, b) => {
-      const aExact = normalizeText(a.label) === q || normalizeText(a.district || '') === q;
-      const bExact = normalizeText(b.label) === q || normalizeText(b.district || '') === q;
+      const aExact = normalizeText(getOptionLabel(a)) === q || normalizeText(a.district || '') === q;
+      const bExact = normalizeText(getOptionLabel(b)) === q || normalizeText(b.district || '') === q;
       if (aExact && !bExact) return -1;
       if (!aExact && bExact) return 1;
 
-      const aStarts = normalizeText(a.label).startsWith(q) || normalizeText(a.district || '').startsWith(q);
-      const bStarts = normalizeText(b.label).startsWith(q) || normalizeText(b.district || '').startsWith(q);
+      const aStarts = normalizeText(getOptionLabel(a)).startsWith(q) || normalizeText(a.district || '').startsWith(q);
+      const bStarts = normalizeText(getOptionLabel(b)).startsWith(q) || normalizeText(b.district || '').startsWith(q);
       if (aStarts && !bStarts) return -1;
       if (!aStarts && bStarts) return 1;
 
       return (b.activeClassesCount || 0) - (a.activeClassesCount || 0);
     });
-  }, [locationOptions, effectiveQuery]);
+  }, [locationOptions, effectiveQuery, getOptionLabel]);
 
   const isQueryTooShort = effectiveQuery.length > 0 && effectiveQuery.length < 2;
 
@@ -214,7 +225,7 @@ export default function LocationAutocomplete({
             if (!isOpen) setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           aria-expanded={isOpen}
           aria-controls="location-autocomplete-list"
           aria-activedescendant={activeOptionIndex >= 0 ? `location-option-${activeOptionIndex}` : undefined}
@@ -228,8 +239,8 @@ export default function LocationAutocomplete({
             type="button"
             onClick={handleClear}
             className="text-neutral-400 hover:text-neutral-600 p-1 rounded-full hover:bg-neutral-100 transition-colors shrink-0"
-            title="Limpiar ubicación"
-            aria-label="Limpiar ubicación"
+            title={t('location.clearLocation')}
+            aria-label={t('location.clearLocation')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -260,7 +271,7 @@ export default function LocationAutocomplete({
               className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-primary hover:bg-primary-bg transition-colors border-b border-neutral-100 text-left cursor-pointer"
             >
               <Navigation className="w-3.5 h-3.5 shrink-0 fill-primary/10" />
-              <span>Usar mi ubicación actual</span>
+              <span>{t('location.useCurrentLocation')}</span>
             </button>
           )}
 
@@ -268,9 +279,9 @@ export default function LocationAutocomplete({
           {effectiveQuery.length < 2 && (
             <div className="px-4 py-3 text-[12.5px] text-neutral-500">
               {isQueryTooShort ? (
-                <span>Escribe al menos 2 letras para buscar distritos o ciudades…</span>
+                <span>{t('location.typeAtLeastTwo')}</span>
               ) : (
-                <span>Escribe 2 letras de un distrito o ciudad para sugerir opciones.</span>
+                <span>{t('location.typeTwoHint')}</span>
               )}
             </div>
           )}
@@ -280,18 +291,19 @@ export default function LocationAutocomplete({
             <>
               {filteredOptions.length === 0 ? (
                 <div className="px-4 py-4 text-center text-[13px] text-neutral-500">
-                  No encontramos clases disponibles en &ldquo;{effectiveQuery}&rdquo;
+                  {t('location.noClassesIn', { query: effectiveQuery })}
                 </div>
               ) : (
                 filteredOptions.map((opt, idx) => {
+                  const displayLabel = getOptionLabel(opt);
                   const hasClasses = opt.activeClassesCount > 0;
                   const isActive = activeOptionIndex === idx;
-                  const isSelected = opt.label.toLowerCase() === selectedLabel.toLowerCase();
+                  const isSelected = displayLabel.toLowerCase() === selectedLabel.toLowerCase();
 
                   if (hasClasses) {
                     return (
                       <button
-                        key={opt.label}
+                        key={`${opt.city}|${opt.district ?? ''}|${opt.isWholeCity ? 'all' : 'loc'}`}
                         id={`location-option-${idx}`}
                         type="button"
                         onClick={() => handleSelectOption(opt)}
@@ -312,11 +324,11 @@ export default function LocationAutocomplete({
                             }`}
                           />
                           <span className="text-[13.5px] font-medium text-neutral-800 group-hover:text-neutral-900 truncate">
-                            {opt.label}
+                            {displayLabel}
                           </span>
                         </div>
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary-bg text-primary shrink-0">
-                          {opt.activeClassesCount} {opt.activeClassesCount === 1 ? 'clase' : 'clases'}
+                          {t('location.classCount', { count: opt.activeClassesCount })}
                         </span>
                       </button>
                     );
@@ -325,7 +337,7 @@ export default function LocationAutocomplete({
                   // Disabled option (historical location with zero active classes)
                   return (
                     <div
-                      key={opt.label}
+                      key={`${opt.city}|${opt.district ?? ''}|${opt.isWholeCity ? 'all' : 'loc'}`}
                       id={`location-option-${idx}`}
                       className="flex items-center justify-between px-4 py-2.5 text-neutral-400 cursor-not-allowed select-none bg-neutral-50/40"
                       aria-disabled="true"
@@ -335,11 +347,11 @@ export default function LocationAutocomplete({
                       <div className="flex items-center gap-2.5 min-w-0 pr-2">
                         <MapPin className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
                         <span className="text-[13.5px] text-neutral-400 truncate">
-                          {opt.label}
+                          {displayLabel}
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-neutral-400 italic shrink-0">
-                        (Sin clases)
+                        {t('location.noClasses')}
                       </span>
                     </div>
                   );

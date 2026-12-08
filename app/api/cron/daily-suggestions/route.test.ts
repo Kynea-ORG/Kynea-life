@@ -49,10 +49,10 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(json.status).toBe('already_cached');
   });
 
-  it('genera y persiste cuando no hay sugerencias cacheadas', async () => {
+  it('genera y persiste para es, en y pt cuando no se pasa locale explícito', async () => {
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
-    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
-    vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+    const fetchClassesSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
       quickPrompts: ['🔥 Bachata hoy'],
       placeholders: ['Placeholder'],
     });
@@ -63,10 +63,16 @@ describe('GET /api/cron/daily-suggestions', () => {
     const json = await res.json();
     expect(json.ok).toBe(true);
     expect(json.status).toBe('generated_and_saved');
+    expect(json.locales).toEqual(['es', 'en', 'pt']);
     expect(json.suggestions.quickPrompts).toEqual(['🔥 Bachata hoy']);
+    expect(fetchClassesSpy).toHaveBeenCalledTimes(1);
+    expect(generateSpy).toHaveBeenCalledTimes(3);
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: false, city: 'Lima', locale: 'es' }));
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: false, city: 'Lima', locale: 'en' }));
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: false, city: 'Lima', locale: 'pt' }));
   });
 
-  it('fuerza regeneración si se envía ?force=true aunque existan en BD', async () => {
+  it('fuerza regeneración en los 3 idiomas si se envía ?force=true sin locale', async () => {
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue({
       quickPrompts: ['Previo'],
       placeholders: ['Previo'],
@@ -82,6 +88,48 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.status).toBe('generated_and_saved');
-    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), { force: true, city: 'Lima' });
+    expect(json.locale).toBe('es');
+    expect(json.locales).toEqual(['es', 'en', 'pt']);
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: true, city: 'Lima', locale: 'es' }));
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: true, city: 'Lima', locale: 'en' }));
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: true, city: 'Lima', locale: 'pt' }));
+  });
+
+  it('soporta ?locale=en y degrada locales inválidos a es', async () => {
+    vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+      quickPrompts: ['💃 Beginner Salsa in Miraflores'],
+      placeholders: ['Tell me what you have in mind…'],
+    });
+
+    const reqEn = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=en');
+    const resEn = await GET(reqEn);
+    const jsonEn = await resEn.json();
+    expect(resEn.status).toBe(200);
+    expect(jsonEn.locale).toBe('en');
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: false, city: 'Lima', locale: 'en' }));
+
+    const reqInvalid = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=fr');
+    const resInvalid = await GET(reqInvalid);
+    const jsonInvalid = await resInvalid.json();
+    expect(jsonInvalid.locale).toBe('es');
+  });
+
+  it('devuelve 500 y status save_failed si falla la persistencia en save_daily_search_suggestions', async () => {
+    vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockImplementation(async (_classes, _sb, opts) => {
+      opts?.onSaveError?.('rpc failed');
+      return { quickPrompts: ['🕺 Salsa'], placeholders: ['Buscar...'] };
+    });
+
+    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=en');
+    const res = await GET(req);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.ok).toBe(false);
+    expect(json.status).toBe('save_failed');
+    expect(json.error).toBe('rpc failed');
   });
 });

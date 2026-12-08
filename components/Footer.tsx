@@ -1,40 +1,13 @@
-import Link from 'next/link';
+'use client';
+
 import Image from 'next/image';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { InstagramIcon, YouTubeIcon, FacebookIcon } from '@/components/icons/SocialIcons';
-
-// Columna de estilos populares — mismo curado que HOME_CATEGORY_SLUGS en
-// HomeClient.tsx (independiente del ord real del catálogo), repetido acá
-// porque ese archivo es 'use client' y este footer se usa también desde
-// Server Components. Enlaza solo estilos con clases activas a propósito:
-// linkear una categoría vacía (noindex, ver app/categorias/[slug]/page.tsx)
-// gastaría presupuesto de rastreo en una página que Google ya ignora.
-const FOOTER_STYLES = [
-  { name: 'Salsa', slug: 'salsa' },
-  { name: 'Bachata', slug: 'bachata' },
-  { name: 'Heels', slug: 'heels' },
-  { name: 'Reggaetón', slug: 'reggaeton' },
-  { name: 'Hip Hop', slug: 'hip-hop' },
-  { name: 'Contemporáneo', slug: 'contemporaneo' },
-];
-
-const EXPLORAR_LINKS = [
-  { label: 'Explorar clases', href: '/clases' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Profesores', href: '/profesores' },
-  { label: 'Academias', href: '/academias' },
-  { label: 'Mapa de clases', href: '/mapa' },
-];
-
-const PROFESIONALES_LINKS = [
-  { label: 'Sé profesor en Kynea', href: '/unete/beneficios' },
-  { label: '¿Tienes una academia?', href: '/academias/unete' },
-];
-
-const LEGAL_LINKS = [
-  { label: 'Términos y condiciones', href: '/terminos' },
-  { label: 'Reglas de publicación', href: '/terminos-publicacion' },
-  { label: 'Privacidad', href: '/privacidad' },
-];
+import { FooterLanguageLinks } from '@/components/LanguageSwitcher';
+import { useFeaturedStyles, type FooterDanceStyle } from '@/components/FeaturedStylesProvider';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { DbDanceStyle } from '@/lib/types';
 
 // Redes oficiales de Kynea. Las que tengan href vacío no se renderizan
 // (ver SOCIAL_LINKS.filter abajo) para no publicar enlaces muertos.
@@ -45,6 +18,7 @@ const SOCIAL_LINKS = [
 ];
 
 function FooterColumn({ title, links }: { title: string; links: { label: string; href: string }[] }) {
+  if (links.length === 0) return null;
   return (
     <div>
       <h3 className="font-sans text-[13px] font-bold uppercase tracking-wide text-neutral-400 mb-4">{title}</h3>
@@ -61,7 +35,42 @@ function FooterColumn({ title, links }: { title: string; links: { label: string;
   );
 }
 
-export default function Footer() {
+export default function Footer({
+  featuredStyles,
+}: {
+  featuredStyles?: (DbDanceStyle | FooterDanceStyle)[];
+} = {}) {
+  const t = useTranslations('common');
+  const locale = useLocale();
+  const contextStyles = useFeaturedStyles();
+
+  const popularStyles = (() => {
+    if (featuredStyles && featuredStyles.length > 0) {
+      const featured = featuredStyles.filter(s => ('is_featured' in s ? s.is_featured === true : true));
+      return (featured.length > 0 ? featured : featuredStyles).slice(0, 6);
+    }
+    return contextStyles.slice(0, 6);
+  })();
+
+  const exploreLinks = [
+    { label: t('footer.links.exploreClasses'), href: '/clases' },
+    { label: t('footer.links.blog'), href: '/blog' },
+    { label: t('footer.links.teachers'), href: '/profesores' },
+    { label: t('footer.links.academies'), href: '/academias' },
+    { label: t('footer.links.classMap'), href: '/mapa' },
+  ];
+
+  const professionalLinks = [
+    { label: t('footer.links.becomeTeacher'), href: '/unete/beneficios' },
+    { label: t('footer.links.haveAcademy'), href: '/academias/unete' },
+  ];
+
+  const legalLinks = [
+    { label: t('footer.links.terms'), href: '/terminos' },
+    { label: t('footer.links.publishingRules'), href: '/terminos-publicacion' },
+    { label: t('footer.links.privacy'), href: '/privacidad' },
+  ];
+
   return (
     <footer className="bg-neutral-900">
       <div className="max-w-[1200px] mx-auto px-6 py-14">
@@ -69,7 +78,7 @@ export default function Footer() {
           <div className="col-span-2 sm:col-span-3 md:col-span-1">
             <Image src="/logo-white.png" alt="Kynea" width={100} height={34} style={{ width: '100px', height: 'auto' }} />
             <p className="font-figtree text-[13.5px] text-neutral-400 leading-relaxed mt-4 max-w-[220px]">
-              La primera plataforma integral de danza en Latinoamérica.
+              {t('tagline')}
             </p>
             {SOCIAL_LINKS.some(s => s.href) && (
               <ul className="flex items-center gap-2.5 mt-5">
@@ -79,7 +88,7 @@ export default function Footer() {
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Kynea en ${label}`}
+                      aria-label={t('footer.socialAria', { network: label })}
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-neutral-400 hover:text-white hover:border-white/30 transition-colors"
                     >
                       <Icon className="h-4 w-4" />
@@ -90,22 +99,28 @@ export default function Footer() {
             )}
           </div>
 
-          <FooterColumn title="Explorar" links={EXPLORAR_LINKS} />
+          <FooterColumn title={t('footer.explore')} links={exploreLinks} />
           <FooterColumn
-            title="Estilos populares"
-            links={FOOTER_STYLES.map(s => ({ label: s.name, href: `/categorias/${s.slug}` }))}
+            title={t('footer.popularStyles')}
+            links={popularStyles.map(style => ({
+              label: translateStyleName(style, locale),
+              href: `/categorias/${style.slug}`,
+            }))}
           />
-          <FooterColumn title="Para profesionales" links={PROFESIONALES_LINKS} />
-          <FooterColumn title="Legal" links={LEGAL_LINKS} />
+          <FooterColumn title={t('footer.forProfessionals')} links={professionalLinks} />
+          <FooterColumn title={t('footer.legal')} links={legalLinks} />
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-12 pt-8 border-t border-white/10">
           <p className="font-sans text-[13px] text-neutral-400">
-            © {new Date().getFullYear()} Kynea. Todos los derechos reservados.
+            {t('footer.rights', { year: new Date().getFullYear() })}
           </p>
-          <a href="mailto:hola@kynea.pe" className="font-sans text-[13px] text-neutral-400 hover:text-white transition-colors">
-            hola@kynea.pe
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <FooterLanguageLinks />
+            <a href="mailto:hola@kynea.pe" className="font-sans text-[13px] text-neutral-400 hover:text-white transition-colors">
+              hola@kynea.pe
+            </a>
+          </div>
         </div>
       </div>
     </footer>

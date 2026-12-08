@@ -1,0 +1,177 @@
+{
+  "brand": "Kynea",
+  "tagline": "The first all-in-one dance platform in Latin America.",
+  "meta": {
+    "title": "Kynea – The first all-in-one dance platform in Latin America",
+    "description": "Find dance classes, auditions, shows, and verified academies across Latin America. Where passion for dance comes alive.",
+    "ogTitle": "Kynea – Dance classes platform in Latin America",
+    "ogDescription": "Find dance classes, auditions, and workshops with top dance teachers and academies in Latin America."
+  },
+  "language": {
+    "label": "Language",
+    "switchTo": "Switch language to {language}",
+    "names": {
+      "es": "Español",
+      "en": "English",
+      "pt": "Português"
+    },
+    "short": {
+      "es": "ES",
+      "en": "EN",
+      "pt": "PT"
+    }
+  },
+  "footer": {
+    "explore": "Explore",
+    "popularStyles": "Popular styles",
+    "forProfessionals": "For professionals",
+    "legal": "Legal",
+    "links": {
+      "exploreClasses": "Explore classes",
+      "blog": "Blog",
+      "teachers": "Teachers",
+      "academies": "Academies",
+      "classMap": "Class map",
+      "becomeTeacher": "Teach on Kynea",
+      "haveAcademy": "Own an academy?",
+      "terms": "Terms & conditions",
+      "publishingRules": "Publishing rules",
+      "privacy": "Privacy"
+    },
+    "socialAria": "Kynea on {network}",
+    "rights": "© {year} Kynea. All rights reserved."
+  },
+  "notFound": {
+    "title": "This page doesn't exist",
+    "description": "Looks like this class has already ended or was removed. There are plenty more waiting for you.",
+    "cta": "Explore classes"
+  },
+  "becomeTeacherModal": {
+    "closeAria": "Close",
+    "title": "Want to teach on Kynea?",
+    "description": "You'll complete a short teacher setup and be able to publish your own classes. Your student account will become a teacher account — this change cannot be undone later.",
+    "notNow": "Not now",
+    "confirm": "Yes, I want to teach"
+  },
+  "classCard": {
+    "classInCountry": "Class in {country}",
+    "finished": "Ended",
+    "noSpots": "Sold out",
+    "lastSpots": "Last spots",
+    "saved": "Saved",
+    "saveClass": "Save class",
+    "endedOn": "Ended {date}",
+    "startedOn": "Started {date}",
+    "classEnded": "Class ended",
+    "startsOn": "Starts {date}",
+    "spotsAvailable": "{count} spots available",
+    "viewClass": "View class",
+    "moreInfo": "More info",
+    "opening": "Opening…",
+    "contact": "Contact",
+    "free": "Free",
+    "perMonth": "/mo",
+    "perClass": "/class",
+    "types": {
+      "taller": "Workshop",
+      "programa": "Program",
+      "workshop": "Workshop",
+      "masterclass": "Masterclass",
+      "evento": "Event",
+      "clase-suelta": "Drop-in"
+    },
+    "modalities": {
+      "Presencial": "In-person",
+      "Online": "Online"
+    },
+    "levels": {
+      "Principiante": "Beginner",
+      "Básico": "Basic",
+      "Intermedio": "Intermediate",
+      "Avanzado": "Advanced",
+      "Todos los niveles": "All levels"
+    },
+    "days": {
+      "Lunes": "Monday",
+      "Martes": "Tuesday",
+      "Miércoles": "Wednesday",
+      "Jueves": "Thursday",
+      "Viernes": "Friday",
+      "Sábado": "Saturday",
+      "Domingo": "Sunday"
+    }
+  },
+  "map": {
+    "yourLocation": "Your location",
+    "loadError": "Could not load the map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "myLocation": "My location",
+    "goToMyLocation": "Go to my location",
+    "enableMyLocation": "Enable my location",
+    "centerMap": "Center map",
+    "viewMap": "View map"
+  },
+  "selectors": {
+    "country": {
+      "placeholder": "Select country…",
+      "other": "Other",
+      "searchPlaceholder": "Search country...",
+      "mobileSearchPlaceholder": "Search by name or code...",
+      "clearSearch": "Clear search",
+      "empty": "No countries found",
+      "modalTitle": "Select country",
+      "availableCount": "{count, plural, one {# country} other {# countries available}}",
+      "closeModal": "Close modal"
+    },
+    "currency": {
+      "placeholder": "Select currency…",
+      "searchPlaceholder": "Search by currency, country, or code...",
+      "clearSearch": "Clear search",
+      "empty": "No currencies found",
+      "emptyForQuery": "No currencies found for “{query}”",
+      "modalTitle": "Select currency",
+      "availableCount": "{count, plural, one {# currency} other {# currencies available}}",
+      "closeModal": "Close modal"
+    },
+    "phoneCountry": {
+      "searchPlaceholder": "Search country or dial code (+51)...",
+      "clearSearch": "Clear search",
+      "empty": "No countries found",
+      "modalTitle": "Country code",
+      "modalSubtitle": "Select the dial code for your WhatsApp",
+      "closeModal": "Close modal"
+    },
+    "imagePosition": {
+      "previewAlt": "Preview",
+      "removePhoto": "Remove photo",
+      "dragHint": "Drag the photo to center it",
+      "reset": "Reset"
+    },
+    "socialHandle": {
+      "clearLabel": "Clear {label}",
+      "extractedHandle": "Handle extracted:",
+      "willConnectTo": "Will link to",
+      "willOpen": "Will open",
+      "test": "Test",
+      "platforms": {
+        "instagram": {
+          "placeholder": "username or paste your Instagram link",
+          "hint": "Handle or link"
+        },
+        "tiktok": {
+          "placeholder": "username or paste your TikTok link",
+          "hint": "Handle or link"
+        },
+        "youtube": {
+          "placeholder": "channel or paste your YouTube link",
+          "hint": "Channel or link"
+        },
+        "website": {
+          "placeholder": "youracademy.com",
+          "hint": "Website link"
+        }
+      }
+    }
+  }
+}

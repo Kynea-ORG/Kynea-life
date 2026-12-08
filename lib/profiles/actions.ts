@@ -1,7 +1,11 @@
 'use server';
-import { revalidatePath } from 'next/cache';
-import { safeRevalidateTag } from '@/lib/cache';
+import { cookies } from 'next/headers';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
+import { isAppLocale } from '@/lib/i18n/paths';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
+import type { AppLocale } from '@/i18n/routing';
 import { extractSocialHandle, buildWebsiteUrl } from '@/lib/utils';
 
 export async function updateProfile(updates: {
@@ -35,9 +39,10 @@ export async function updateProfile(updates: {
     lng?: number;
   };
 }) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const profileUpdate: Record<string, unknown> = {};
   if (updates.name             !== undefined) profileUpdate.name = updates.name;
@@ -92,7 +97,7 @@ export async function updateProfile(updates: {
         const { error: venueUpdateErr } = await supabase
           .from('venues')
           .update({
-            name: updates.name || 'Sede principal',
+            name: updates.name || tServerError('profiles.primaryVenueDefault', undefined, locale),
             address: address.trim(),
             district: district?.trim() || null,
             city: city?.trim() || null,
@@ -105,7 +110,7 @@ export async function updateProfile(updates: {
       } else {
         const { error: venueInsertErr } = await supabase.from('venues').insert({
           owner_id: user.id,
-          name: updates.name || 'Sede principal',
+          name: updates.name || tServerError('profiles.primaryVenueDefault', undefined, locale),
           address: address.trim(),
           district: district?.trim() || null,
           city: city?.trim() || null,
@@ -122,31 +127,63 @@ export async function updateProfile(updates: {
   }
 
   if (updates.style_names !== undefined) {
-    const styleIds: number[] = [];
-    if (updates.style_names.length > 0) {
-      const { data: rows } = await supabase
-        .from('dance_styles')
-        .select('id')
-        .in('name', updates.style_names);
-      styleIds.push(...(rows ?? []).map(r => r.id));
-    }
-    await supabase.from('profile_styles').delete().eq('profile_id', user.id);
-    if (styleIds.length > 0) {
-      await supabase
+    const [{ data: existingRows }, activeRowsRes] = await Promise.all([
+      supabase
         .from('profile_styles')
-        .insert(styleIds.map(id => ({ profile_id: user.id, style_id: id })));
+        .select('style_id, dance_styles(deleted_at)')
+        .eq('profile_id', user.id),
+      updates.style_names.length > 0
+        ? supabase
+            .from('dance_styles')
+            .select('id')
+            .in('name', updates.style_names)
+            .is('deleted_at', null)
+        : Promise.resolve({ data: [] as { id: number }[] }),
+    ]);
+
+    const activeStyleIds = (activeRowsRes.data ?? []).map(r => r.id);
+    const activeStyleIdSet = new Set(activeStyleIds);
+
+    // Preservar estilos soft-deleted ya asociados al perfil para no borrarlos
+    // silenciosamente cuando el usuario edita otros campos o estilos activos.
+    const existingAllIds = new Set<number>();
+    const toDeleteIds: number[] = [];
+    for (const row of existingRows ?? []) {
+      existingAllIds.add(row.style_id);
+      const ds = Array.isArray(row.dance_styles) ? row.dance_styles[0] : row.dance_styles;
+      const isSoftDeleted = Boolean(ds?.deleted_at);
+      if (!isSoftDeleted && !activeStyleIdSet.has(row.style_id)) {
+        toDeleteIds.push(row.style_id);
+      }
     }
+
+    const toInsertIds = activeStyleIds.filter(id => !existingAllIds.has(id));
+
+    await Promise.all([
+      toDeleteIds.length > 0
+        ? supabase
+            .from('profile_styles')
+            .delete()
+            .eq('profile_id', user.id)
+            .in('style_id', toDeleteIds)
+        : Promise.resolve(),
+      toInsertIds.length > 0
+        ? supabase
+            .from('profile_styles')
+            .insert(toInsertIds.map(id => ({ profile_id: user.id, style_id: id })))
+        : Promise.resolve(),
+    ]);
   }
 
-  revalidatePath('/dashboard/perfil');
-  revalidatePath('/dashboard/configuracion');
+  revalidateLocalizedPath('/dashboard/perfil');
+  revalidateLocalizedPath('/dashboard/configuracion');
   // 'layout' so the shared dashboard sidebar (name/photo, fetched in
   // app/dashboard/layout.tsx) revalidates too — it stays mounted across
   // client-side nav within /dashboard/*, so a plain 'page' revalidation
   // of '/dashboard' alone wouldn't refresh it.
-  revalidatePath('/dashboard', 'layout');
-  revalidatePath('/profesores');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard', 'layout');
+  revalidateLocalizedPath('/profesores');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('classes', 'max');
 }
@@ -180,9 +217,10 @@ export async function requestAcademiaConversion(input: {
   coverImagePosition?: string;
   coverImageZoom?: number;
 }) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   // Solo un profesor puede pedir convertirse en academia — app/convertir-academia/page.tsx
   // ya redirige a quien no lo es, pero ese es un gate de UI, no de seguridad:
@@ -196,7 +234,7 @@ export async function requestAcademiaConversion(input: {
     .single();
   if (profileError) throw new Error(profileError.message);
   if (profile.role !== 'profesor') {
-    throw new Error('Solo un profesor puede solicitar convertirse en academia.');
+    throw new Error(tServerError('profiles.onlyProfesorCanConvert', undefined, locale));
   }
 
   await updateProfile({
@@ -229,12 +267,12 @@ export async function requestAcademiaConversion(input: {
     // academia_requests_one_pending_per_profile (partial unique index)
     // rejects a second pending request — surface a friendly message
     // instead of the raw Postgres constraint error.
-    if (error.code === '23505') throw new Error('Ya tienes una solicitud pendiente de revisión.');
+    if (error.code === '23505') throw new Error(tServerError('profiles.pendingRequestExists', undefined, locale));
     throw new Error(error.message);
   }
 
   // AcademiaConversionCard lives on the dashboard home, not Configuración.
-  revalidatePath('/dashboard');
+  revalidateLocalizedPath('/dashboard');
 }
 
 // Un alumno pasando a profesor — ver migración 45 y el plan de esta
@@ -244,9 +282,10 @@ export async function requestAcademiaConversion(input: {
 // no aplica a un profesor individual, que ya puede registrarse así desde
 // cero sin ningún filtro).
 export async function upgradeToProfesor() {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const { error } = await supabase.rpc('upgrade_alumno_to_profesor');
   if (error) throw new Error(error.message);
@@ -256,9 +295,9 @@ export async function upgradeToProfesor() {
   // en lib/auth/actions.ts.
   await supabase.auth.updateUser({ data: { role: 'profesor' } });
 
-  revalidatePath('/dashboard', 'layout');
-  revalidatePath('/profesores');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard', 'layout');
+  revalidateLocalizedPath('/profesores');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('profiles', 'max');
   safeRevalidateTag('stats', 'max');
 }
@@ -266,9 +305,10 @@ export async function upgradeToProfesor() {
 // Marca la pantalla de bienvenida de academia como vista — ver migración 42
 // y AcademiaWelcomeModal.tsx. Se llama una sola vez, al cerrar el modal.
 export async function dismissAcademiaWelcome() {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
 
   const { error } = await supabase
     .from('profiles')
@@ -276,5 +316,56 @@ export async function dismissAcademiaWelcome() {
     .eq('id', user.id);
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard', 'layout');
+  revalidateLocalizedPath('/dashboard', 'layout');
+}
+
+/**
+ * Actualiza el idioma preferido del usuario:
+ * 1) Cookie NEXT_LOCALE (usada por next-intl middleware)
+ * 2) user_metadata.locale en Supabase Auth
+ * 3) profiles.preferred_locale (best-effort; ignora si la columna aún no existe en BD)
+ */
+export async function updatePreferredLocale(locale: AppLocale) {
+  const actionLocale = await getActionLocale();
+  if (!isAppLocale(locale)) {
+    throw new Error(tServerError('profiles.invalidLocale', undefined, actionLocale));
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, actionLocale));
+
+  const cookieStore = await cookies();
+  cookieStore.set('NEXT_LOCALE', locale, {
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
+  });
+
+  const { error: authError } = await supabase.auth.updateUser({
+    data: { locale },
+  });
+  if (authError) throw new Error(authError.message);
+
+  // Best-effort: no romper si la columna preferred_locale aún no existe en BD.
+  try {
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update({ preferred_locale: locale })
+      .eq('id', user.id);
+
+    if (
+      profileError &&
+      profileError.code !== '42703' &&
+      profileError.code !== 'PGRST204' &&
+      !profileError.message.toLowerCase().includes('preferred_locale')
+    ) {
+      // Log non-schema errors without breaking the user's locale switch
+      console.warn('updatePreferredLocale profile sync warning:', profileError.message);
+    }
+  } catch {
+    // Ignore when column does not exist yet
+  }
+
+  revalidateLocalizedPath('/dashboard', 'layout');
 }

@@ -1,7 +1,17 @@
 'use client';
 import { useState } from 'react';
+import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { ChevronDown, Sparkles, X, Search } from 'lucide-react';
 import { findCountryByCode, normalizeSearchText } from '@/lib/countries';
+import {
+  translateClassType,
+  translateDay,
+  translateLevel,
+  translateModality,
+  translateStyleName,
+  translateTimeOfDay,
+} from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
 
 export interface Filters {
   city: string;
@@ -32,6 +42,7 @@ interface FilterPanelProps {
   onChange: (f: Filters) => void;
   className?: string;
   danceStyles?: string[];
+  styleTranslations?: Record<string, StyleTranslations>;
   levels?: string[];
   hideStyles?: boolean;
   /** ISO codes with at least one published class — see fetchClassCountries.
@@ -52,19 +63,15 @@ const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', '
 export const TODAY_TAG = 'Hoy';
 const TIMES_OF_DAY = ['Mañana (6–12)', 'Tarde (12–18)', 'Noche (18–23)'];
 const MODALITIES = ['Presencial', 'Online'];
-// value matches ClassType from crear-clase; label matches the form options
-const TYPES: { value: string; label: string }[] = [
-  { value: 'clase-suelta', label: 'Clase suelta' },
-  { value: 'taller',       label: 'Taller' },
-  { value: 'programa',     label: 'Programa' },
-  { value: 'masterclass',  label: 'Masterclass' },
-  { value: 'evento',       label: 'Evento' },
-  { value: 'workshop',     label: 'Workshop' },
-];
-
-function levelLabel(l: string) {
-  return l === 'Todos los niveles' ? 'All levels' : l;
-}
+// value matches ClassType from crear-clase; presentation translated via catalog.types
+const TYPE_VALUES = [
+  'clase-suelta',
+  'taller',
+  'programa',
+  'masterclass',
+  'evento',
+  'workshop',
+] as const;
 
 // Variante local del chip activo — el mismo tamaño/forma que `.tag-active`
 // (clase global, usada también fuera de /clases — ver PerfilClient.tsx) pero
@@ -81,6 +88,7 @@ function chipClass(active: boolean) {
 // de chips, no crece sin control a medida que Kynea suma países (hoy 2, pero
 // pensado para cuando sean muchos más).
 function CountryFilterSearch({ countries, value, onChange }: { countries: string[]; value: string; onChange: (code: string) => void }) {
+  const t = useTranslations('catalog');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
 
@@ -90,7 +98,7 @@ function CountryFilterSearch({ countries, value, onChange }: { countries: string
     return (
       <div className="inline-flex items-center gap-2 text-[13px] font-medium px-3 py-1.5 rounded-full border border-primary bg-primary text-white">
         <span>{selected.flag} {selected.name}</span>
-        <button onClick={() => onChange('')} aria-label={`Quitar filtro ${selected.name}`}>
+        <button onClick={() => onChange('')} aria-label={t('filters.removeCountryFilter', { country: selected.name })}>
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -115,7 +123,7 @@ function CountryFilterSearch({ countries, value, onChange }: { countries: string
           onChange={e => { setSearch(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
-          placeholder="Buscar país…"
+          placeholder={t('filters.searchCountry')}
           className="flex-1 min-w-0 text-[13px] text-neutral-800 placeholder:text-neutral-400 outline-none"
         />
       </div>
@@ -182,7 +190,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function FilterPanel({ filters, onChange, className = '', danceStyles = [], levels = [], hideStyles = false, countries = [] }: FilterPanelProps) {
+export default function FilterPanel({ filters, onChange, className = '', danceStyles = [], styleTranslations, levels = [], hideStyles = false, countries = [] }: FilterPanelProps) {
+  const t = useTranslations('catalog');
+  const locale = useLocale();
+  const messages = useMessages() as Record<string, unknown>;
   const [visibleStylesCount, setVisibleStylesCount] = useState(STYLES_GROUP_SIZE);
   const set = (key: keyof Filters, value: unknown) => onChange({ ...filters, [key]: value });
 
@@ -240,33 +251,33 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
         </span>
         <span className="flex-1 min-w-0">
           <span className="flex items-center gap-2">
-            <span className="font-bold text-[14px]">{TODAY_TAG}</span>
+            <span className="font-bold text-[14px]">{t('filters.todayTitle')}</span>
             <span className={`text-[9px] font-black uppercase tracking-wide rounded-full px-1.5 py-0.5 ${
               todayActive ? 'bg-white/25 text-white' : 'bg-primary text-white'
             }`}>
-              Nuevo
+              {t('filters.todayNew')}
             </span>
           </span>
           <span className={`block text-[12px] ${todayActive ? 'text-white/80' : 'text-neutral-600'}`}>
-            Clases que se dictan hoy
+            {t('filters.todaySubtitle')}
           </span>
         </span>
       </button>
 
       {activeCount > 0 && (
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[13px] text-neutral-600">{activeCount} filtro{activeCount !== 1 ? 's' : ''} activo{activeCount !== 1 ? 's' : ''}</span>
+          <span className="text-[13px] text-neutral-600">{t('filters.activeCount', { count: activeCount })}</span>
           <button
             className="text-[13px] text-neutral-900 font-semibold flex items-center gap-1 hover:underline"
             onClick={() => onChange(EMPTY_FILTERS)}
           >
-            <X className="w-3 h-3" /> Limpiar todo
+            <X className="w-3 h-3" /> {t('filters.clearAll')}
           </button>
         </div>
       )}
 
       {!hideStyles && (
-        <Section title="Estilo de baile">
+        <Section title={t('filters.danceStyle')}>
           <div className="flex flex-wrap gap-2">
             {visibleStyles.map(s => (
               <button
@@ -274,7 +285,7 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
                 onClick={() => toggleIn('styles', s)}
                 className={chipClass(filters.styles.includes(s))}
               >
-                {s}
+                {translateStyleName({ name: s, translations: styleTranslations?.[s] }, locale)}
               </button>
             ))}
             {hasMoreStyles && (
@@ -282,7 +293,7 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
                 onClick={() => setVisibleStylesCount(c => c + STYLES_GROUP_SIZE)}
                 className="text-[11px] font-semibold text-primary border border-primary/30 rounded-full px-3 py-1 hover:bg-primary-bg transition-colors"
               >
-                Ver más
+                {t('filters.seeMore')}
               </button>
             )}
           </div>
@@ -290,12 +301,12 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
       )}
 
       {countries.length > 1 && (
-        <Section title="País">
+        <Section title={t('filters.country')}>
           <CountryFilter countries={countries} value={filters.country} onChange={code => set('country', code)} />
         </Section>
       )}
 
-      <Section title="Nivel">
+      <Section title={t('filters.level')}>
         <div className="flex flex-wrap gap-2">
           {levels.map(l => (
             <button
@@ -303,13 +314,13 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
               onClick={() => toggleIn('levels', l)}
               className={chipClass(filters.levels.includes(l))}
             >
-              {levelLabel(l)}
+              {translateLevel(messages, l)}
             </button>
           ))}
         </div>
       </Section>
 
-      <Section title="Día de la semana">
+      <Section title={t('filters.dayOfWeek')}>
         <div className="flex flex-wrap items-center gap-2">
           {DAYS.map(d => (
             <button
@@ -317,27 +328,27 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
               onClick={() => toggleDay(d)}
               className={chipClass(filters.days.includes(d))}
             >
-              {d.slice(0, 3)}
+              {translateDay(messages, d, true)}
             </button>
           ))}
         </div>
       </Section>
 
-      <Section title="Horario">
-        {TIMES_OF_DAY.map(t => (
-          <label key={t} className="flex items-center gap-2 cursor-pointer mb-2">
+      <Section title={t('filters.schedule')}>
+        {TIMES_OF_DAY.map(slot => (
+          <label key={slot} className="flex items-center gap-2 cursor-pointer mb-2">
             <input
               type="checkbox"
-              checked={filters.timesOfDay.includes(t)}
-              onChange={() => toggleIn('timesOfDay', t)}
+              checked={filters.timesOfDay.includes(slot)}
+              onChange={() => toggleIn('timesOfDay', slot)}
               className="accent-neutral-900 w-4 h-4"
             />
-            <span className="text-[13px] text-neutral-700">{t}</span>
+            <span className="text-[13px] text-neutral-700">{translateTimeOfDay(messages, slot)}</span>
           </label>
         ))}
       </Section>
 
-      <Section title="Modalidad">
+      <Section title={t('filters.modality')}>
         {MODALITIES.map(m => (
           <label key={m} className="flex items-center gap-2 cursor-pointer mb-2">
             <input
@@ -346,12 +357,12 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
               onChange={() => toggleIn('modalities', m)}
               className="accent-neutral-900 w-4 h-4"
             />
-            <span className="text-[13px] text-neutral-700">{m}</span>
+            <span className="text-[13px] text-neutral-700">{translateModality(messages, m)}</span>
           </label>
         ))}
       </Section>
 
-      <Section title="Precio">
+      <Section title={t('filters.price')}>
         <div className="px-0.5">
           <input
             type="range"
@@ -368,23 +379,23 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
           <div className="flex items-center justify-between mt-1.5">
             <span className="text-[11px] text-neutral-400">PEN 0</span>
             <span className="text-[13px] font-semibold text-neutral-900">
-              {filters.priceMax === null ? 'Cualquier precio' : `Hasta PEN ${filters.priceMax}`}
+              {filters.priceMax === null ? t('filters.anyPrice') : t('filters.upToPrice', { price: filters.priceMax })}
             </span>
             <span className="text-[11px] text-neutral-400">PEN {MAX_PRICE}+</span>
           </div>
         </div>
       </Section>
 
-      <Section title="Tipo de clase">
-        {TYPES.map(t => (
-          <label key={t.value} className="flex items-center gap-2 cursor-pointer mb-2">
+      <Section title={t('filters.classType')}>
+        {TYPE_VALUES.map(typeValue => (
+          <label key={typeValue} className="flex items-center gap-2 cursor-pointer mb-2">
             <input
               type="checkbox"
-              checked={filters.types.includes(t.value)}
-              onChange={() => toggleIn('types', t.value)}
+              checked={filters.types.includes(typeValue)}
+              onChange={() => toggleIn('types', typeValue)}
               className="accent-neutral-900 w-4 h-4"
             />
-            <span className="text-[13px] text-neutral-700">{t.label}</span>
+            <span className="text-[13px] text-neutral-700">{translateClassType(messages, typeValue)}</span>
           </label>
         ))}
       </Section>
@@ -396,7 +407,7 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
           onChange={e => set('withWomenTeachers', e.target.checked)}
           className="accent-neutral-900 w-4 h-4"
         />
-        <span className="text-[13px] font-medium text-neutral-700">Dictadas por profesoras</span>
+        <span className="text-[13px] font-medium text-neutral-700">{t('filters.womenTeachers')}</span>
       </label>
 
       <label className="flex items-center gap-3 cursor-pointer">
@@ -406,7 +417,7 @@ export default function FilterPanel({ filters, onChange, className = '', danceSt
           onChange={e => set('withSpots', e.target.checked)}
           className="accent-neutral-900 w-4 h-4"
         />
-        <span className="text-[13px] font-medium text-neutral-700">Solo con cupos disponibles</span>
+        <span className="text-[13px] font-medium text-neutral-700">{t('filters.spotsOnly')}</span>
       </label>
     </div>
   );

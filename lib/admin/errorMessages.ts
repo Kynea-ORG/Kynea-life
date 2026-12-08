@@ -1,4 +1,6 @@
-// Mapea errores crudos de la Admin API de Supabase a mensajes en español.
+import { tServerError } from '@/lib/i18n/actionErrors';
+
+// Mapea errores crudos de la Admin API de Supabase a mensajes localizados.
 // Espejo de getAuthErrorMessage (app/registro/page.tsx) y
 // getPasswordErrorMessage (ConfiguracionClient.tsx).
 //
@@ -8,7 +10,7 @@
 // (Server Actions must be async functions) — una función sync exportada
 // rompe el build de Turbopack. Se mantiene exportada aquí para poder
 // testearla de forma aislada sin pasar por los mocks de Supabase.
-export function getCreateUserErrorMessage(msg: string): string {
+export function getCreateUserErrorMessage(msg: string, locale?: string): string {
   const m = msg.toLowerCase();
   if (
     m.includes('already registered') ||
@@ -16,12 +18,12 @@ export function getCreateUserErrorMessage(msg: string): string {
     m.includes('already exists') ||
     m.includes('duplicate')
   )
-    return 'Ya existe una cuenta con este correo.';
+    return tServerError('admin.createUserEmailExists', undefined, locale);
   if (m.includes('password'))
-    return 'La contraseña no cumple los requisitos mínimos (8 caracteres).';
+    return tServerError('admin.createUserWeakPassword', undefined, locale);
   if (m.includes('email') && (m.includes('invalid') || m.includes('format')))
-    return 'El correo electrónico no es válido.';
+    return tServerError('admin.createUserInvalidEmail', undefined, locale);
   if (m.includes('rate limit') || m.includes('too many'))
-    return 'Demasiados intentos. Espera unos minutos.';
-  return 'No se pudo crear la cuenta. Intenta de nuevo.';
+    return tServerError('admin.createUserRateLimit', undefined, locale);
+  return tServerError('admin.createUserGeneric', undefined, locale);
 }

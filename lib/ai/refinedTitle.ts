@@ -1,104 +1,235 @@
 // lib/ai/refinedTitle.ts
+import type { AppLocale } from '@/i18n/routing';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
+import { normalizeAiLocale } from './locale';
 import type { AiSearchFilters } from './types';
+
+const REFINED_COPY: Record<
+  AppLocale,
+  {
+    allClasses: string;
+    danceClasses: string;
+    styleClasses: (style: string) => string;
+    beginner: string;
+    intermediate: string;
+    advanced: string;
+    otherLevel: (level: string) => string;
+    kids: string;
+    adults: string;
+    online: string;
+    afternoon: string;
+    evening: string;
+    morning: string;
+    weekends: string;
+    days: readonly string[];
+    inLocation: (loc: string) => string;
+  }
+> = {
+  es: {
+    allClasses: 'Todas las clases',
+    danceClasses: 'Clases de baile',
+    styleClasses: s => `Clases de ${s}`,
+    beginner: 'para principiantes',
+    intermediate: 'nivel intermedio',
+    advanced: 'nivel avanzado',
+    otherLevel: l => `nivel ${l}`,
+    kids: 'para niños',
+    adults: 'para adultos',
+    online: 'online',
+    afternoon: 'en la tarde',
+    evening: 'en horario nocturno',
+    morning: 'en las mañanas',
+    weekends: 'los fines de semana',
+    days: ['los lunes', 'los martes', 'los miércoles', 'los jueves', 'los viernes', 'los sábados', 'los domingos'],
+    inLocation: loc => `en ${loc}`,
+  },
+  en: {
+    allClasses: 'All classes',
+    danceClasses: 'Dance classes',
+    styleClasses: s => `${s} classes`,
+    beginner: 'for beginners',
+    intermediate: 'intermediate level',
+    advanced: 'advanced level',
+    otherLevel: l => `${l} level`,
+    kids: 'for kids',
+    adults: 'for adults',
+    online: 'online',
+    afternoon: 'in the afternoon',
+    evening: 'in the evening',
+    morning: 'in the morning',
+    weekends: 'on weekends',
+    days: ['on Mondays', 'on Tuesdays', 'on Wednesdays', 'on Thursdays', 'on Fridays', 'on Saturdays', 'on Sundays'],
+    inLocation: loc => `in ${loc}`,
+  },
+  pt: {
+    allClasses: 'Todas as aulas',
+    danceClasses: 'Aulas de dança',
+    styleClasses: s => `Aulas de ${s}`,
+    beginner: 'para iniciantes',
+    intermediate: 'nível intermediário',
+    advanced: 'nível avançado',
+    otherLevel: l => `nível ${l}`,
+    kids: 'para crianças',
+    adults: 'para adultos',
+    online: 'online',
+    afternoon: 'à tarde',
+    evening: 'à noite',
+    morning: 'de manhã',
+    weekends: 'nos fins de semana',
+    days: ['às segundas', 'às terças', 'às quartas', 'às quintas', 'às sextas', 'aos sábados', 'aos domingos'],
+    inLocation: loc => `em ${loc}`,
+  },
+};
+
+function normStr(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function isKidsTerm(s: string): boolean {
+  return (
+    /\bnin[oa]s?\b/.test(s) ||
+    /\bkids?\b/.test(s) ||
+    /\bchild(?:ren)?\b/.test(s) ||
+    /\bcriancas?\b/.test(s) ||
+    /\bchibolos?\b/.test(s) ||
+    /\binfantil(?:es)?\b/.test(s)
+  );
+}
 
 /**
  * Genera un título limpio, natural y determinista para la página de resultados
  * cuando el usuario ha refinado o relajado filtros (ej. buscar fuera de una ciudad
  * o retirar chips de nivel/edad).
  */
-export function formatRefinedTitle(filters?: AiSearchFilters | null, tags: string[] = []): string {
-  if (!filters && (!tags || !tags.length)) return 'Todas las clases';
+export function formatRefinedTitle(
+  filters?: AiSearchFilters | null,
+  tags: string[] = [],
+  locale?: AppLocale,
+  styleTranslations?: Record<string, StyleTranslations>,
+): string {
+  const activeLocale = normalizeAiLocale(locale);
+  const copy = REFINED_COPY[activeLocale];
+
+  if (!filters && (!tags || !tags.length)) return copy.allClasses;
 
   const parts: string[] = [];
 
-  // 1. Núcleo: Estilo de baile o genérico 'Clases de baile'
+  // 1. Núcleo: Estilo de baile o genérico
   if (filters?.style) {
-    parts.push(`Clases de ${filters.style}`);
+    const localizedStyle = translateStyleName(
+      { name: filters.style, translations: styleTranslations?.[filters.style] },
+      activeLocale,
+    );
+    parts.push(copy.styleClasses(localizedStyle));
   } else {
-    parts.push('Clases de baile');
+    parts.push(copy.danceClasses);
   }
 
   // 2. Nivel
   if (filters?.level) {
-    const l = filters.level.toLowerCase();
-    if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('chibolo')) {
+    const l = normStr(filters.level);
+    if (l.includes('adult') || isKidsTerm(l)) {
       // Ignorar si por error quedó un valor de edad en level
-    } else if (l.includes('principiante') || l.includes('iniciacion') || l.includes('cero')) {
-      parts.push('para principiantes');
-    } else if (l.includes('intermedio')) {
-      parts.push('nivel intermedio');
-    } else if (l.includes('avanzado')) {
-      parts.push('nivel avanzado');
+    } else if (l.includes('principiante') || l.includes('iniciacion') || /\b(?:cero|zero)\b/.test(l) || l.includes('beginner') || l.includes('iniciante') || l.includes('basico') || l.includes('basic')) {
+      parts.push(copy.beginner);
+    } else if (l.includes('intermedio') || l.includes('intermediate') || l.includes('intermediario')) {
+      parts.push(copy.intermediate);
+    } else if (l.includes('avanzado') || l.includes('advanced') || l.includes('avancado')) {
+      parts.push(copy.advanced);
     } else {
-      parts.push(`nivel ${filters.level}`);
+      parts.push(copy.otherLevel(filters.level));
     }
   }
 
-  const normTags = (tags ?? []).map(t =>
-    t
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-  );
+  const normTags = (tags ?? []).map(normStr);
 
   // 3. Público / Edad
   if (filters?.ageGroup) {
-    const a = filters.ageGroup.toLowerCase();
-    if (a.includes('niño') || a.includes('infantil') || a.includes('kid') || a.includes('chibolo')) {
-      parts.push('para niños');
-    } else if (a.includes('adulto')) {
-      parts.push('para adultos');
+    const a = normStr(filters.ageGroup);
+    if (isKidsTerm(a)) {
+      parts.push(copy.kids);
+    } else if (a.includes('adult')) {
+      parts.push(copy.adults);
     }
   } else if (normTags.some(t => t.includes('adult'))) {
-    parts.push('para adultos');
-  } else if (normTags.some(t => t.includes('nin') || t.includes('kid') || t.includes('chibolo') || t.includes('infantil'))) {
-    parts.push('para niños');
+    parts.push(copy.adults);
+  } else if (normTags.some(t => isKidsTerm(t))) {
+    parts.push(copy.kids);
   }
 
   // 4. Modalidad
   if (filters?.modality === 'Online') {
-    parts.push('online');
+    parts.push(copy.online);
   }
 
   // 5. Horario
   if (filters?.timeOfDay === 'afternoon') {
-    parts.push('en la tarde');
+    parts.push(copy.afternoon);
   } else if (filters?.timeOfDay === 'evening' || filters?.timeOfDay === 'night') {
-    parts.push('en horario nocturno');
+    parts.push(copy.evening);
   } else if (filters?.timeOfDay === 'morning') {
-    parts.push('en las mañanas');
-  } else if (normTags.some(t => t === 'tarde' || t === 'tardes' || t.includes('horario tarde'))) {
-    parts.push('en la tarde');
-  } else if (normTags.some(t => t === 'manana' || t === 'mananas' || t.includes('horario manana'))) {
-    parts.push('en las mañanas');
-  } else if (normTags.some(t => t === 'noche' || t === 'noches' || t.includes('horario nocturno') || t.includes('post-trabajo'))) {
-    parts.push('en horario nocturno');
+    parts.push(copy.morning);
+  } else if (normTags.some(t => t === 'tarde' || t === 'tardes' || t.includes('horario tarde') || t.includes('afternoon'))) {
+    parts.push(copy.afternoon);
+  } else if (
+    normTags.some(
+      t =>
+        t === 'manana' ||
+        t === 'mananas' ||
+        t.includes('horario manana') ||
+        /\bmornings?\b/.test(t) ||
+        /^manhas?$/.test(t) ||
+        /\b(?:de|pela)\s+manha\b/.test(t)
+    )
+  ) {
+    parts.push(copy.morning);
+  } else if (
+    normTags.some(
+      t =>
+        t === 'noche' ||
+        t === 'noches' ||
+        t.includes('horario nocturno') ||
+        t.includes('post-trabajo') ||
+        t.includes('evening') ||
+        t.includes('night') ||
+        t.includes('noite') ||
+        t.includes('pos-trabalho')
+    )
+  ) {
+    parts.push(copy.evening);
   }
 
   // 6. Días de la semana
   if (filters?.daysOfWeek && filters.daysOfWeek.length > 0) {
     const sorted = [...filters.daysOfWeek].sort((a, b) => a - b).join(',');
     if (sorted === '5,6') {
-      parts.push('los fines de semana');
+      parts.push(copy.weekends);
     } else if (sorted === '5') {
-      parts.push('los sábados');
+      parts.push(copy.days[5]);
     } else if (sorted === '6') {
-      parts.push('los domingos');
+      parts.push(copy.days[6]);
     } else if (filters.daysOfWeek.length === 1) {
-      const dayLabels = ['los lunes', 'los martes', 'los miércoles', 'los jueves', 'los viernes', 'los sábados', 'los domingos'];
       const d = filters.daysOfWeek[0];
-      if (dayLabels[d]) parts.push(dayLabels[d]);
+      if (copy.days[d]) parts.push(copy.days[d]);
     }
-  } else if (normTags.some(t => t.includes('fin de semana') || t.includes('finde'))) {
-    parts.push('los fines de semana');
+  } else if (
+    normTags.some(
+      t => t.includes('fin de semana') || t.includes('finde') || t.includes('weekend') || t.includes('fim de semana')
+    )
+  ) {
+    parts.push(copy.weekends);
   }
 
   // 7. Ubicación (Distrito o Ciudad)
   if (filters?.district) {
-    parts.push(`en ${filters.district}`);
+    parts.push(copy.inLocation(filters.district));
   } else if (filters?.city) {
-    parts.push(`en ${filters.city}`);
+    parts.push(copy.inLocation(filters.city));
   }
 
   return parts.join(' ');

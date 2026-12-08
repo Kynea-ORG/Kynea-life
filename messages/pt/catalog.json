@@ -1,0 +1,250 @@
+{
+  "types": {
+    "clase-suelta": "Aula avulsa",
+    "taller": "Workshop",
+    "programa": "Programa",
+    "masterclass": "Masterclass",
+    "evento": "Evento",
+    "workshop": "Workshop"
+  },
+  "modalities": {
+    "Presencial": "Presencial",
+    "Online": "Online"
+  },
+  "priceTypes": {
+    "Gratis": "Grátis",
+    "Mensual": "Mensal",
+    "Por clase": "Por aula",
+    "Por evento": "Por evento",
+    "Paquete": "Pacote"
+  },
+  "days": {
+    "today": "Hoje",
+    "full": {
+      "Lunes": "Segunda",
+      "Martes": "Terça",
+      "Miércoles": "Quarta",
+      "Jueves": "Quinta",
+      "Viernes": "Sexta",
+      "Sábado": "Sábado",
+      "Domingo": "Domingo"
+    },
+    "short": {
+      "Lunes": "Seg",
+      "Martes": "Ter",
+      "Miércoles": "Qua",
+      "Jueves": "Qui",
+      "Viernes": "Sex",
+      "Sábado": "Sáb",
+      "Domingo": "Dom"
+    }
+  },
+  "timesOfDay": {
+    "Mañana (6–12)": "Manhã (6–12)",
+    "Tarde (12–18)": "Tarde (12–18)",
+    "Noche (18–23)": "Noite (18–23)"
+  },
+  "levels": {
+    "Principiante": "Iniciante",
+    "Básico": "Básico",
+    "Intermedio": "Intermediário",
+    "Avanzado": "Avançado",
+    "Todos los niveles": "Todos os níveis"
+  },
+  "meta": {
+    "clasesTitle": "Aulas de dança na América Latina — Kynea",
+    "clasesDescription": "Explore e filtre aulas de dança por estilo, nível, modalidade e cidade. Encontre sua próxima aula de dança na Kynea.",
+    "resultsTitle": "Resultados para \"{query}\" — Kynea",
+    "resultsDefaultTitle": "Resultados da busca — Kynea",
+    "categoryNotFound": "Categoria não encontrada — Kynea",
+    "categoryTitle": "Aulas de {style} — Kynea",
+    "categoryDescription": "Encontre aulas de {style} perto de você: horários, níveis e professores verificados na Kynea.",
+    "categoriesTitle": "Categorias de dança — Kynea",
+    "categoriesDescription": "Explore todos os estilos de dança disponíveis na Kynea."
+  },
+  "browser": {
+    "searchPlaceholder": "Buscar por estilo, aula ou professor…",
+    "availableCount": "{count, plural, one {aula disponível} other {aulas disponíveis}}",
+    "emptyText": "Não encontramos aulas com esses filtros. Tente mudar o estilo, a cidade ou o nível.",
+    "backToList": "Voltar à lista",
+    "clearSearch": "Limpar busca de texto",
+    "openFilters": "Abrir filtros",
+    "filters": "Filtros",
+    "list": "Lista",
+    "map": "Mapa",
+    "removeLocationFilter": "Remover filtro de localização",
+    "viewResults": "{count, plural, one {Ver # resultado} other {Ver # resultados}}",
+    "filtering": "Filtrando…",
+    "noResultsTitle": "Sem resultados",
+    "clearFilters": "Limpar filtros",
+    "loadingMore": "Carregando mais aulas…",
+    "scrollToTop": "Voltar ao topo"
+  },
+  "filters": {
+    "todayTitle": "Hoje",
+    "todayNew": "Novo",
+    "todaySubtitle": "Aulas que acontecem hoje",
+    "activeCount": "{count, plural, one {# filtro ativo} other {# filtros ativos}}",
+    "clearAll": "Limpar tudo",
+    "danceStyle": "Estilo de dança",
+    "seeMore": "Ver mais",
+    "country": "País",
+    "searchCountry": "Buscar país…",
+    "removeCountryFilter": "Remover filtro {country}",
+    "level": "Nível",
+    "dayOfWeek": "Dia da semana",
+    "schedule": "Horário",
+    "modality": "Modalidade",
+    "price": "Preço",
+    "anyPrice": "Qualquer preço",
+    "upToPrice": "Até PEN {price}",
+    "classType": "Tipo de aula",
+    "womenTeachers": "Ministradas por professoras",
+    "spotsOnly": "Apenas com vagas disponíveis"
+  },
+  "location": {
+    "placeholder": "Onde você dança?",
+    "clearLocation": "Limpar localização",
+    "useCurrentLocation": "Usar minha localização atual",
+    "typeAtLeastTwo": "Digite pelo menos 2 letras para buscar bairros ou cidades…",
+    "typeTwoHint": "Digite 2 letras de um bairro ou cidade para ver sugestões.",
+    "noClassesIn": "Não encontramos aulas disponíveis em “{query}”",
+    "classCount": "{count, plural, one {# aula} other {# aulas}}",
+    "noClasses": "(Sem aulas)",
+    "wholeCity": "{city} (Toda a cidade)"
+  },
+  "results": {
+    "title": "Resultados para “{query}”",
+    "searchAgain": "Buscar novamente",
+    "newSearch": "Nova busca",
+    "close": "Fechar",
+    "searchBarLabel": "O que você tem vontade de dançar?",
+    "searchBarPlaceholder": "Conte o que você tem vontade de dançar…",
+    "searchBarAria": "Buscar aulas, professores ou academias",
+    "clearSearch": "Limpar busca",
+    "submit": "Buscar",
+    "submitting": "Buscando…",
+    "interpretingAria": "Interpretando busca",
+    "smartSearch": "Busca inteligente",
+    "searchingFor": "Buscando aulas para “{query}”…",
+    "searchingLive": "Encontrando as melhores aulas ao vivo…",
+    "howWeInterpretedAria": "Como interpretamos sua busca",
+    "smartSearchColon": "Busca inteligente:",
+    "appliedFilters": "Filtros aplicados:",
+    "removeFilter": "Remover filtro {label}",
+    "clearAll": "Limpar todos",
+    "tabs": {
+      "classes": "Aulas",
+      "teachers": "Professores",
+      "academies": "Academias"
+    },
+    "totalResults": "{count, plural, one {# resultado no total} other {# resultados no total}}",
+    "classesByProfile": "Aulas ministradas por {name}",
+    "otherRecommended": "Outras aulas recomendadas",
+    "exploreAllClasses": "Explorar todas as aulas",
+    "empty": {
+      "classesTitle": "Não encontramos aulas para “{query}”",
+      "classesOutOfDomain": "A Kynea é uma plataforma dedicada à dança. Não encontramos resultados para esta busca. Conheça nossos estilos disponíveis:",
+      "classesSubtitle": "Tente buscar com termos mais gerais, remover restrições de horário ou explorar nossos estilos mais populares.",
+      "teachersTitle": "Não encontramos professores para “{query}”",
+      "teachersOutOfDomain": "Não encontramos professores para esta busca. Você pode buscar instrutores de dança por nome ou especialidade.",
+      "teachersSubtitle": "Não há professores cadastrados que correspondam diretamente a esta busca. Tente buscar por nome ou especialidade.",
+      "academiesTitle": "Não encontramos academias para “{query}”",
+      "academiesOutOfDomain": "Não encontramos academias para esta busca. Você pode buscar academias ou estúdios por nome ou região.",
+      "academiesSubtitle": "Não há academias cadastradas com esse nome ou região.",
+      "relaxationHeading": "Com um pequeno ajuste há opções",
+      "searchOutside": "Buscar fora de",
+      "withoutFilter": "Sem",
+      "classCount": "{count, plural, one {# aula} other {# aulas}}",
+      "stylesWithClassesNow": "Estilos com aulas agora"
+    },
+    "profileRole": {
+      "academia": "Academia",
+      "profesor": "Professor"
+    },
+    "aiProfileSummaryAcademy": "Resultados para a academia {name}.",
+    "aiProfileSummaryTeacher": "Resultados para o professor {name}."
+  },
+  "categories": {
+    "title": "Categorias",
+    "subtitle": "Explore todos os estilos de dança disponíveis na Kynea.",
+    "empty": "Ainda não há categorias disponíveis.",
+    "featured": "Destaques",
+    "allStyles": "Todos os estilos",
+    "classCount": "{count, plural, one {# aula} other {# aulas}}",
+    "backToCategories": "Categorias",
+    "detailSearchPlaceholder": "Buscar em {style}: aula ou professor…",
+    "detailResultsCount": "{count, plural, one {aula de {style}} other {aulas de {style}}}",
+    "detailEmpty": "Não encontramos aulas de {style} com esses filtros. Tente mudar a cidade, o nível ou o dia."
+  },
+  "directories": {
+    "teachers": {
+      "title": "Professores de dança",
+      "subtitle": "Encontre os melhores instrutores de dança da América Latina",
+      "empty": "Em breve haverá professores disponíveis.",
+      "ctaTitle": "Você é professor de dança?",
+      "ctaDescription": "Publique suas aulas grátis e conecte-se com centenas de alunos na América Latina.",
+      "ctaButton": "Cadastre-se como professor"
+    },
+    "academies": {
+      "title": "Academias de dança",
+      "subtitle": "Espaços e academias de dança na América Latina",
+      "empty": "Em breve haverá academias disponíveis.",
+      "ctaTitle": "Você tem uma academia ou escola de dança?",
+      "ctaDescription": "Publique todas as suas aulas em um só lugar e alcance centenas de alunos na América Latina.",
+      "ctaButton": "Cadastre sua academia"
+    }
+  },
+  "profileDetail": {
+    "meta": {
+      "notFound": "Perfil não encontrado — Kynea",
+      "teacherTitle": "{name} — Professor de dança na Kynea",
+      "academyTitle": "{name} — Academia de dança na Kynea",
+      "fallbackBio": "Conheça {name} na Kynea.",
+      "fallbackBioWithStyles": "Conheça {name}, especialista em {styles} na Kynea."
+    },
+    "inPersonAndOnline": "Presencial e online",
+    "specialty": "Especialidade",
+    "branches": "Unidades",
+    "branchSingular": "unidade",
+    "branchPlural": "unidades",
+    "team": "Equipe",
+    "teamTeachers": "{count} professores",
+    "from": "A partir de",
+    "activeClasses": "Aulas ativas",
+    "publishedCount": "{count, plural, one {# publicada} other {# publicadas}}",
+    "modality": "Modalidade",
+    "backToClasses": "Voltar para aulas",
+    "experience": "{duration} de experiência",
+    "website": "Site",
+    "aboutAcademy": "Sobre a academia",
+    "aboutMe": "Sobre mim",
+    "noBioAcademy": "Esta academia ainda não adicionou uma descrição.",
+    "noBioTeacher": "Este professor ainda não adicionou uma biografia.",
+    "location": "Localização",
+    "classesHeading": "Aulas ({count})",
+    "noClassesAcademy": "Esta academia ainda não tem aulas publicadas.",
+    "noClassesTeacher": "Este professor não tem aulas publicadas no momento."
+  },
+  "mapView": {
+    "close": "Fechar",
+    "distanceAway": "a {distance}",
+    "viewClass": "Ver aula",
+    "academyBadge": "Academia",
+    "viewProfile": "Ver perfil",
+    "noLocationsTitle": "Nada com localização por enquanto",
+    "noLocationsDescription": "Nenhuma aula ou academia com estes filtros tem um endereço com coordenadas ainda.",
+    "locationBlockedTitle": "Localização bloqueada no seu navegador",
+    "locationBlockedHint": "Ative-a no cadeado ao lado do endereço do site e ela será ativada automaticamente.",
+    "locationDenied": "Permissão de localização desativada",
+    "retry": "Tentar novamente",
+    "detectingLocation": "Detectando sua localização…",
+    "classesCount": "{count, plural, one {aula} other {aulas}}",
+    "classesCountInArea": "{count, plural, one {aula nesta região} other {aulas nesta região}}",
+    "nearYou": "Perto de você",
+    "emptyArea": "Nada por aqui — mova o mapa para explorar outra região.",
+    "nearestClass": "A aula mais próxima está a {distance}.",
+    "searchAsIMove": "Buscar ao mover o mapa",
+    "listButton": "Lista"
+  }
+}

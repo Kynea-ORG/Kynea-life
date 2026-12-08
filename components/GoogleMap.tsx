@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Loader2, Plus, Minus, LocateFixed, Navigation } from 'lucide-react';
 import { loadGoogleMapsScript } from './PlacesAddressField';
 import { MAP_STYLE } from '@/lib/maps/mapStyle';
@@ -131,7 +132,7 @@ function buildPinElement(pin: MapPin): HTMLDivElement {
   return wrapper;
 }
 
-function buildUserLocationElement(): HTMLDivElement {
+function buildUserLocationElement(label: string): HTMLDivElement {
   const wrapper = document.createElement('div');
   wrapper.style.position = 'absolute';
   wrapper.style.top = '0';
@@ -140,7 +141,7 @@ function buildUserLocationElement(): HTMLDivElement {
   wrapper.style.pointerEvents = 'auto';
   wrapper.style.willChange = 'transform';
   wrapper.style.zIndex = '90';
-  wrapper.title = 'Tu ubicación';
+  wrapper.title = label;
   wrapper.className = 'group flex items-center justify-center -translate-x-1/2 -translate-y-1/2';
 
   // Radar ping ring
@@ -161,7 +162,7 @@ function buildUserLocationElement(): HTMLDivElement {
   // Hover badge
   const badge = document.createElement('div');
   badge.className = 'absolute bottom-full mb-1.5 hidden group-hover:flex items-center px-2 py-0.5 rounded-full bg-neutral-900 text-white text-[11px] font-semibold whitespace-nowrap shadow-md pointer-events-none';
-  badge.textContent = 'Tu ubicación';
+  badge.textContent = label;
   wrapper.appendChild(badge);
 
   return wrapper;
@@ -269,6 +270,8 @@ export default function GoogleMap({
   className?: string;
   recenterTrigger?: number;
 }) {
+  const t = useTranslations('common.map');
+  const userLocationLabel = t('yourLocation');
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMapInstance | null>(null);
   const pinOverlaysRef = useRef<GoogleOverlayViewInstance[]>([]);
@@ -694,7 +697,7 @@ export default function GoogleMap({
     let userLatLng: GoogleLatLng | null = null;
     if (userLocation) {
       userLatLng = new latLngClass(userLocation.lat, userLocation.lng);
-      userLocationElement = buildUserLocationElement();
+      userLocationElement = buildUserLocationElement(userLocationLabel);
     }
 
     class PinsOverlay extends (overlayViewClass as unknown as { new(): GoogleOverlayViewInstance }) {
@@ -774,13 +777,13 @@ export default function GoogleMap({
       pinOverlaysRef.current = [];
       pinElements.clear();
     };
-  }, [mapReady, pins, focusPin, userLocation]);
+  }, [mapReady, pins, focusPin, userLocation, userLocationLabel]);
 
   if (error || !GOOGLE_MAPS_API_KEY) {
     if (errorFallback !== undefined) return <>{errorFallback}</>;
     return (
       <div className={`${className} flex items-center justify-center bg-neutral-100 text-[13px] text-neutral-400`}>
-        No se pudo cargar el mapa
+        {t('loadError')}
       </div>
     );
   }
@@ -804,7 +807,7 @@ export default function GoogleMap({
           <button
             type="button"
             onClick={() => zoomBy(1)}
-            aria-label="Acercar"
+            aria-label={t('zoomIn')}
             className="w-9 h-9 rounded-btn border border-neutral-900 bg-white flex items-center justify-center cursor-pointer hover:bg-neutral-100 active:scale-95 transition-[background-color,transform]"
           >
             <Plus className="w-4 h-4 text-neutral-900" />
@@ -812,7 +815,7 @@ export default function GoogleMap({
           <button
             type="button"
             onClick={() => zoomBy(-1)}
-            aria-label="Alejar"
+            aria-label={t('zoomOut')}
             className="w-9 h-9 rounded-btn border border-neutral-900 bg-white flex items-center justify-center cursor-pointer hover:bg-neutral-100 active:scale-95 transition-[background-color,transform]"
           >
             <Minus className="w-4 h-4 text-neutral-900" />
@@ -820,8 +823,8 @@ export default function GoogleMap({
           <button
             type="button"
             onClick={handleLocateUser}
-            aria-label="Mi ubicación"
-            title={userLocation ? 'Ir a mi ubicación' : 'Activar mi ubicación'}
+            aria-label={t('myLocation')}
+            title={userLocation ? t('goToMyLocation') : t('enableMyLocation')}
             disabled={userLocationStatus === 'prompting'}
             className={`w-9 h-9 mt-1 rounded-btn border flex items-center justify-center cursor-pointer disabled:cursor-wait active:scale-95 transition-[background-color,transform,border-color,color] ${
               userLocation
@@ -838,8 +841,8 @@ export default function GoogleMap({
           <button
             type="button"
             onClick={() => recenterRef.current?.()}
-            aria-label="Centrar mapa"
-            title="Centrar mapa"
+            aria-label={t('centerMap')}
+            title={t('centerMap')}
             className="w-9 h-9 rounded-btn border border-neutral-900 bg-white flex items-center justify-center cursor-pointer hover:bg-neutral-100 active:scale-95 transition-[background-color,transform]"
           >
             <LocateFixed className="w-4 h-4 text-neutral-900" />

@@ -2,10 +2,18 @@
 //
 // Textos y reglas de la parte alta del detalle de clase en mobile (recuadro "Cuándo", recuadro del mapa,
 // chips, lista "Antes de ir" y "Leer más"). Módulo puro, sin dependencias de React.
-import { formatFriendlyDate, formatTimeSlots } from '@/lib/utils';
+import {
+  formatLocalizedFriendlyDate,
+  formatLocalizedTimeSlots,
+  translateDay,
+  translateLevel,
+  translateModality,
+} from '@/lib/i18n/catalog';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import type { DanceClass } from '@/lib/types';
 
 type Slot = { days: string[]; startTime: string; endTime: string };
+type MessagesMap = Record<string, unknown>;
 const hhmm = (t: string) => t.slice(0, 5);
 
 const DAY_ABBR: Record<string, string> = {
@@ -13,10 +21,27 @@ const DAY_ABBR: Record<string, string> = {
 };
 const normalizeDay = (d: string) => d.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+function readMsg(messages: MessagesMap | undefined, path: readonly string[]): string | undefined {
+  let curr: unknown = messages;
+  for (const key of path) {
+    if (!curr || typeof curr !== 'object' || !(key in curr)) return undefined;
+    curr = (curr as Record<string, unknown>)[key];
+  }
+  return typeof curr === 'string' ? curr : undefined;
+}
+
+function interpolate(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+}
+
 /** "Domingo" · "Lun, Mié, Vie": un solo día va completo, varios se abrevian para que quepan en el recuadro. */
-export function abbrevDays(days: string[]): string {
-  if (days.length <= 1) return days.join('');
-  return days.map(d => DAY_ABBR[normalizeDay(d)] ?? d).join(', ');
+export function abbrevDays(days: string[], messages?: MessagesMap): string {
+  if (days.length <= 1) {
+    return days.map(d => (messages ? translateDay(messages, d, false) : d)).join('');
+  }
+  return days
+    .map(d => (messages ? translateDay(messages, d, true) : (DAY_ABBR[normalizeDay(d)] ?? d)))
+    .join(', ');
 }
 
 export interface WhenTile {
@@ -37,21 +62,37 @@ export interface WhenTile {
 export function detailWhenTile(
   cls: Pick<DanceClass, 'startDate' | 'timeSlots'> & { endDate?: string },
   isExpired: boolean,
+  opts: { locale?: AppLocale | string; messages?: MessagesMap } = {},
 ): WhenTile | null {
+  const { locale = DEFAULT_LOCALE, messages } = opts;
   const slots: Slot[] = cls.timeSlots ?? [];
   const first = slots[0];
   const schedule = first
-    ? { days: abbrevDays(first.days), time: `${hhmm(first.startTime)} – ${hhmm(first.endTime)}`, more: slots.length - 1 }
+    ? {
+        days: abbrevDays(first.days, messages),
+        time: `${hhmm(first.startTime)} – ${hhmm(first.endTime)}`,
+        more: slots.length - 1,
+      }
     : null;
-  const extraSlots = slots.length > 1 ? slots.map(s => formatTimeSlots([s])) : [];
+  const extraSlots = slots.length > 1 ? slots.map(s => formatLocalizedTimeSlots([s], messages)) : [];
+
+  const endedLabel = readMsg(messages, ['classDetail', 'schedule', 'endedLabel']) ?? 'FINALIZÓ';
+  const startedLabel = readMsg(messages, ['classDetail', 'schedule', 'startedLabel']) ?? 'INICIÓ';
+  const statusLabel = readMsg(messages, ['classDetail', 'schedule', 'statusLabel']) ?? 'ESTADO';
+  const startsLabel = readMsg(messages, ['classDetail', 'schedule', 'startsLabel']) ?? 'INICIA';
+  const finishedText = readMsg(messages, ['classDetail', 'status', 'finished']) ?? 'Finalizada';
 
   let date: WhenTile['date'] = null;
   if (isExpired) {
-    if (cls.endDate) date = { label: 'FINALIZÓ', big: formatFriendlyDate(cls.endDate) };
-    else if (cls.startDate) date = { label: 'INICIÓ', big: formatFriendlyDate(cls.startDate) };
-    else date = { label: 'ESTADO', big: 'Finalizada' };
+    if (cls.endDate) {
+      date = { label: endedLabel, big: formatLocalizedFriendlyDate(cls.endDate, locale) };
+    } else if (cls.startDate) {
+      date = { label: startedLabel, big: formatLocalizedFriendlyDate(cls.startDate, locale) };
+    } else {
+      date = { label: statusLabel, big: finishedText };
+    }
   } else if (cls.startDate) {
-    date = { label: 'INICIA', big: formatFriendlyDate(cls.startDate) };
+    date = { label: startsLabel, big: formatLocalizedFriendlyDate(cls.startDate, locale) };
   }
 
   if (!date && !schedule) return null;
@@ -70,35 +111,63 @@ const WEEK: { initial: string; name: string }[] = [
 ];
 
 /** Los 7 días de lunes a domingo, con los que tiene la clase marcados (sección "Horario" de desktop). */
-export function weekdayInitials(slots: Slot[]): WeekdayChip[] {
+export function weekdayInitials(slots: Slot[], messages?: MessagesMap): WeekdayChip[] {
   const used = new Set(slots.flatMap(s => s.days.map(normalizeDay)));
-  return WEEK.map(d => ({ ...d, active: used.has(normalizeDay(d.name)) }));
+  return WEEK.map(d => ({
+    initial: readMsg(messages, ['classDetail', 'weekdays', 'initials', d.name]) ?? d.initial,
+    name: messages ? translateDay(messages, d.name, false) : d.name,
+    active: used.has(normalizeDay(d.name)),
+  }));
 }
 
 /** "1 hora por sesión" · "1 h 30 min por sesión" · "45 min por sesión". Vacío si las horas no cuadran. */
-export function sessionDuration(slot: Pick<Slot, 'startTime' | 'endTime'>): string {
+export function sessionDuration(slot: Pick<Slot, 'startTime' | 'endTime'>, messages?: MessagesMap): string {
   const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const diff = mins(slot.endTime) - mins(slot.startTime);
   if (!Number.isFinite(diff) || diff <= 0) return '';
   const h = Math.floor(diff / 60);
   const m = diff % 60;
-  if (h === 0) return `${m} min por sesión`;
-  if (m === 0) return `${h} ${h === 1 ? 'hora' : 'horas'} por sesión`;
-  return `${h} h ${m} min por sesión`;
+  if (h === 0) {
+    const tpl = readMsg(messages, ['classDetail', 'schedule', 'durationMinutes']) ?? '{m} min por sesión';
+    return interpolate(tpl, { m });
+  }
+  if (m === 0) {
+    if (h === 1) {
+      return readMsg(messages, ['classDetail', 'schedule', 'durationHour']) ?? '1 hora por sesión';
+    }
+    const tpl = readMsg(messages, ['classDetail', 'schedule', 'durationHours']) ?? '{h} horas por sesión';
+    return interpolate(tpl, { h });
+  }
+  const tpl = readMsg(messages, ['classDetail', 'schedule', 'durationHoursMinutes']) ?? '{h} h {m} min por sesión';
+  return interpolate(tpl, { h, m });
 }
 
 /** "Del Dom 6 Set al Dom 29 Nov" · "Inicia el Dom 6 Set" · "". */
-export function scheduleRangeText(cls: Pick<DanceClass, 'startDate'> & { endDate?: string }): string {
+export function scheduleRangeText(
+  cls: Pick<DanceClass, 'startDate'> & { endDate?: string },
+  opts: { locale?: AppLocale | string; messages?: MessagesMap } = {},
+): string {
+  const { locale = DEFAULT_LOCALE, messages } = opts;
   if (!cls.startDate) return '';
-  if (cls.endDate) return `Del ${formatFriendlyDate(cls.startDate)} al ${formatFriendlyDate(cls.endDate)}`;
-  return `Inicia el ${formatFriendlyDate(cls.startDate)}`;
+  const start = formatLocalizedFriendlyDate(cls.startDate, locale);
+  if (cls.endDate) {
+    const end = formatLocalizedFriendlyDate(cls.endDate, locale);
+    const tpl = readMsg(messages, ['classDetail', 'schedule', 'dateRange']) ?? 'Del {start} al {end}';
+    return interpolate(tpl, { start, end });
+  }
+  const tpl = readMsg(messages, ['classDetail', 'schedule', 'startsOn']) ?? 'Inicia el {date}';
+  return interpolate(tpl, { date: start });
 }
 
 /** Cómo se contacta al profesor, según los canales que activó. */
-export function contactNote(mode: DanceClass['contactMode']): string {
-  if (mode === 'both') return 'Por WhatsApp o Instagram';
-  if (mode === 'instagram') return 'Por Instagram';
-  return 'Por WhatsApp';
+export function contactNote(mode: DanceClass['contactMode'], messages?: MessagesMap): string {
+  if (mode === 'both') {
+    return readMsg(messages, ['classDetail', 'schedule', 'contactBoth']) ?? 'Por WhatsApp o Instagram';
+  }
+  if (mode === 'instagram') {
+    return readMsg(messages, ['classDetail', 'schedule', 'contactInstagram']) ?? 'Por Instagram';
+  }
+  return readMsg(messages, ['classDetail', 'schedule', 'contactWhatsapp']) ?? 'Por WhatsApp';
 }
 
 /** Recuadro del mapa: nombre del local arriba y la zona debajo, sin repetir. */
@@ -125,16 +194,35 @@ export interface DetailChip {
  */
 export function detailChips(
   cls: Pick<DanceClass, 'level' | 'modality' | 'isTrialFree' | 'availableSpots'>,
-  opts: { showSpots?: boolean; isExpired?: boolean } = {},
+  opts: { showSpots?: boolean; isExpired?: boolean; messages?: MessagesMap } = {},
 ): DetailChip[] {
+  const { messages } = opts;
   const chips: DetailChip[] = [];
-  if (cls.level) chips.push({ label: `Nivel ${cls.level}`, tone: 'neutral' });
-  if (cls.modality) chips.push({ label: cls.modality, tone: 'neutral' });
+  if (cls.level) {
+    const translatedLevel = messages ? translateLevel(messages, cls.level) : cls.level;
+    const tpl = readMsg(messages, ['classDetail', 'header', 'levelPrefix']) ?? 'Nivel {level}';
+    chips.push({ label: interpolate(tpl, { level: translatedLevel }), tone: 'neutral' });
+  }
+  if (cls.modality) {
+    chips.push({
+      label: messages ? translateModality(messages, cls.modality) : cls.modality,
+      tone: 'neutral',
+    });
+  }
   const spots = cls.availableSpots;
   if (opts.showSpots && !opts.isExpired && spots !== undefined && spots > 0) {
-    chips.push({ label: `${spots} ${spots === 1 ? 'cupo disponible' : 'cupos disponibles'}`, tone: 'neutral', mobileOnly: true });
+    const tpl =
+      spots === 1
+        ? (readMsg(messages, ['classDetail', 'schedule', 'spotsAvailableOne']) ?? '{count} cupo disponible')
+        : (readMsg(messages, ['classDetail', 'schedule', 'spotsAvailableMany']) ?? '{count} cupos disponibles');
+    chips.push({ label: interpolate(tpl, { count: spots }), tone: 'neutral', mobileOnly: true });
   }
-  if (cls.isTrialFree) chips.push({ label: '1.ª clase gratis', tone: 'green' });
+  if (cls.isTrialFree) {
+    chips.push({
+      label: readMsg(messages, ['classDetail', 'status', 'trialFree']) ?? '1.ª clase gratis',
+      tone: 'green',
+    });
+  }
   return chips;
 }
 
@@ -147,17 +235,44 @@ export interface PrepLine {
 /** Bloque "Antes de ir": una línea por categoría, solo si el profesor llenó ese campo. */
 export function buildPrepLines(
   cls: Partial<Pick<DanceClass, 'whatYouLearn' | 'forWhom' | 'requirements' | 'footwear' | 'clothing' | 'toBring'>>,
+  messages?: MessagesMap,
 ): PrepLine[] {
   const lines: PrepLine[] = [];
-  if (cls.whatYouLearn?.length) lines.push({ key: 'learn', label: 'Qué aprenderás', text: cls.whatYouLearn.join(', ') });
-  if (cls.forWhom) lines.push({ key: 'forWhom', label: 'Para quién', text: cls.forWhom });
-  if (cls.requirements?.length) lines.push({ key: 'requirements', label: 'Requisitos', text: cls.requirements.join(', ') });
+  if (cls.whatYouLearn?.length) {
+    lines.push({
+      key: 'learn',
+      label: readMsg(messages, ['classDetail', 'sections', 'whatYouLearn'])?.replace(/[¿?]/g, '') ?? 'Qué aprenderás',
+      text: cls.whatYouLearn.join(', '),
+    });
+  }
+  if (cls.forWhom) {
+    lines.push({
+      key: 'forWhom',
+      label: readMsg(messages, ['classDetail', 'prep', 'forWhomUpper']) ? 'Para quién' : 'Para quién',
+      text: cls.forWhom,
+    });
+  }
+  if (cls.requirements?.length) {
+    lines.push({
+      key: 'requirements',
+      label: readMsg(messages, ['classDetail', 'sections', 'requirements']) ?? 'Requisitos',
+      text: cls.requirements.join(', '),
+    });
+  }
+  const footwearLabel = readMsg(messages, ['classDetail', 'prep', 'footwear']) ?? 'Calzado';
+  const clothingLabel = readMsg(messages, ['classDetail', 'prep', 'clothing']) ?? 'Ropa';
   const bring = [
-    cls.footwear?.length ? `Calzado: ${cls.footwear.join(', ')}` : '',
-    cls.clothing ? `Ropa: ${cls.clothing}` : '',
+    cls.footwear?.length ? `${footwearLabel}: ${cls.footwear.join(', ')}` : '',
+    cls.clothing ? `${clothingLabel}: ${cls.clothing}` : '',
     cls.toBring?.length ? cls.toBring.join(', ') : '',
   ].filter(Boolean);
-  if (bring.length) lines.push({ key: 'bring', label: 'Qué traer', text: bring.join(' · ') });
+  if (bring.length) {
+    lines.push({
+      key: 'bring',
+      label: readMsg(messages, ['classDetail', 'sections', 'whatToBring'])?.replace(/[¿?]/g, '') ?? 'Qué traer',
+      text: bring.join(' · '),
+    });
+  }
   return lines;
 }
 

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { MapPin } from 'lucide-react';
 import GoogleMap from './GoogleMap';
 import SmartImage from './SmartImage';
@@ -27,6 +28,7 @@ export default function MapPreview({
   previewImageUrl?: string;
   className?: string;
 }) {
+  const t = useTranslations('common.map');
   const [expanded, setExpanded] = useState(false);
 
   if (expanded || !previewImageUrl) {
@@ -49,7 +51,7 @@ export default function MapPreview({
           <MapPin className="w-4 h-4 text-primary" />
         </div>
         <span className="text-[12px] font-semibold text-neutral-700 bg-white/90 px-2 py-0.5 rounded-full">
-          Ver mapa{label ? ` · ${label}` : ''}
+          {t('viewMap')}{label ? ` · ${label}` : ''}
         </span>
       </div>
     </button>

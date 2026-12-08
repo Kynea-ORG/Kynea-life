@@ -4,7 +4,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { getPublicClient } from '@/lib/supabase/public';
 import { safeCache } from '@/lib/cache';
 import { normalizeText, extractKeywords } from '@/lib/search/normalize';
-import type { Teacher, DanceStyle } from '@/lib/types';
+import type { Teacher, DanceStyle, StyleTranslations } from '@/lib/types';
 
 // The caller's own dashboard profile — columns shared by DashboardLayout,
 // AdminLayout/fetchIsAdmin, and most /dashboard/* pages (role, name,
@@ -29,9 +29,18 @@ export const getCurrentProfile = cache(async () => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapTeacher(t: any): Teacher {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const styles = ((t.profile_styles ?? []) as any[])
+  const profileStyles = (t.profile_styles ?? []) as any[];
+  const styles = profileStyles
     .map((ps) => ps.dance_styles?.name as DanceStyle)
     .filter(Boolean);
+  const styleTranslations: Record<string, StyleTranslations> = {};
+  for (const ps of profileStyles) {
+    const name = ps.dance_styles?.name as string | undefined;
+    const tr = ps.dance_styles?.translations as StyleTranslations | null | undefined;
+    if (name && tr && Object.keys(tr).length > 0) {
+      styleTranslations[name] = tr;
+    }
+  }
   return {
     id:           t.id,
     slug:         t.slug ?? t.id,
@@ -44,6 +53,7 @@ export function mapTeacher(t: any): Teacher {
     bio:          t.bio ?? '',
     experience:   t.years_experience ?? 0,
     styles,
+    ...(Object.keys(styleTranslations).length > 0 ? { styleTranslations } : {}),
     // t.show_whatsapp is only present when the caller's SELECT includes it
     // (PROFILE_SELECT does, the teacher sub-select in CLASS_SELECT doesn't —
     // a class's own contact_mode is a separate, explicit choice the teacher
@@ -81,7 +91,7 @@ export const PROFILE_SELECT = `
   nationality, whatsapp, show_whatsapp, instagram, tiktok, youtube, website,
   team_size, branch_count, cover_image_url, cover_image_position, cover_image_zoom,
   academia_approved_at,
-  profile_styles(style_id, dance_styles(name))
+  profile_styles(style_id, dance_styles(name, translations))
 `;
 
 export interface TeacherClassActivity { count: number; lastPublishedAt: string | null }

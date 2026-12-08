@@ -1,7 +1,9 @@
 'use server';
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { safeRevalidateTag } from '@/lib/cache';
+import { localizePath } from '@/lib/i18n/paths';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
+import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { assertRole } from '@/lib/auth/assertRole';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
@@ -20,9 +22,10 @@ import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from
 import { classCreationRateLimiter, checkRateLimit } from '@/lib/ratelimit';
 
 export async function createClass(formData: FormData): Promise<ClassActionResult> {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
 
   const { success } = await checkRateLimit(classCreationRateLimiter, user.id);
@@ -31,19 +34,19 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
       ok: false,
       error: {
         code: 'VALIDATION',
-        message: 'Has alcanzado el límite de creación de clases por hoy (máx. 20 por día). Por favor intenta mañana.',
+        message: tServerError('classes.rateLimit', undefined, locale),
       },
     };
   }
 
   if (formData.get('status') === 'published') {
-    const result = validateForPublish(formDataToValidationInput(formData));
+    const result = validateForPublish(formDataToValidationInput(formData), { locale });
     if (!result.ok) {
       return {
         ok: false,
         error: {
           code: 'VALIDATION',
-          message: 'Completa los campos obligatorios antes de publicar.',
+          message: tServerError('classes.completeRequired', undefined, locale),
           errors: result.errors,
         },
       };
@@ -65,12 +68,13 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
       const extWa   = ((formData.get('externalWhatsapp') as string) || '').trim();
       const extIg   = ((formData.get('externalInstagram') as string) || '').trim();
       if (!orgName) {
+        const msg = tServerError('classes.validation.externalOrganizerNameRequired', undefined, locale);
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Ingresa el nombre del organizador externo.',
-            errors: [{ field: 'externalOrganizerName', message: 'Ingresa el nombre del organizador externo.' }],
+            message: msg,
+            errors: [{ field: 'externalOrganizerName', message: msg }],
           },
         };
       }
@@ -82,12 +86,13 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     } else {
       const assignedId = ((formData.get('assignedTeacherId') as string) || '').trim();
       if (!assignedId) {
+        const msg = tServerError('classes.validation.assignedTeacherRequired', undefined, locale);
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Selecciona el profesor o academia al que se le asignará la clase.',
-            errors: [{ field: 'assignedTeacherId', message: 'Selecciona el profesor o academia al que se le asignará la clase.' }],
+            message: msg,
+            errors: [{ field: 'assignedTeacherId', message: msg }],
           },
         };
       }
@@ -130,11 +135,11 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
 
   if (cols.status === 'published' && targetTeacherId !== null) {
     try {
-      await assertPublishAllowed(supabase, targetTeacherId, cols.contact_mode ?? 'whatsapp');
+      await assertPublishAllowed(supabase, targetTeacherId, cols.contact_mode ?? 'whatsapp', locale);
     } catch (err) {
       const parsed = parsePublishError(err);
       if (parsed) return { ok: false, error: parsed };
-      return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : 'Error al verificar publicación' } };
+      return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : tServerError('classes.verifyPublishError', undefined, locale) } };
     }
   }
 
@@ -160,7 +165,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
 
   if (error || !newClass) {
     console.error('[createClass]', error?.code, error?.message);
-    return { ok: false, error: { code: 'VALIDATION', message: error?.message ?? 'Error al crear clase' } };
+    return { ok: false, error: { code: 'VALIDATION', message: error?.message ?? tServerError('classes.createError', undefined, locale) } };
   }
 
   const classId = newClass.id;
@@ -174,7 +179,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     // Roll back the orphaned class row rather than leaving a published/draft
     // class with no style or schedule attached.
     await supabase.from('classes').delete().eq('id', classId);
-    return { ok: false, error: { code: 'VALIDATION', message: 'Error al asociar horarios a la clase' } };
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
   }
 
   // Copias mensuales (serie): una por mes marcado en el calendario del wizard, en borrador.
@@ -190,6 +195,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
       teacherId: targetTeacherId,
       months: seriesMonths,
       autoPublish: cols.status === 'published',
+      locale,
     });
     if (!series.ok) {
       // Todo o nada: sin las copias que el profesor pidió, no dejamos una original a medias.
@@ -199,9 +205,9 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     seriesCopies = series.createdIds.length;
   }
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
@@ -210,13 +216,14 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   if (cols.status === 'published') params.set('published', '1');
   if (seriesCopies > 0) params.set('series', String(seriesCopies));
   const query = params.toString();
-  redirect(query ? `/dashboard/mis-clases?${query}` : '/dashboard/mis-clases');
+  redirect(localizePath(query ? `/dashboard/mis-clases?${query}` : '/dashboard/mis-clases', locale));
 }
 
 export async function updateClass(classId: string, updates: ClassUpdatePayload): Promise<ClassActionResult> {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
@@ -234,16 +241,16 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     if (!isSuperuser) rowQuery = rowQuery.eq('teacher_id', user.id);
     const { data: row } = await rowQuery.single();
 
-    if (!row) return { ok: false, error: { code: 'VALIDATION', message: 'Clase no encontrada' } };
+    if (!row) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 
     const typedRow = row as unknown as DbClassRow;
-    const result = validateForPublish(dbRowToValidationInput(typedRow, typedRow.class_schedules ?? []), { isEdit: true });
+    const result = validateForPublish(dbRowToValidationInput(typedRow, typedRow.class_schedules ?? []), { isEdit: true, locale });
     if (!result.ok) {
       return {
         ok: false,
         error: {
           code: 'VALIDATION',
-          message: 'Completa los campos obligatorios antes de publicar.',
+          message: tServerError('classes.completeRequired', undefined, locale),
           errors: result.errors,
         },
       };
@@ -251,11 +258,11 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
 
     if (typedRow.teacher_id) {
       try {
-        await assertPublishAllowed(supabase, typedRow.teacher_id, typedRow.contact_mode ?? 'whatsapp');
+        await assertPublishAllowed(supabase, typedRow.teacher_id, typedRow.contact_mode ?? 'whatsapp', locale);
       } catch (err) {
         const parsed = parsePublishError(err);
         if (parsed) return { ok: false, error: parsed };
-        return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : 'Error al verificar publicación' } };
+        return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : tServerError('classes.verifyPublishError', undefined, locale) } };
       }
     }
 
@@ -271,10 +278,10 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
 
   if (error) return { ok: false, error: { code: 'VALIDATION', message: error.message } };
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath(`/clases/${classId}`);
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath(`/clases/${classId}`);
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
@@ -282,9 +289,10 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
 }
 
 export async function deleteClass(classId: string) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
@@ -297,18 +305,19 @@ export async function deleteClass(classId: string) {
 
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
 }
 
 export async function duplicateClass(classId: string) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
@@ -321,18 +330,18 @@ export async function duplicateClass(classId: string) {
     supabase.from('class_schedules').select('day_of_week, start_time, end_time').eq('class_id', classId),
   ]);
 
-  if (originalResult.error || !originalResult.data) throw new Error('Clase no encontrada');
+  if (originalResult.error || !originalResult.data) throw new Error(tServerError('classes.classNotFound', undefined, locale));
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
 
   const { data: newClass, error: insertError } = await supabase
     .from('classes')
-    .insert({ ...rest, title: `${originalResult.data.title} (copia)`, status: 'draft' })
+    .insert({ ...rest, title: `${originalResult.data.title} (${tServerError('classes.duplicateSuffix', undefined, locale)})`, status: 'draft' })
     .select('id')
     .single();
 
-  if (insertError || !newClass) throw new Error(insertError?.message ?? 'Error al duplicar');
+  if (insertError || !newClass) throw new Error(insertError?.message ?? tServerError('classes.duplicateError', undefined, locale));
 
   const newClassId = newClass.id;
   const styleRows  = (stylesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
@@ -343,14 +352,15 @@ export async function duplicateClass(classId: string) {
     schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve(),
   ]);
 
-  revalidatePath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/dashboard/mis-clases');
 }
 
 // Una copia de serie en borrador deja de publicarse sola (el profesor la publicará a mano o la borrará).
 export async function cancelAutoPublish(classId: string) {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
@@ -362,24 +372,25 @@ export async function cancelAutoPublish(classId: string) {
   const { error } = await cancelQuery;
   if (error) throw new Error(error.message);
 
-  revalidatePath('/dashboard/mis-clases');
+  revalidateLocalizedPath('/dashboard/mis-clases');
 }
 
 export async function updateClassFromForm(classId: string, formData: FormData): Promise<ClassActionResult> {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('No autenticado');
+  if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
   if (formData.get('status') === 'published') {
-    const result = validateForPublish(formDataToValidationInput(formData), { isEdit: true });
+    const result = validateForPublish(formDataToValidationInput(formData), { isEdit: true, locale });
     if (!result.ok) {
       return {
         ok: false,
         error: {
           code: 'VALIDATION',
-          message: 'Completa los campos obligatorios antes de publicar.',
+          message: tServerError('classes.completeRequired', undefined, locale),
           errors: result.errors,
         },
       };
@@ -407,7 +418,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   if (!isSuperuser) existingQuery = existingQuery.eq('teacher_id', user.id);
   const { data: existing } = await existingQuery.single();
 
-  if (!existing) return { ok: false, error: { code: 'VALIDATION', message: 'Clase no encontrada' } };
+  if (!existing) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 
   let targetTeacherId: string | null = existing.teacher_id ?? user.id;
   let externalOrganizerName: string | null = null;
@@ -423,12 +434,13 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
       const extWa   = ((formData.get('externalWhatsapp') as string) || '').trim();
       const extIg   = ((formData.get('externalInstagram') as string) || '').trim();
       if (!orgName) {
+        const msg = tServerError('classes.validation.externalOrganizerNameRequired', undefined, locale);
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Ingresa el nombre del organizador externo.',
-            errors: [{ field: 'externalOrganizerName', message: 'Ingresa el nombre del organizador externo.' }],
+            message: msg,
+            errors: [{ field: 'externalOrganizerName', message: msg }],
           },
         };
       }
@@ -440,12 +452,13 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     } else {
       const assignedId = ((formData.get('assignedTeacherId') as string) || '').trim();
       if (!assignedId) {
+        const msg = tServerError('classes.validation.assignedTeacherRequired', undefined, locale);
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Selecciona el profesor o academia al que se le asignará la clase.',
-            errors: [{ field: 'assignedTeacherId', message: 'Selecciona el profesor o academia al que se le asignará la clase.' }],
+            message: msg,
+            errors: [{ field: 'assignedTeacherId', message: msg }],
           },
         };
       }
@@ -459,9 +472,19 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   const isPresencial = modality !== 'Online';
 
+  const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
+    supabase.from('class_styles').select('style_id, dance_styles(name)').eq('class_id', classId),
+    supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
+  ]);
+
+  const isPreservingExistingStyle = (oldStyleRows ?? []).some(r => {
+    const ds = Array.isArray(r.dance_styles) ? r.dance_styles[0] : r.dance_styles;
+    return ds?.name === styleName;
+  });
+
   const [levelId, styleId] = await Promise.all([
     lookupLevelId(supabase, levelName),
-    lookupStyleId(supabase, styleName),
+    lookupStyleId(supabase, styleName, { includeDeleted: isPreservingExistingStyle }),
   ]);
 
   // `venues` is a to-one FK relation, but PostgREST types it as an array when
@@ -498,11 +521,11 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   if (cols.status === 'published' && targetTeacherId !== null) {
     try {
-      await assertPublishAllowed(supabase, targetTeacherId, cols.contact_mode ?? 'whatsapp');
+      await assertPublishAllowed(supabase, targetTeacherId, cols.contact_mode ?? 'whatsapp', locale);
     } catch (err) {
       const parsed = parsePublishError(err);
       if (parsed) return { ok: false, error: parsed };
-      return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : 'Error al verificar publicación' } };
+      return { ok: false, error: { code: 'VALIDATION', message: err instanceof Error ? err.message : tServerError('classes.verifyPublishError', undefined, locale) } };
     }
   }
 
@@ -520,14 +543,6 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // back. (createClass has an explicit rollback for the same reason; here we
   // just avoid ever needing one.)
 
-  // Capture the old rows' ids before writing the new ones, so if the new
-  // insert fails we throw with the previous style/schedule still intact
-  // instead of losing them to a delete that already committed.
-  const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
-    supabase.from('class_styles').select('style_id').eq('class_id', classId),
-    supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
-  ]);
-
   const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   let newScheduleKeys: { day_of_week: number; start_time: string; end_time: string }[] = [];
   try {
@@ -541,7 +556,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
       ok: false,
       error: {
         code: 'VALIDATION',
-        message: err instanceof Error ? err.message : 'Error al actualizar estilos u horarios de la clase',
+        message: err instanceof Error ? err.message : tServerError('classes.attachSchedulesError', undefined, locale),
       },
     };
   }
@@ -551,7 +566,9 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // duplicated — only truly stale rows from before this edit need deleting.
   // class_styles has no surrogate id (PK is the composite class_id+style_id),
   // so stale rows are deleted by that composite key, not by an `id` column.
-  const oldStyleIds = (oldStyleRows ?? []).filter(r => r.style_id !== styleId).map(r => r.style_id);
+  const oldStyleIds = styleId !== null
+    ? (oldStyleRows ?? []).filter(r => r.style_id !== styleId).map(r => r.style_id)
+    : [];
   // Postgres `time` columns round-trip through PostgREST as "HH:MM:SS", but
   // the client only ever sends "HH:MM" — comparing the raw strings meant an
   // unchanged slot's key never matched its own DB row, so every save deleted
@@ -578,12 +595,12 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     return { ok: false, error: { code: 'VALIDATION', message: error.message } };
   }
 
-  revalidatePath('/dashboard/mis-clases');
-  revalidatePath(`/clases/${classId}`);
-  revalidatePath('/clases');
-  revalidatePath('/');
+  revalidateLocalizedPath('/dashboard/mis-clases');
+  revalidateLocalizedPath(`/clases/${classId}`);
+  revalidateLocalizedPath('/clases');
+  revalidateLocalizedPath('/');
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
-  redirect(cols.status === 'published' ? '/dashboard/mis-clases?published=1' : '/dashboard/mis-clases');
+  redirect(localizePath(cols.status === 'published' ? '/dashboard/mis-clases?published=1' : '/dashboard/mis-clases', locale));
 }

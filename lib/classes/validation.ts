@@ -1,4 +1,5 @@
 import type { ClassStatus, ClassType, Modality, PriceType } from '@/lib/types';
+import { tServerError } from '@/lib/i18n/actionErrors';
 import { DAY_MAP } from './helpers';
 import type { DbClassRow, DbClassSchedule } from './types';
 
@@ -118,88 +119,91 @@ export interface ValidateForPublishOptions {
   // start. See lib/classes/validation.test.ts's "editing an existing class"
   // block for the bug this guards against.
   isEdit?: boolean;
+  locale?: string;
 }
 
 export function validateForPublish(input: ClassValidationInput, options: ValidateForPublishOptions = {}): ValidationResult {
-  const { isEdit = false } = options;
+  const { isEdit = false, locale } = options;
+  const err = (key: string, params?: Record<string, string | number>) =>
+    tServerError(`classes.validation.${key}`, params, locale);
   const errors: FieldError[] = [];
 
   if (!input.title || !input.title.trim()) {
-    errors.push({ field: 'title', message: 'El título es obligatorio.' });
+    errors.push({ field: 'title', message: err('titleRequired') });
   }
   if (!input.style || !input.style.trim()) {
-    errors.push({ field: 'style', message: 'El estilo de baile es obligatorio.' });
+    errors.push({ field: 'style', message: err('styleRequired') });
   }
   if (!input.level || !input.level.trim()) {
-    errors.push({ field: 'level', message: 'El nivel es obligatorio.' });
+    errors.push({ field: 'level', message: err('levelRequired') });
   }
   if (!input.coverImage || !input.coverImage.trim()) {
-    errors.push({ field: 'coverImage', message: 'La imagen de portada es obligatoria para publicar.' });
+    errors.push({ field: 'coverImage', message: err('coverImageRequired') });
   }
 
   const slots = input.slots ?? [];
   if (slots.length === 0) {
-    errors.push({ field: 'schedule', message: 'Debes agregar al menos un horario.' });
+    errors.push({ field: 'schedule', message: err('scheduleRequired') });
   } else {
     if (input.recurrence === 'mensual') {
       const totalDays = slots.reduce((sum, s) => sum + (s.days?.length ?? 0), 0);
       if (totalDays === 0) {
-        errors.push({ field: 'schedule', message: 'Selecciona al menos un día de la semana.' });
+        errors.push({ field: 'schedule', message: err('scheduleDaysRequired') });
       }
     }
     for (const slot of slots) {
       if (slot.startTime && slot.endTime && slot.endTime <= slot.startTime) {
-        errors.push({ field: 'schedule', message: 'La hora de fin debe ser posterior a la hora de inicio.' });
+        errors.push({ field: 'schedule', message: err('scheduleEndAfterStart') });
       }
     }
   }
 
   if (!input.startDate) {
-    errors.push({ field: 'startDate', message: 'La fecha de inicio es obligatoria.' });
+    errors.push({ field: 'startDate', message: err('startDateRequired') });
   } else if (!isEdit && isPastDate(input.startDate)) {
-    errors.push({ field: 'startDate', message: 'La fecha de inicio no puede estar en el pasado.' });
+    errors.push({ field: 'startDate', message: err('startDatePast') });
   }
 
   if (input.recurrence === 'mensual' && input.startDate && input.endDate) {
     if (input.endDate < input.startDate) {
-      errors.push({ field: 'endDate', message: 'La fecha de fin debe ser igual o posterior a la fecha de inicio.' });
+      errors.push({ field: 'endDate', message: err('endDateBeforeStart') });
     }
   }
 
   if (input.priceType !== 'Gratis') {
     const price = toNumber(input.price);
     if (!input.price || Number.isNaN(price) || price <= 0) {
-      errors.push({ field: 'price', message: 'Ingresa un precio válido mayor a 0.' });
+      errors.push({ field: 'price', message: err('pricePositive') });
     } else if (input.offerPrice !== '' && input.offerPrice !== null && input.offerPrice !== undefined) {
       const offer = toNumber(input.offerPrice);
       if (!Number.isNaN(offer) && offer >= price) {
-        errors.push({ field: 'price', message: 'El precio de oferta debe ser menor al precio base.' });
+        errors.push({ field: 'price', message: err('offerPriceLower') });
       }
     }
   }
 
   if (input.fullDesc && input.fullDesc.length > MAX_FULL_DESC) {
-    errors.push({ field: 'fullDesc', message: `La descripción completa no puede superar ${MAX_FULL_DESC} caracteres.` });
+    errors.push({ field: 'fullDesc', message: err('fullDescMax', { max: MAX_FULL_DESC }) });
   }
 
   if (input.modality === 'Presencial') {
-    if (!input.address || !input.address.trim()) errors.push({ field: 'address', message: 'La dirección es obligatoria.' });
-    if (!input.city || !input.city.trim()) errors.push({ field: 'city', message: 'La ciudad es obligatoria.' });
-    if (!input.district || !input.district.trim()) errors.push({ field: 'district', message: 'El distrito es obligatorio.' });
+    if (!input.address || !input.address.trim()) errors.push({ field: 'address', message: err('addressRequired') });
+    if (!input.city || !input.city.trim()) errors.push({ field: 'city', message: err('cityRequired') });
+    if (!input.district || !input.district.trim()) errors.push({ field: 'district', message: err('districtRequired') });
   } else if (input.modality === 'Online') {
-    if (!input.accessLink || !input.accessLink.trim()) errors.push({ field: 'accessLink', message: 'El enlace de acceso es obligatorio.' });
+    if (!input.accessLink || !input.accessLink.trim()) errors.push({ field: 'accessLink', message: err('accessLinkRequired') });
   }
 
   if (input.superuserMode === 'assigned') {
     if (!input.assignedTeacherId || !input.assignedTeacherId.trim()) {
-      errors.push({ field: 'assignedTeacherId', message: 'Selecciona el profesor o academia al que se le asignará la clase.' });
+      errors.push({ field: 'assignedTeacherId', message: err('assignedTeacherRequired') });
     }
   } else if (input.superuserMode === 'external') {
     if (!input.externalOrganizerName || !input.externalOrganizerName.trim()) {
-      errors.push({ field: 'externalOrganizerName', message: 'Ingresa el nombre del organizador externo.' });
+      errors.push({ field: 'externalOrganizerName', message: err('externalOrganizerNameRequired') });
     }
     if (!input.externalInfoUrl || !/^https?:\/\//i.test(input.externalInfoUrl.trim())) {
-      errors.push({ field: 'externalInfoUrl', message: 'Ingresa un enlace oficial válido (https://...) para obtener más información.' });
+      errors.push({ field: 'externalInfoUrl', message: err('externalInfoUrlRequired') });
     }
   }
 

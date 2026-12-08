@@ -4,7 +4,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useSavedClass } from './useSavedClass';
 
 const mockPush = vi.fn();
-vi.mock('next/navigation', () => ({
+vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

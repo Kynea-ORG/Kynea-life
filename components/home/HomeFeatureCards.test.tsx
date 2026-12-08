@@ -1,7 +1,23 @@
 // @vitest-environment jsdom
-import { describe, expect, it, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { cleanup, render as rtlRender, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import homeMessages from '@/messages/es/home.json';
 import HomeFeatureCards from './HomeFeatureCards';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/',
+  redirect: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
+
+const render = (ui: React.ReactElement) =>
+  rtlRender(
+    <NextIntlClientProvider locale="es" messages={{ home: homeMessages }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 afterEach(cleanup);
 

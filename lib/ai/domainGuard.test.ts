@@ -1,6 +1,6 @@
 // lib/ai/domainGuard.test.ts
 import { describe, it, expect } from 'vitest';
-import { checkQueryDomain } from './domainGuard';
+import { checkQueryDomain, extractStyleTerms } from './domainGuard';
 
 describe('checkQueryDomain', () => {
   it('detecta consultas de programación y tecnología como fuera de dominio', () => {
@@ -60,13 +60,68 @@ describe('checkQueryDomain', () => {
     expect(checkQueryDomain('clases de salsa para gente de sistemas').isDefinitelyOutOfDomain).toBe(false);
   });
 
-  it('respeta estilos pasados dinámicamente desde el catálogo', () => {
+  it('respeta estilos pasados dinámicamente desde el catálogo (strings y objetos DbDanceStyle)', () => {
     expect(checkQueryDomain('clase de dancehall queen', ['Dancehall']).isDefinitelyOutOfDomain).toBe(false);
     expect(checkQueryDomain('taller de waacking intensivo', ['Waacking']).isDefinitelyOutOfDomain).toBe(false);
+
+    const dbStyles = [
+      {
+        name: 'Vals Vienés',
+        slug: 'vals-vienes',
+        translations: { en: 'Viennese Waltz', pt: 'Valsa Vienense' },
+      },
+      {
+        name: 'Pasodoble',
+        slug: 'paso-doble',
+        translations: { en: 'Paso Doble', pt: 'Paso Doble' },
+      },
+    ];
+
+    expect(extractStyleTerms(dbStyles)).toEqual(
+      expect.arrayContaining(['vals vienes', 'vals-vienes', 'viennese waltz', 'valsa vienense', 'pasodoble', 'paso-doble', 'paso doble']),
+    );
+    // Reconoce name, slug y traducciones en/pt incluso junto a términos fuera de dominio
+    expect(checkQueryDomain('viennese waltz react app', dbStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('valsa vienense programacao', dbStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('vals-vienes sql', dbStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('paso doble python', dbStyles).isDefinitelyOutOfDomain).toBe(false);
+    // Sigue rechazando fuera de dominio si no menciona ningún estilo activo
+    expect(checkQueryDomain('react app sql python', dbStyles).isDefinitelyOutOfDomain).toBe(true);
+  });
+
+  it('usa límites de palabra para evitar falsos positivos en subcadenas (bootstrap/tap, taxes/axe, warehouse/house, intervals/vals)', () => {
+    const shortStyles = [
+      { name: 'Tap', slug: 'tap', translations: { en: 'Tap', pt: 'Sapateado' } },
+      { name: 'Axé', slug: 'axe', translations: { en: 'Axe', pt: 'Axé' } },
+      { name: 'House', slug: 'house', translations: { en: 'House', pt: 'House' } },
+      { name: 'Vals', slug: 'vals', translations: { en: 'Waltz', pt: 'Valsa' } },
+    ];
+
+    expect(checkQueryDomain('bootstrap css frontend tutorial', shortStyles).isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('calculate taxes in python', shortStyles).isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('data warehouse sql architecture', shortStyles).isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('math intervals calculus integral', shortStyles).isDefinitelyOutOfDomain).toBe(true);
+
+    // Pero sí reconoce los estilos cuando aparecen como palabras completas
+    expect(checkQueryDomain('clases de tap para principiantes', shortStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('aulas de axé', shortStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('house beginners class', shortStyles).isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('vals peruano', shortStyles).isDefinitelyOutOfDomain).toBe(false);
   });
 
   it('retorna false para consultas vacías o neutrales', () => {
     expect(checkQueryDomain('').isDefinitelyOutOfDomain).toBe(false);
     expect(checkQueryDomain('   ').isDefinitelyOutOfDomain).toBe(false);
+  });
+
+  it('soporta consultas en inglés y portugués (dentro y fuera de dominio)', () => {
+    expect(checkQueryDomain('beginner salsa dance classes after work').isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('aulas de dança contemporânea para iniciantes').isDefinitelyOutOfDomain).toBe(false);
+    expect(checkQueryDomain('aulas de samba e forró').isDefinitelyOutOfDomain).toBe(false);
+
+    expect(checkQueryDomain('how to cook lasagna recipe').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('web development programming tutorial').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('receita de bolo de chocolate').isDefinitelyOutOfDomain).toBe(true);
+    expect(checkQueryDomain('como fazer programacao web').isDefinitelyOutOfDomain).toBe(true);
   });
 });

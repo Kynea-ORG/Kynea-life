@@ -234,6 +234,41 @@ describe('OpenAI Client (Agnostic / GPT-6 Luna & text-embedding-3-small)', () =>
       expect(result?.filters.level).toBeNull();
       expect(result?.filters.ageGroup).toBe('Adultos');
     });
+
+    it('sanitiza respuesta isOutOfDomain con summary localizado (alineado con gemini)', async () => {
+      process.env.AI_API_KEY = 'sk-mock-key';
+      process.env.AI_PROVIDER = 'openai';
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  isOutOfDomain: true,
+                  filters: { style: 'Salsa', district: 'Miraflores' },
+                  semanticQuery: 'pizza',
+                  aiSummary: 'wrong',
+                  matchBadges: ['Foo'],
+                  isDirectProfileSearch: true,
+                  profileTarget: { name: 'X', role: 'profesor' },
+                }),
+              },
+            },
+          ],
+        }),
+      } as Response);
+
+      const result = await parseSearchQuery('best pizza nearby', { locale: 'en' });
+      expect(result?.isOutOfDomain).toBe(true);
+      expect(result?.filters).toEqual({});
+      expect(result?.semanticQuery).toBe('');
+      expect(result?.matchBadges).toEqual([]);
+      expect(result?.isDirectProfileSearch).toBe(false);
+      expect(result?.profileTarget).toBeNull();
+      expect(result?.aiSummary).toContain('Kynea is a platform dedicated to dance');
+    });
   });
 
   describe('generateDynamicDaySuggestions', () => {

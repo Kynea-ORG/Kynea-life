@@ -1,22 +1,59 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
 import { safeRedirectPath } from '@/lib/utils';
+import { extractLocaleFromPath, isAppLocale, localizePath, stripLocaleFromPath } from '@/lib/i18n/paths';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { NextResponse } from 'next/server';
 
 const VALID_ROLES = new Set(['alumno', 'profesor', 'academia']);
+
+function getCookieValue(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get('cookie');
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const eqIndex = trimmed.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = trimmed.slice(0, eqIndex).trim();
+    if (key !== name) continue;
+    const rawValue = trimmed.slice(eqIndex + 1).trim();
+    try {
+      return decodeURIComponent(rawValue);
+    } catch {
+      return rawValue;
+    }
+  }
+  return null;
+}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '';
   const roleParam = searchParams.get('role') ?? '';
+  const localeParam = searchParams.get('locale');
 
   // `next` bypasses role resolution entirely (email confirm / password reset
   // flows, below) — `redirect` is a DIFFERENT param: where to land AFTER the
   // normal role-resolution logic finishes (e.g. the class a user was trying
   // to contact when the login/registro gate sent them here via Google).
   const safePath = safeRedirectPath(next);
-  const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const rawRedirectTarget = safeRedirectPath(searchParams.get('redirect'));
+  const safePathLocale = safePath ? extractLocaleFromPath(safePath.split(/[?#]/)[0] || '/') : null;
+  const rawRedirectLocale = rawRedirectTarget
+    ? extractLocaleFromPath(rawRedirectTarget.split(/[?#]/)[0] || '/')
+    : null;
+  const cookieLocale = getCookieValue(request, 'NEXT_LOCALE');
+  const locale: AppLocale = isAppLocale(localeParam)
+    ? localeParam
+    : safePathLocale?.hasPrefix
+      ? safePathLocale.locale
+      : rawRedirectLocale?.hasPrefix
+        ? rawRedirectLocale.locale
+        : isAppLocale(cookieLocale)
+          ? cookieLocale
+          : DEFAULT_LOCALE;
+  const redirectTarget = rawRedirectTarget ? stripLocaleFromPath(rawRedirectTarget) : null;
   // Only accept known roles — ignore anything else
   const incomingRole = VALID_ROLES.has(roleParam) ? roleParam : null;
 
@@ -26,10 +63,10 @@ export async function GET(request: Request) {
     if (!error) {
       // Email confirmation / password reset flows — go straight to destination
       if (safePath) {
-        const dest = safePath.startsWith('/reset-password')
-          ? `${origin}/reset-password?recovery=1`
-          : `${origin}${safePath}`;
-        return NextResponse.redirect(dest);
+        const targetPath = safePath.startsWith('/reset-password') || extractLocaleFromPath(safePath).pathWithoutLocale.startsWith('/reset-password')
+          ? '/reset-password?recovery=1'
+          : safePath;
+        return NextResponse.redirect(`${origin}${localizePath(targetPath, locale)}`);
       }
 
       const { data: { user } } = await supabase.auth.getUser();
@@ -49,39 +86,45 @@ export async function GET(request: Request) {
               .update({ role: incomingRole })
               .eq('id', user.id);
 
-            // Sync role to user_metadata so proxy.ts can read it without a DB query.
-            await supabase.auth.updateUser({ data: { role: incomingRole } });
+            // Sync role (and locale) to user_metadata so proxy.ts and auth emails know them.
+            await supabase.auth.updateUser({ data: { role: incomingRole, locale } });
 
             // Every role goes through /onboarding on first signup — alumno gets
             // a short intro carousel, profesor/academia the full wizard.
             // redirectTarget (e.g. the class the user was trying to contact) rides along.
+            const onboardingPath = localizePath('/onboarding', locale);
             const onboardingUrl = redirectTarget
-              ? `${origin}/onboarding?new=1&redirect=${encodeURIComponent(redirectTarget)}`
-              : `${origin}/onboarding?new=1`;
+              ? `${origin}${onboardingPath}?new=1&redirect=${encodeURIComponent(redirectTarget)}`
+              : `${origin}${onboardingPath}?new=1`;
             return NextResponse.redirect(onboardingUrl);
           }
 
           // New user came from /login (no role) — must choose role first
+          const completarPath = localizePath('/completar-registro', locale);
           const completarUrl = redirectTarget
-            ? `${origin}/completar-registro?redirect=${encodeURIComponent(redirectTarget)}`
-            : `${origin}/completar-registro`;
+            ? `${origin}${completarPath}?redirect=${encodeURIComponent(redirectTarget)}`
+            : `${origin}${completarPath}`;
           return NextResponse.redirect(completarUrl);
         }
 
         // Existing user with a role — redirect to their area, or back to
         // whatever they were trying to do (e.g. the login gate on a class
         // contact modal) when a redirectTarget is present.
-        const dest = redirectTarget ?? (profile.role === 'alumno' ? '/clases' : '/dashboard');
+        const dest = localizePath(
+          redirectTarget ?? (profile.role === 'alumno' ? '/clases' : '/dashboard'),
+          locale,
+        );
         // If they came from /registro with a different role, warn them they already have an account
         const notice = roleMismatchNotice(incomingRole, profile.role);
         // `login=1` is a one-shot flag for LoginSuccessListener (mounted in
         // app/layout.tsx) to fire trackLoginSuccess once — this route runs
         // server-side and has no dataLayer access of its own.
-        const params = new URLSearchParams({ login: '1' });
-        if (notice) params.set('notice', notice);
-        return NextResponse.redirect(`${origin}${dest}?${params.toString()}`);
+        const redirectUrl = new URL(dest, origin);
+        redirectUrl.searchParams.set('login', '1');
+        if (notice) redirectUrl.searchParams.set('notice', notice);
+        return NextResponse.redirect(redirectUrl.toString());
       }
     }
   }
-  return NextResponse.redirect(`${origin}/login?error=link_invalido`);
+  return NextResponse.redirect(`${origin}${localizePath('/login?error=link_invalido', locale)}`);
 }

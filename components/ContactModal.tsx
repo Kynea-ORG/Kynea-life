@@ -1,12 +1,14 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import { X, MessageCircle, Phone, Check } from 'lucide-react';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import { InstagramIcon } from '@/components/icons/SocialIcons';
 import { DanceClass } from '@/lib/types';
 import { buildWhatsAppMessage, buildInstagramUrl, formatSocialHandle } from '@/lib/utils';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { classUrl } from '@/lib/classes/helpers';
 import { trackGenerateLead, trackAuthCtaClick } from '@/lib/analytics';
 
@@ -15,6 +17,7 @@ import { trackGenerateLead, trackAuthCtaClick } from '@/lib/analytics';
 // variantes de este modal. Desktop: tarjeta centrada 2 columnas. Mobile:
 // bottom sheet. Ambas se montan siempre; Tailwind decide cuál se muestra.
 function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }) {
+  const t = useTranslations('booking.registerGate');
   const [closing, setClosing] = useState(false);
   const handleClose = () => {
     setClosing(true);
@@ -40,7 +43,7 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
           <div className="flex-1 p-12 flex flex-col justify-center relative min-w-0">
             <button
               onClick={handleClose}
-              aria-label="Cerrar"
+              aria-label={t('close')}
               className="absolute top-6 right-6 w-9 h-9 rounded-full bg-neutral-100 flex items-center justify-center hover:bg-neutral-200 transition-colors active:scale-90"
             >
               <X className="w-4 h-4 text-neutral-900" />
@@ -49,10 +52,10 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
             <VerifiedBadge className="text-[11px] font-bold text-pink-600 uppercase tracking-wide mb-3.5" iconClassName="w-[13px] h-[13px]" />
 
             <h1 className="text-[32px] font-black text-neutral-900 tracking-tight leading-[1.08] mb-3.5">
-              Contacta a tu profesor
+              {t('title')}
             </h1>
             <p className="font-figtree text-[15px] text-neutral-600 leading-[1.55] mb-6 max-w-[380px]">
-              Crea una cuenta o inicia sesión para ver el contacto del profesor y coordinar directamente.
+              {t('subtitle')}
             </p>
 
             <div className="flex items-center gap-3.5 bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-3.5 mb-7 max-w-[380px]">
@@ -75,14 +78,14 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
                 onClick={() => { trackAuthCtaClick({ action: 'registro', location: 'contact_modal_desktop' }); onClose(); }}
                 className="flex-1 text-center py-[15px] rounded-xl border border-neutral-900 text-white font-extrabold text-[15px] bg-primary hover:bg-primary-dark transition-colors active:scale-[0.97]"
               >
-                Registrarme gratis
+                {t('registerFree')}
               </Link>
               <Link
                 href={`/login?redirect=${classUrl(cls)}`}
                 onClick={() => { trackAuthCtaClick({ action: 'login', location: 'contact_modal_desktop' }); onClose(); }}
                 className="flex-1 text-center py-[15px] rounded-xl border border-neutral-900 bg-white text-neutral-900 font-extrabold text-[15px] hover:bg-neutral-50 transition-colors active:scale-[0.97]"
               >
-                Iniciar sesión
+                {t('login')}
               </Link>
             </div>
           </div>
@@ -107,7 +110,7 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
           <div className="flex justify-end mb-1.5">
             <button
               onClick={handleClose}
-              aria-label="Cerrar"
+              aria-label={t('close')}
               className="w-9 h-9 rounded-full bg-white flex items-center justify-center active:scale-90 transition-transform"
             >
               <X className="w-4 h-4 text-neutral-900" />
@@ -115,10 +118,10 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
           </div>
 
           <h1 className="text-[26px] font-black text-[#250433] tracking-tight text-center leading-[1.1] mt-2 mb-4.5 transition-[opacity,transform] duration-[450ms] ease-out starting:opacity-0 starting:translate-y-2">
-            Contacta a tu profesor
+            {t('title')}
           </h1>
           <p className="font-figtree text-[14.5px] text-[#340348] leading-[1.55] text-center mb-5">
-            <b className="text-[#250433]">Crea una cuenta o inicia sesión para ver el contacto del profesor y coordinar directamente.</b>
+            <b className="text-[#250433]">{t('subtitle')}</b>
           </p>
 
           <div className="flex items-center gap-3.5 bg-white/55 backdrop-blur-[10px] rounded-xl px-4 py-3.5 mb-5">
@@ -146,14 +149,14 @@ function RegisterGate({ cls, onClose }: { cls: DanceClass; onClose: () => void }
               onClick={() => { trackAuthCtaClick({ action: 'registro', location: 'contact_modal_mobile' }); onClose(); }}
               className="w-full text-center py-[15px] rounded-xl border border-neutral-900 text-white font-extrabold text-[15px] bg-primary active:scale-[0.97] transition-colors"
             >
-              Registrarme gratis
+              {t('registerFree')}
             </Link>
             <Link
               href={`/login?redirect=${classUrl(cls)}`}
               onClick={() => { trackAuthCtaClick({ action: 'login', location: 'contact_modal_mobile' }); onClose(); }}
               className="w-full text-center py-[15px] rounded-xl border border-neutral-900 bg-white text-neutral-900 font-extrabold text-[15px] active:scale-[0.97] transition-colors"
             >
-              Iniciar sesión
+              {t('login')}
             </Link>
           </div>
         </div>
@@ -170,14 +173,16 @@ interface ContactModalProps {
 }
 
 export default function ContactModal({ cls, onClose, isLoggedIn = false, contactType = 'whatsapp' }: ContactModalProps) {
+  const locale = useLocale();
   if (!isLoggedIn) {
     return <RegisterGate cls={cls} onClose={onClose} />;
   }
 
+  const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const hasWhatsapp = !!cls.teacher.whatsapp;
   const hasInstagram = !!cls.teacher.instagram;
   const whatsappUrl = hasWhatsapp
-    ? buildWhatsAppMessage(cls.style, cls.startDate, cls.teacher.whatsapp)
+    ? buildWhatsAppMessage(styleLabel, cls.startDate, cls.teacher.whatsapp, locale)
     : '';
   const instagramUrl = hasInstagram ? buildInstagramUrl(cls.teacher.instagram) : '';
   const instagramHandle = hasInstagram ? formatSocialHandle(cls.teacher.instagram, 'instagram') : '';
@@ -210,6 +215,7 @@ function ExistingGate({
   instagramUrl: string;
   instagramHandle: string;
 }) {
+  const t = useTranslations('booking.contactModal');
   const [closing, setClosing] = useState(false);
   const handleClose = () => {
     setClosing(true);
@@ -238,8 +244,8 @@ function ExistingGate({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-4">
-          <h2 className="text-[20px] font-bold text-neutral-900">Contactar al profesor</h2>
-          <button onClick={handleClose} className="p-2 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
+          <h2 className="text-[20px] font-bold text-neutral-900">{t('title')}</h2>
+          <button onClick={handleClose} aria-label={t('close')} className="p-2 hover:bg-neutral-100 rounded-md transition-colors active:scale-90">
             <X className="w-5 h-5 text-neutral-400" />
           </button>
         </div>
@@ -265,14 +271,14 @@ function ExistingGate({
 
             <div className="bg-amber-bg border border-amber rounded-xl p-4 mb-5">
               <p className="text-[14px] font-semibold text-amber-text mb-1">
-                {contactType === 'instagram' ? 'Instagram no disponible' : 'WhatsApp no disponible'}
+                {contactType === 'instagram' ? t('instagramUnavailable') : t('whatsappUnavailable')}
               </p>
               <p className="text-[13px] text-amber-text leading-relaxed">
-                Este profesor aún no ha agregado su {contactType === 'instagram' ? 'Instagram' : 'número de WhatsApp'}. Intenta más tarde o explora otras clases similares.
+                {contactType === 'instagram' ? t('noContactDescInstagram') : t('noContactDescWhatsapp')}
               </p>
             </div>
 
-            <button onClick={handleClose} className="w-full btn-outline">Entendido</button>
+            <button onClick={handleClose} className="w-full btn-outline">{t('understood')}</button>
           </div>
         ) : (
           /* ── Logueado + tiene contacto (fallback — normalmente abre directo) ── */
@@ -298,7 +304,7 @@ function ExistingGate({
                 <div className="bg-pink-50 border border-pink-100 rounded-xl p-4 mb-5">
                   <div className="flex items-center gap-2 mb-1">
                     <InstagramIcon className="w-4 h-4 text-instagram" />
-                    <span className="text-[13px] font-semibold text-instagram">Instagram del profesor</span>
+                    <span className="text-[13px] font-semibold text-instagram">{t('teacherInstagram')}</span>
                   </div>
                   <p className="text-[20px] font-bold text-neutral-900">{instagramHandle}</p>
                 </div>
@@ -310,7 +316,7 @@ function ExistingGate({
                   className="w-full flex items-center justify-center gap-2 bg-instagram hover:bg-instagram-dark text-white font-bold py-3.5 rounded-btn transition-colors active:scale-[0.97]"
                 >
                   {confirmed ? <Check className="w-5 h-5 animate-fade-in" /> : <InstagramIcon className="w-5 h-5" />}
-                  {confirmed ? 'Abriendo…' : 'Abrir Instagram'}
+                  {confirmed ? t('opening') : t('openInstagram')}
                 </a>
               </>
             ) : (
@@ -318,7 +324,7 @@ function ExistingGate({
                 <div className="bg-green-bg border border-green-bg rounded-xl p-4 mb-5">
                   <div className="flex items-center gap-2 mb-1">
                     <Phone className="w-4 h-4 text-green-text" />
-                    <span className="text-[13px] font-semibold text-green-text">WhatsApp del profesor</span>
+                    <span className="text-[13px] font-semibold text-green-text">{t('teacherWhatsapp')}</span>
                   </div>
                   <p className="text-[20px] font-bold text-neutral-900">{cls.teacher.whatsapp}</p>
                 </div>
@@ -330,7 +336,7 @@ function ExistingGate({
                   className="w-full flex items-center justify-center gap-2 bg-whatsapp hover:bg-whatsapp-dark text-white font-bold py-3.5 rounded-btn transition-colors active:scale-[0.97]"
                 >
                   {confirmed ? <Check className="w-5 h-5 animate-fade-in" /> : <MessageCircle className="w-5 h-5" />}
-                  {confirmed ? 'Abriendo…' : 'Abrir WhatsApp'}
+                  {confirmed ? t('opening') : t('openWhatsapp')}
                 </a>
               </>
             )}

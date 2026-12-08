@@ -1,6 +1,22 @@
 import { createServerClient } from '@supabase/ssr';
+import createIntlMiddleware from 'next-intl/middleware';
 import { NextResponse, type NextRequest } from 'next/server';
+import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
+import {
+  extractLocaleFromPath,
+  isAppLocale,
+  isNonLocalizedPath,
+  localizePath,
+} from '@/lib/i18n/paths';
 import { authRateLimiter, searchAiRateLimiter, checkRateLimit } from '@/lib/ratelimit';
+
+const handleI18nRouting = createIntlMiddleware(routing);
+
+type CookieToSet = {
+  name: string;
+  value: string;
+  options?: Parameters<NextResponse['cookies']['set']>[2];
+};
 
 function getClientIp(request: NextRequest): string {
   const realIp = request.headers.get('x-real-ip');
@@ -15,10 +31,95 @@ function getClientIp(request: NextRequest): string {
   return '127.0.0.1';
 }
 
+function resolveActiveLocale(intlResponse: NextResponse, fallbackLocale: AppLocale): AppLocale {
+  const headerLocale = intlResponse.headers.get('x-middleware-request-x-next-intl-locale');
+  if (isAppLocale(headerLocale)) return headerLocale;
+
+  const location = intlResponse.headers.get('location');
+  if (location) {
+    try {
+      const { locale } = extractLocaleFromPath(new URL(location).pathname);
+      return locale;
+    } catch {
+      // ignore malformed location header
+    }
+  }
+
+  return fallbackLocale;
+}
+
+const RATE_LIMIT_MESSAGES: Record<AppLocale, { auth: string; search: string }> = {
+  es: {
+    auth: 'Demasiadas solicitudes. Por favor espera unos momentos antes de intentar nuevamente.',
+    search: 'Has realizado demasiadas búsquedas en poco tiempo. Por favor espera unos momentos antes de intentar nuevamente.',
+  },
+  en: {
+    auth: 'Too many requests. Please wait a moment before trying again.',
+    search: 'You have made too many searches in a short time. Please wait a moment before trying again.',
+  },
+  pt: {
+    auth: 'Muitas solicitações. Por favor, aguarde alguns instantes antes de tentar novamente.',
+    search: 'Você fez muitas buscas em pouco tempo. Por favor, aguarde alguns instantes antes de tentar novamente.',
+  },
+};
+
+function parseAcceptLanguage(header: string | null): AppLocale | null {
+  if (!header) return null;
+  const candidates = header
+    .split(',')
+    .map(part => {
+      const [rawTag, ...params] = part.trim().split(';');
+      const tag = rawTag?.trim().toLowerCase() ?? '';
+      let q = 1;
+      for (const param of params) {
+        const match = /^q=([0-9.]+)$/i.exec(param.trim());
+        if (match) {
+          const parsed = Number.parseFloat(match[1]);
+          if (Number.isFinite(parsed)) q = parsed;
+        }
+      }
+      return { base: tag.split('-')[0], q };
+    })
+    .filter(c => c.base && c.q > 0)
+    .sort((a, b) => b.q - a.q);
+
+  for (const { base } of candidates) {
+    if (isAppLocale(base)) return base;
+  }
+  return null;
+}
+
+function detectRequestLocale(
+  request: NextRequest,
+  pathLocale: AppLocale,
+  hasPathPrefix: boolean,
+): AppLocale {
+  if (hasPathPrefix) return pathLocale;
+  const cookieLocale = request.cookies.get('NEXT_LOCALE')?.value;
+  if (isAppLocale(cookieLocale)) return cookieLocale;
+  return parseAcceptLanguage(request.headers.get('accept-language')) ?? DEFAULT_LOCALE;
+}
+
+function copyResponseCookies(from: NextResponse, to: NextResponse): NextResponse {
+  for (const cookie of from.cookies.getAll()) {
+    to.cookies.set(cookie);
+  }
+  return to;
+}
+
+function applyCookies(response: NextResponse, cookies: CookieToSet[]): NextResponse {
+  for (const { name, value, options } of cookies) {
+    response.cookies.set(name, value, options);
+  }
+  return response;
+}
+
 // Next.js 16: middleware.ts is deprecated and renamed to proxy.ts.
 // The exported function must be named `proxy`.
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const { locale: pathLocale, hasPrefix: hasPathPrefix, pathWithoutLocale } = extractLocaleFromPath(path);
+  const requestLocale = detectRequestLocale(request, pathLocale, hasPathPrefix);
 
   // Rate limiting en rutas sensibles de autenticación (ignora prefetching de Next.js)
   const isPrefetch =
@@ -27,10 +128,10 @@ export async function proxy(request: NextRequest) {
     request.headers.has('next-router-prefetch');
 
   const isAuthRoute =
-    path === '/login' ||
-    path === '/registro' ||
-    path === '/confirmar-email' ||
-    path.startsWith('/auth');
+    pathWithoutLocale === '/login' ||
+    pathWithoutLocale === '/registro' ||
+    pathWithoutLocale === '/confirmar-email' ||
+    pathWithoutLocale.startsWith('/auth');
 
   if (isAuthRoute && !isPrefetch) {
     const ip = getClientIp(request);
@@ -38,7 +139,7 @@ export async function proxy(request: NextRequest) {
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
-        'Demasiadas solicitudes. Por favor espera unos momentos antes de intentar nuevamente.',
+        RATE_LIMIT_MESSAGES[requestLocale].auth,
         {
           status: 429,
           headers: {
@@ -51,7 +152,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Rate limiting estricto para búsquedas con IA (/resultados)
-  const isSearchRoute = path === '/resultados';
+  const isSearchRoute = pathWithoutLocale === '/resultados';
   if (isSearchRoute && !isPrefetch) {
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
@@ -61,7 +162,7 @@ export async function proxy(request: NextRequest) {
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
-        'Has realizado demasiadas búsquedas en poco tiempo. Por favor espera unos momentos antes de intentar nuevamente.',
+        RATE_LIMIT_MESSAGES[requestLocale].search,
         {
           status: 429,
           headers: {
@@ -73,29 +174,35 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // Rutas técnicas fuera de app/[locale]/ (API, OAuth callback, RSS, SEO files)
+  if (isNonLocalizedPath(path)) {
+    return NextResponse.next({ request });
+  }
+
   // Landing "próximamente" gate: only set COMING_SOON_MODE=true in Vercel's
   // Production env scope (kynea.dance). Leaving it unset in dev/preview keeps
   // those environments fully open. Toggle off in Vercel to launch for real.
   if (process.env.COMING_SOON_MODE === 'true') {
-    if (path.startsWith('/api/')) {
-      return NextResponse.next({ request });
+    if (pathWithoutLocale !== '/coming-soon') {
+      const rewriteHeaders = new Headers(request.headers);
+      rewriteHeaders.set('X-NEXT-INTL-LOCALE', requestLocale);
+      return NextResponse.rewrite(new URL(`/${requestLocale}/coming-soon`, request.url), {
+        request: { headers: rewriteHeaders },
+      });
     }
-    if (path !== '/coming-soon') {
-      return NextResponse.rewrite(new URL('/coming-soon', request.url));
-    }
-    return NextResponse.next({ request });
+    return handleI18nRouting(request);
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   // If Supabase env vars are missing (e.g. preview deploys without secrets),
-  // skip auth checks entirely so the app still renders public routes.
+  // skip auth checks entirely so the app still renders public localized routes.
   if (!url || !key) {
-    return NextResponse.next({ request });
+    return handleI18nRouting(request);
   }
 
-  let supabaseResponse = NextResponse.next({ request });
+  const supabaseCookies: CookieToSet[] = [];
 
   const supabase = createServerClient(url, key, {
     cookies: {
@@ -103,28 +210,39 @@ export async function proxy(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value)
-        );
-        supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
+        cookiesToSet.forEach(({ name, value, options }) => {
+          request.cookies.set(name, value);
+          supabaseCookies.push({ name, value, options });
+        });
       },
     },
   });
 
-  // getUser() verifies JWT against Supabase auth server (more secure than getSession)
+  // getUser() verifies JWT against Supabase auth server (more secure than getSession).
+  // Runs before handleI18nRouting so any refreshed cookies mutated on `request.cookies`
+  // are carried into next-intl's forwarded request headers, and then re-applied onto
+  // whichever NextResponse (rewrite, next, or redirect) is returned.
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const intlResponse = handleI18nRouting(request);
+  const activeLocale = resolveActiveLocale(intlResponse, pathLocale);
+
   // Protect /dashboard, /onboarding, /completar-registro and /convertir-academia
   // (a profesor-only dashboard action, but a top-level route — see
-  // app/convertir-academia — so it doesn't inherit the dashboard sidebar
-  // layout) — redirect to /login if not authenticated
-  if ((path.startsWith('/dashboard') || path.startsWith('/onboarding') || path.startsWith('/completar-registro') || path.startsWith('/convertir-academia')) && !user) {
-    return NextResponse.redirect(new URL('/login', request.url));
+  // app/[locale]/convertir-academia — so it doesn't inherit the dashboard sidebar
+  // layout) — redirect to localized /login if not authenticated
+  if (
+    (pathWithoutLocale.startsWith('/dashboard') ||
+      pathWithoutLocale.startsWith('/onboarding') ||
+      pathWithoutLocale.startsWith('/completar-registro') ||
+      pathWithoutLocale.startsWith('/convertir-academia')) &&
+    !user
+  ) {
+    const redirectRes = NextResponse.redirect(new URL(localizePath('/login', activeLocale), request.url));
+    copyResponseCookies(intlResponse, redirectRes);
+    return applyCookies(redirectRes, supabaseCookies);
   }
 
   // Enforce onboarding: authenticated users who haven't completed it can only access
@@ -137,17 +255,21 @@ export async function proxy(request: NextRequest) {
       '/confirmar-email', '/completar-registro', '/reset-password',
       '/terminos', '/_next',
     ];
-    const isAllowed = path === '/' || ONBOARDING_FREE.some(p => path.startsWith(p));
+    const isAllowed =
+      pathWithoutLocale === '/' ||
+      ONBOARDING_FREE.some(p => pathWithoutLocale.startsWith(p));
     if (!isAllowed) {
-      return NextResponse.redirect(new URL('/onboarding', request.url));
+      const redirectRes = NextResponse.redirect(new URL(localizePath('/onboarding', activeLocale), request.url));
+      copyResponseCookies(intlResponse, redirectRes);
+      return applyCookies(redirectRes, supabaseCookies);
     }
   }
 
-  return supabaseResponse;
+  return applyCookies(intlResponse, supabaseCookies);
 }
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)',
   ],
 };

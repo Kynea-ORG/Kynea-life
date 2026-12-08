@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "notFoundTitle": "Class not found — Kynea",
+    "title": "{title} — {style} in {city} | Kynea",
+    "fallbackDescription": "{style} class in {city} with {teacher}. Book your spot on Kynea."
+  },
+  "breadcrumbs": {
+    "ariaLabel": "Breadcrumb",
+    "home": "Home",
+    "classes": "Classes"
+  },
+  "actions": {
+    "back": "Back",
+    "share": "Share",
+    "shareAria": "Share class",
+    "shareText": "{title} on Kynea",
+    "save": "Save",
+    "saveClass": "Save class",
+    "saved": "Saved",
+    "copiedLink": "Link copied",
+    "moreInfo": "More information",
+    "moreInfoShort": "More info",
+    "moreInfoOfficial": "More info on official channel",
+    "viewOfficialChannel": "View official channel",
+    "viewTeacherProfile": "View teacher profile",
+    "viewAcademyProfile": "View academy profile",
+    "moreOfStyle": "More {style}",
+    "howToGetThere": "Get directions",
+    "website": "Website",
+    "readMore": "Read more",
+    "readLess": "Read less",
+    "showLess": "Show less",
+    "showAllPoints": "Show all {count} points",
+    "viewSchedule": "View schedule",
+    "hideSchedule": "Hide schedule",
+    "viewLocation": "View location: {venue}"
+  },
+  "status": {
+    "finished": "Finished",
+    "noSpots": "Sold out",
+    "opening": "Opening…",
+    "trialFree": "1st class free",
+    "trialFreeShort": "1st class free",
+    "onlineLive": "Live online"
+  },
+  "expired": {
+    "title": "This class has already ended",
+    "titleWithDate": "This class ended on {date}",
+    "description": "The scheduled dates for this workshop or course have concluded. You can contact the teacher directly for upcoming editions or explore similar classes."
+  },
+  "header": {
+    "by": "by",
+    "levelPrefix": "{level} level",
+    "teacherRole": "Teacher",
+    "academyRole": "Academy",
+    "experience": "{exp} of experience",
+    "experienceOver10": "10+ years",
+    "experienceYear": "{count} year",
+    "experienceYears": "{count} years",
+    "classesCount": "{count} classes",
+    "externalOrganizerBadge": "Organizer · Informational listing",
+    "externalOrganizerSub": "External organizer · Informational listing",
+    "externalOrganizerNotice": "This activity is shared for informational purposes by Kynea. For registration, inquiries, or updated details, visit the organizer's official channel."
+  },
+  "sections": {
+    "aboutClass": "About this class",
+    "essentials": "The essentials",
+    "whatYouLearn": "What you'll learn",
+    "forWhom": "Who is it for?",
+    "requirements": "Requirements",
+    "whatToBring": "What to bring",
+    "beforeYouGo": "Before you go",
+    "schedule": "Schedule",
+    "where": "Location",
+    "aboutTeacher": "About the teacher",
+    "aboutAcademy": "About the academy",
+    "organizedBy": "Organized by",
+    "summary": "Summary"
+  },
+  "prep": {
+    "requirementsUpper": "REQUIREMENTS",
+    "whatToBringUpper": "WHAT TO BRING",
+    "forWhomUpper": "WHO IT'S FOR",
+    "footwear": "Footwear",
+    "clothing": "Clothing"
+  },
+  "schedule": {
+    "startsLabel": "STARTS",
+    "startedLabel": "STARTED",
+    "endedLabel": "ENDED",
+    "statusLabel": "STATUS",
+    "scheduleLabel": "SCHEDULE",
+    "locationLabel": "LOCATION",
+    "modalityLabel": "MODALITY",
+    "startsOn": "Starts {date}",
+    "startsShort": "Starts {date}",
+    "startedOn": "Started {date}",
+    "endedOn": "Ended {date}",
+    "classEnded": "Class ended",
+    "until": "Until {date}",
+    "dateRange": "From {start} to {end}",
+    "moreSlots": "+{count} more",
+    "moreScheduleOne": "+{count} time slot",
+    "moreScheduleMany": "+{count} time slots",
+    "classDaysAria": "Class days",
+    "durationMinutes": "{m} min per session",
+    "durationHour": "1 hour per session",
+    "durationHours": "{h} hours per session",
+    "durationHoursMinutes": "{h} hr {m} min per session",
+    "directContactTeacher": "Direct contact with the teacher",
+    "directContactAcademy": "Direct contact with the academy",
+    "contactBoth": "Via WhatsApp or Instagram",
+    "contactInstagram": "Via Instagram",
+    "contactWhatsapp": "Via WhatsApp",
+    "spotsAvailableOne": "{count} spot available",
+    "spotsAvailableMany": "{count} spots available",
+    "spotsLabel": "spots available",
+    "spotsOf": "of {max}"
+  },
+  "weekdays": {
+    "initials": {
+      "Lunes": "M",
+      "Martes": "T",
+      "Miércoles": "W",
+      "Jueves": "T",
+      "Viernes": "F",
+      "Sábado": "S",
+      "Domingo": "S"
+    }
+  },
+  "sourceLanguage": {
+    "badge": "Originally posted in {language}",
+    "languages": {
+      "es": "Spanish",
+      "en": "English",
+      "pt": "Portuguese"
+    }
+  }
+}

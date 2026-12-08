@@ -7,6 +7,7 @@
 // con `autoPublish` quedan programadas para publicarse solas 14 días antes de su
 // inicio (la función SQL publish_due_series_copies, migración 62).
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { tServerError } from '@/lib/i18n/actionErrors';
 import { autoPublishDate, monthLabel, shiftToMonth } from './series';
 
 export type SeriesCopiesResult =
@@ -22,9 +23,9 @@ function monthSlug(month: string): string {
 
 export async function createSeriesCopies(
   supabase: SupabaseClient,
-  params: { originalId: string; teacherId: string | null; months: string[]; autoPublish: boolean },
+  params: { originalId: string; teacherId: string | null; months: string[]; autoPublish: boolean; locale?: string },
 ): Promise<SeriesCopiesResult> {
-  const { originalId, teacherId, months, autoPublish } = params;
+  const { originalId, teacherId, months, autoPublish, locale } = params;
   if (months.length === 0) return { ok: true, createdIds: [] };
 
   let origQuery = supabase.from('classes').select('*').eq('id', originalId);
@@ -37,10 +38,10 @@ export async function createSeriesCopies(
   ]);
 
   const original = originalRes.data as Record<string, unknown> | null;
-  if (originalRes.error || !original) return { ok: false, message: 'No se encontró la clase original' };
+  if (originalRes.error || !original) return { ok: false, message: tServerError('series.originalNotFound', undefined, locale) };
 
   const startDate = original.start_date as string | null;
-  if (!startDate) return { ok: false, message: 'La clase original no tiene fecha de inicio' };
+  if (!startDate) return { ok: false, message: tServerError('series.missingStartDate', undefined, locale) };
   const endDate = (original.end_date as string | null) ?? startDate;
 
   // La original también forma parte de la serie.
@@ -50,7 +51,7 @@ export async function createSeriesCopies(
     const { error } = await supabase.from('classes').update({ series_id: seriesId }).eq('id', originalId);
     if (error) {
       console.error('[createSeriesCopies] vincular serie:', error.code, error.message);
-      return { ok: false, message: 'No se pudo vincular la serie de clases' };
+      return { ok: false, message: tServerError('series.linkSeriesError', undefined, locale) };
     }
   }
 
@@ -89,7 +90,7 @@ export async function createSeriesCopies(
 
     if (error || !created) {
       console.error('[createSeriesCopies] crear copia:', error?.code, error?.message);
-      return rollback('No se pudo crear una de las copias de la clase');
+      return rollback(tServerError('series.createCopyError', undefined, locale));
     }
     const copyId = (created as { id: string }).id;
     createdIds.push(copyId);
@@ -98,7 +99,7 @@ export async function createSeriesCopies(
       styles.length ? supabase.from('class_styles').insert(styles.map(s => ({ ...s, class_id: copyId }))) : Promise.resolve({ error: null }),
       schedules.length ? supabase.from('class_schedules').insert(schedules.map(s => ({ ...s, class_id: copyId }))) : Promise.resolve({ error: null }),
     ]);
-    if (stylesInsert.error || schedulesInsert.error) return rollback('No se pudieron copiar los horarios de la clase');
+    if (stylesInsert.error || schedulesInsert.error) return rollback(tServerError('series.copySchedulesError', undefined, locale));
   }
 
   return { ok: true, createdIds };

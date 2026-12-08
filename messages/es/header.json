@@ -1,0 +1,33 @@
+{
+  "roles": {
+    "alumno": "Alumno",
+    "profesor": "Profesor",
+    "academia": "Academia"
+  },
+  "nav": {
+    "exploreClasses": "Explorar clases",
+    "blog": "Blog",
+    "haveAcademy": "¿Tienes una academia?",
+    "beTeacherShort": "Sé profesor",
+    "beTeacherFull": "Sé profesor en Kynea",
+    "joinAsTeacher": "Únete como profesor"
+  },
+  "auth": {
+    "login": "Iniciar sesión",
+    "registerFree": "Regístrate gratis",
+    "registerShort": "Regístrate",
+    "logout": "Cerrar sesión"
+  },
+  "menu": {
+    "openMenu": "Menú",
+    "closeMenu": "Cerrar menú",
+    "openUserMenu": "Abrir menú de usuario",
+    "myPanel": "Mi panel",
+    "myClasses": "Mis clases",
+    "profile": "Perfil",
+    "settings": "Configuración",
+    "publishClass": "Publicar clase",
+    "becomeTeacher": "Conviértete en profesor",
+    "convertToAcademy": "Convierte tu cuenta en academia"
+  }
+}

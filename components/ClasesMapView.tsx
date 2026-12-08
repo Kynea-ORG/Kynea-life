@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState, useMemo, useCallback, useTransition } from 'react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import SmartImage from '@/components/SmartImage';
 import GoogleMap, { type MapPin } from '@/components/GoogleMap';
 import { MapPin as MapPinIcon, Building2, X, ChevronRight, List, Navigation, MapPinOff, Loader2 } from 'lucide-react';
@@ -46,6 +47,8 @@ export default function ClasesMapView({
   /** Approximate fallback coordinates from GeoIP when user has no GPS */
   fallbackLocation?: { lat: number; lng: number } | null;
 }) {
+  const locale = useLocale();
+  const t = useTranslations('catalog.mapView');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Hover en desktop solo resalta el pin (sin abrir tarjeta ni mover el
   // mapa) — el click sigue siendo el único gesto que selecciona de verdad.
@@ -131,7 +134,7 @@ export default function ClasesMapView({
       title: c.title,
       kind: 'clase',
       photo: c.coverImage || undefined,
-      pillLabel: formatPriceShort(c.priceType, c.offerPrice ?? c.price, c.currency),
+      pillLabel: formatPriceShort(c.priceType, c.offerPrice ?? c.price, c.currency, locale),
     }));
     const academiaPins: MapPin[] = validAcademias.map(a => ({
       id: `academia-${a.id}`,
@@ -143,7 +146,7 @@ export default function ClasesMapView({
       pillLabel: a.name.length > 18 ? `${a.name.slice(0, 17)}…` : a.name,
     }));
     return [...classPins, ...academiaPins];
-  }, [validClasses, validAcademias]);
+  }, [validClasses, validAcademias, locale]);
 
   const handleVisibleChange = useCallback((nextVisible: Set<string>) => {
     startTransition(() => {
@@ -193,7 +196,7 @@ export default function ClasesMapView({
               close();
             }}
             className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full bg-white/90 hover:bg-white shadow-sm flex items-center justify-center text-neutral-500 hover:text-neutral-900 transition-colors active:scale-90"
-            aria-label="Cerrar"
+            aria-label={t('close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -209,17 +212,17 @@ export default function ClasesMapView({
                 <p className="text-[12px] text-neutral-600 mt-0.5">
                   {cls.teacher.name} · {cls.district}
                   {cls.distanceStr && (
-                    <span className="text-primary font-semibold"> · a {cls.distanceStr}</span>
+                    <span className="text-primary font-semibold"> · {t('distanceAway', { distance: cls.distanceStr })}</span>
                   )}
                 </p>
                 <div className="mt-auto pt-1.5">
-                  <span className="text-[14px] font-bold text-neutral-900">{formatPrice(cls.priceType, cls.offerPrice ?? cls.price, cls.currency)}</span>
-                  <p className="text-[11px] text-neutral-600 truncate">{formatTimeSlots(cls.timeSlots).split(' | ')[0]}</p>
+                  <span className="text-[14px] font-bold text-neutral-900">{formatPrice(cls.priceType, cls.offerPrice ?? cls.price, cls.currency, locale)}</span>
+                  <p className="text-[11px] text-neutral-600 truncate">{formatTimeSlots(cls.timeSlots, locale).split(' | ')[0]}</p>
                 </div>
               </div>
             </div>
             <div className="flex items-center justify-center gap-1 text-[12px] font-semibold text-primary group-hover:text-primary-dark pt-2.5 mt-2.5 border-t border-neutral-100">
-              Ver clase <ChevronRight className="w-3.5 h-3.5" />
+              {t('viewClass')} <ChevronRight className="w-3.5 h-3.5" />
             </div>
           </Link>
         </div>
@@ -238,7 +241,7 @@ export default function ClasesMapView({
             close();
           }}
           className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full bg-white/90 hover:bg-white shadow-sm flex items-center justify-center text-neutral-500 hover:text-neutral-900 transition-colors active:scale-90"
-          aria-label="Cerrar"
+          aria-label={t('close')}
         >
           <X className="w-4 h-4" />
         </button>
@@ -253,18 +256,18 @@ export default function ClasesMapView({
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <span className="badge-pink text-[10px]">Academia</span>
+              <span className="badge-pink text-[10px]">{t('academyBadge')}</span>
               <h3 className="font-bold text-neutral-900 text-[14px] leading-snug mt-0.5 line-clamp-1 group-hover:text-primary transition-colors">{academia.name}</h3>
               <p className="text-[12px] text-neutral-600 mt-0.5">
                 {academia.venueDistrict}
                 {academia.distanceStr && (
-                  <span className="text-primary font-semibold"> · a {academia.distanceStr}</span>
+                  <span className="text-primary font-semibold"> · {t('distanceAway', { distance: academia.distanceStr })}</span>
                 )}
               </p>
             </div>
           </div>
           <div className="flex items-center justify-center gap-1 text-[12px] font-semibold text-primary group-hover:text-primary-dark pt-2.5 mt-2.5 border-t border-neutral-100">
-            Ver perfil <ChevronRight className="w-3.5 h-3.5" />
+            {t('viewProfile')} <ChevronRight className="w-3.5 h-3.5" />
           </div>
         </Link>
       </div>
@@ -275,9 +278,9 @@ export default function ClasesMapView({
     return (
       <div className="text-center py-24">
         <p className="text-4xl mb-4">🗺️</p>
-        <h3 className="text-[20px] font-bold text-neutral-900 mb-2">Nada con ubicación por ahora</h3>
+        <h3 className="text-[20px] font-bold text-neutral-900 mb-2">{t('noLocationsTitle')}</h3>
         <p className="text-neutral-600 text-[14px] max-w-sm mx-auto">
-          Ninguna clase o academia con estos filtros tiene una dirección con coordenadas todavía.
+          {t('noLocationsDescription')}
         </p>
       </div>
     );
@@ -298,9 +301,9 @@ export default function ClasesMapView({
           <div className="flex items-start gap-1.5 p-2.5 rounded-xl bg-neutral-50 text-neutral-700 text-[12px] border border-neutral-200">
             <MapPinOff className="w-3.5 h-3.5 shrink-0 mt-0.5 text-neutral-500" />
             <div>
-              <p className="font-semibold">Ubicación bloqueada en tu navegador</p>
+              <p className="font-semibold">{t('locationBlockedTitle')}</p>
               <p className="text-neutral-500 mt-0.5">
-                Actívala desde el candado junto a la dirección del sitio y se activará sola.
+                {t('locationBlockedHint')}
               </p>
             </div>
           </div>
@@ -310,14 +313,14 @@ export default function ClasesMapView({
           <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-neutral-50 text-neutral-700 text-[12px] border border-neutral-200">
             <div className="flex items-center gap-1.5 min-w-0">
               <MapPinOff className="w-3.5 h-3.5 shrink-0 text-neutral-500" />
-              <span className="truncate">Permiso de ubicación desactivado</span>
+              <span className="truncate">{t('locationDenied')}</span>
             </div>
             <button
               type="button"
               onClick={() => requestLocation(true)}
               className="text-primary font-bold hover:underline shrink-0 text-[12px] cursor-pointer"
             >
-              Reintentar
+              {t('retry')}
             </button>
           </div>
         )}
@@ -325,7 +328,7 @@ export default function ClasesMapView({
         {userLocationStatus === 'prompting' && (
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50 text-blue-800 text-[12px] border border-blue-100">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-blue-600" />
-            <span>Detectando tu ubicación…</span>
+            <span>{t('detectingLocation')}</span>
           </div>
         )}
 
@@ -335,11 +338,14 @@ export default function ClasesMapView({
           ) : (
             <>
               <p>
-                <strong className="text-neutral-900">{listClasses.length + listAcademias.length}</strong> clase{listClasses.length + listAcademias.length !== 1 ? 's' : ''} {zoneFilterActive ? 'en esta zona' : ''}
+                <strong className="text-neutral-900">{listClasses.length + listAcademias.length}</strong>{' '}
+                {zoneFilterActive
+                  ? t('classesCountInArea', { count: listClasses.length + listAcademias.length })
+                  : t('classesCount', { count: listClasses.length + listAcademias.length })}
               </p>
               {userLocation && (
                 <span className="inline-flex items-center gap-1 text-[11px] leading-none font-bold text-blue-700 bg-blue-50 border border-blue-200/60 px-2.5 py-1 rounded-full shrink-0">
-                  <Navigation className="w-3 h-3 text-blue-600 fill-blue-600 shrink-0" /> Cerca de ti
+                  <Navigation className="w-3 h-3 text-blue-600 fill-blue-600 shrink-0" /> {t('nearYou')}
                 </span>
               )}
             </>
@@ -367,10 +373,10 @@ export default function ClasesMapView({
           </div>
         ) : listEmpty ? (
           <div className="text-center py-10 px-4 animate-fade-in">
-            <p className="text-[13px] text-neutral-500">Nada por aquí — mueve el mapa para explorar otra zona.</p>
+            <p className="text-[13px] text-neutral-500">{t('emptyArea')}</p>
             {sortedClasses.length > 0 && sortedClasses[0].distanceStr && (
               <p className="text-[12px] text-neutral-400 mt-1">
-                La clase más cercana está a {sortedClasses[0].distanceStr}.
+                {t('nearestClass', { distance: sortedClasses[0].distanceStr })}
               </p>
             )}
           </div>
@@ -402,10 +408,10 @@ export default function ClasesMapView({
                       <span className="text-[12px] text-neutral-500 flex items-center gap-1 truncate mr-2">
                         <MapPinIcon className="w-3 h-3 shrink-0" /> {cls.district}
                         {cls.distanceStr && (
-                          <span className="text-primary font-semibold shrink-0">· a {cls.distanceStr}</span>
+                          <span className="text-primary font-semibold shrink-0">· {t('distanceAway', { distance: cls.distanceStr })}</span>
                         )}
                       </span>
-                      <span className="text-[12px] font-bold text-neutral-900 shrink-0">{formatPrice(cls.priceType, cls.price, cls.currency)}</span>
+                      <span className="text-[12px] font-bold text-neutral-900 shrink-0">{formatPrice(cls.priceType, cls.price, cls.currency, locale)}</span>
                     </div>
                   </div>
                 </div>
@@ -435,11 +441,11 @@ export default function ClasesMapView({
                     <Link href={`/academias/${academia.slug}`} onClick={() => handleSelectAcademia(academia)} className="font-bold text-neutral-900 text-[14px] leading-snug hover:underline line-clamp-1">
                       {academia.name}
                     </Link>
-                    <span className="badge-pink text-[10px] mt-0.5 inline-block">Academia</span>
+                    <span className="badge-pink text-[10px] mt-0.5 inline-block">{t('academyBadge')}</span>
                     <p className="text-[12px] text-neutral-500 flex items-center gap-1 mt-1 truncate">
                       <MapPinIcon className="w-3 h-3 shrink-0" /> {academia.venueDistrict}
                       {academia.distanceStr && (
-                        <span className="text-primary font-semibold shrink-0">· a {academia.distanceStr}</span>
+                        <span className="text-primary font-semibold shrink-0">· {t('distanceAway', { distance: academia.distanceStr })}</span>
                       )}
                     </p>
                   </div>
@@ -474,7 +480,7 @@ export default function ClasesMapView({
             onChange={e => setSearchOnMove(e.target.checked)}
             className="w-[14px] h-[14px] accent-primary cursor-pointer"
           />
-          Buscar al mover el mapa
+          {t('searchAsIMove')}
         </label>
       </div>
 
@@ -487,7 +493,7 @@ export default function ClasesMapView({
         onClick={onShowList}
         className="lg:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-neutral-900 text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-lg active:scale-[0.97] transition-transform"
       >
-        <List className="w-4 h-4" /> Lista
+        <List className="w-4 h-4" /> {t('listButton')}
       </button>
     </div>
   );

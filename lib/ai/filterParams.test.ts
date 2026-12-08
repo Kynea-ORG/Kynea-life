@@ -178,4 +178,77 @@ describe('removeChip', () => {
     expect(chips[0].kind).toBe('age');
     expect(chips[0].label).toBe('Adultos');
   });
+
+  it('localiza chips en inglés y portugués y deduplica tags multilingües', () => {
+    const filters = {
+      style: 'Salsa',
+      maxPrice: 50,
+      daysOfWeek: [0, 5],
+      timeOfDay: 'morning' as const,
+      modality: 'Presencial' as const,
+      level: 'Principiante',
+      ageGroup: 'Niños',
+    };
+    const enChips = buildFilterChips(filters, ['For beginners', 'In-person', 'Kids', 'Morning'], 'en');
+    expect(enChips.map(c => c.label)).toEqual([
+      'Salsa',
+      'Up to PEN 50',
+      'Mon, Sat',
+      'Morning',
+      'In-person',
+      'Beginner',
+      'Kids',
+    ]);
+
+    const ptChips = buildFilterChips(filters, ['Iniciante', 'Crianças', 'De manhã'], 'pt');
+    expect(ptChips.map(c => c.label)).toEqual([
+      'Salsa',
+      'Até PEN 50',
+      'Seg, Sáb',
+      'Manhã',
+      'Presencial',
+      'Iniciante',
+      'Crianças',
+    ]);
+
+    const levelChipEn = enChips.find(c => c.kind === 'level')!;
+    const afterRemove = removeChip(filters, ['For beginners', 'Stress relief'], levelChipEn);
+    expect(afterRemove.tags).toEqual(['Stress relief']);
+  });
+
+  it('no confunde substrings con "nin" o "crian" como tags de Niños', () => {
+    const falsePositiveTags = ['Morning', 'Evening', 'Beginning', 'Training', 'Conditioning', 'Estilo femenino'];
+    const chips = buildFilterChips({ ageGroup: 'Niños' }, falsePositiveTags, 'en');
+    expect(chips.map(c => c.label)).toEqual(['Kids', ...falsePositiveTags]);
+
+    const kidsChip = chips.find(c => c.kind === 'age')!;
+    const afterRemove = removeChip({ ageGroup: 'Niños' }, [...falsePositiveTags, 'Para niños', 'Crianças'], kidsChip);
+    expect(afterRemove.tags).toEqual(falsePositiveTags);
+
+    expect(parseFilterParams({ q: 'x', level: 'Beginning' }).filters.level).toBe('Beginning');
+    expect(parseFilterParams({ q: 'x', level: 'Conditioning' }).filters.level).toBe('Conditioning');
+    expect(parseFilterParams({ q: 'x', level: 'Crianças' }).filters.level).toBeUndefined();
+  });
+
+  it('respeta límites de palabra en DAY_SYNONYM_GROUPS para no eliminar tags no relacionados', () => {
+    const unrelatedTags = ['After work', 'Intermediate', 'Marinera', 'Monthly', 'Unisex'];
+
+    // Martes (es: Mar, pt: Ter)
+    const tueFilters: AiSearchFilters = { daysOfWeek: [1] };
+    const tueChipEs = buildFilterChips(tueFilters, [...unrelatedTags, 'Martes'], 'es').find(c => c.kind === 'days')!;
+    expect(removeChip(tueFilters, [...unrelatedTags, 'Martes'], tueChipEs).tags).toEqual(unrelatedTags);
+
+    const tueChipPt = buildFilterChips(tueFilters, [...unrelatedTags, 'Terça-feira'], 'pt').find(c => c.kind === 'days')!;
+    expect(removeChip(tueFilters, [...unrelatedTags, 'Terça-feira'], tueChipPt).tags).toEqual(unrelatedTags);
+
+    // Lunes (en: Mon)
+    const monFilters: AiSearchFilters = { daysOfWeek: [0] };
+    const monChipEn = buildFilterChips(monFilters, [...unrelatedTags, 'Mondays'], 'en').find(c => c.kind === 'days')!;
+    expect(removeChip(monFilters, [...unrelatedTags, 'Mondays'], monChipEn).tags).toEqual(unrelatedTags);
+
+    // Viernes (pt: Sex)
+    const friFilters: AiSearchFilters = { daysOfWeek: [4] };
+    const friChipPt = buildFilterChips(friFilters, [...unrelatedTags, 'Sexta'], 'pt').find(c => c.kind === 'days')!;
+    expect(removeChip(friFilters, [...unrelatedTags, 'Sexta'], friChipPt).tags).toEqual(unrelatedTags);
+  });
 });

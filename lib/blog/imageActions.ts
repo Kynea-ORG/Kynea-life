@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { fetchIsAdmin } from '@/lib/admin/queries';
 import { validateImageFile, type AllowedImageMime } from '@/lib/classes/imageValidation';
 import { imageUploadRateLimiter, checkRateLimit } from '@/lib/ratelimit';
+import { tServerError } from '@/lib/i18n/actionErrors';
+import { getActionLocale } from '@/lib/i18n/actionLocale';
 
 // validateImageFile es genérica (sin acoplamiento a clases) — se reusa tal
 // cual desde lib/classes/imageValidation.ts, solo cambia el bucket acá.
@@ -13,23 +15,24 @@ const EXT_BY_MIME: Record<AllowedImageMime, string> = {
 };
 
 export async function uploadBlogImage(formData: FormData): Promise<{ url?: string; error?: string }> {
+  const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: 'No autenticado' };
-  if (!(await fetchIsAdmin())) return { error: 'No autorizado' };
+  if (!user) return { error: tServerError('auth.unauthenticated', undefined, locale) };
+  if (!(await fetchIsAdmin())) return { error: tServerError('auth.unauthorized', undefined, locale) };
 
   const { success } = await checkRateLimit(imageUploadRateLimiter, user.id);
   if (!success) {
-    return { error: 'Has superado el límite de subida de imágenes (máx. 15 por hora). Por favor intenta más tarde.' };
+    return { error: tServerError('image.rateLimit', undefined, locale) };
   }
 
   const file = formData.get('file');
   if (!(file instanceof File)) {
-    return { error: 'No se recibió ningún archivo.' };
+    return { error: tServerError('image.noFile', undefined, locale) };
   }
 
   const buf = new Uint8Array(await file.arrayBuffer());
-  const result = validateImageFile({ type: file.type, size: file.size, head: buf.subarray(0, 16), full: buf });
+  const result = validateImageFile({ type: file.type, size: file.size, head: buf.subarray(0, 16), full: buf }, locale);
   if (!result.ok) {
     return { error: result.errors[0].message };
   }

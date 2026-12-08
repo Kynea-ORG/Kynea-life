@@ -1,18 +1,4 @@
-// One curated photo per dance style, keyed by slug — add an entry here as
-// more get uploaded to public/categorias/. Styles without an entry yet fall
-// back to FALLBACK_CATEGORY_IMAGES (round-robin) so nothing ever 404s.
-export const STYLE_IMAGES: Record<string, string> = {
-  'salsa':         '/categorias/salsa.webp',
-  'bachata':       '/categorias/bachata.webp',
-  'heels':         '/categorias/hills.webp',
-  'reggaeton':     '/categorias/Reggaeton.webp',
-  'hip-hop':       '/categorias/hiphop.webp',
-  'urbano':        '/categorias/urbano.webp',
-  'contemporaneo': '/categorias/comtempo.webp',
-  'ballet':        '/categorias/ballet.webp',
-  'jazz-funk':     '/categorias/jazzfunk.webp',
-};
-
+// Fallback images used when a dance style doesn't have an image_url configured in DB.
 export const FALLBACK_CATEGORY_IMAGES = [
   '/categorias/rainier-ridao-GRDpPpKczdY-unsplash.webp',
   '/categorias/barrett-smith-uB4cOqtOf90-unsplash.webp',

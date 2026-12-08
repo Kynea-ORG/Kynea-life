@@ -61,4 +61,43 @@ describe('formatRefinedTitle', () => {
       formatRefinedTitle({ style: 'Flamenco', ageGroup: 'Adultos' }, ['Tarde'])
     ).toBe('Clases de Flamenco para adultos en la tarde');
   });
+
+  it('localiza títulos refinados en inglés y portugués', () => {
+    expect(
+      formatRefinedTitle(
+        { style: 'Salsa', level: 'Principiante', ageGroup: 'Niños', timeOfDay: 'morning', daysOfWeek: [5, 6], district: 'Miraflores' },
+        [],
+        'en',
+      )
+    ).toBe('Salsa classes for beginners for kids in the morning on weekends in Miraflores');
+
+    expect(
+      formatRefinedTitle(
+        { style: 'Salsa', level: 'Principiante', ageGroup: 'Niños', timeOfDay: 'evening', daysOfWeek: [5], district: 'Miraflores' },
+        [],
+        'pt',
+      )
+    ).toBe('Aulas de Salsa para iniciantes para crianças à noite aos sábados em Miraflores');
+
+    expect(formatRefinedTitle(null, [], 'en')).toBe('All classes');
+    expect(formatRefinedTitle(null, [], 'pt')).toBe('Todas as aulas');
+  });
+
+  it('no confunde substrings con "nin" (Morning, Evening, Beginning, Training, Conditioning, femenino) con Niños', () => {
+    expect(
+      formatRefinedTitle({ style: 'Salsa' }, ['Morning', 'Training', 'Conditioning', 'Estilo femenino'], 'en')
+    ).toBe('Salsa classes in the morning');
+
+    expect(
+      formatRefinedTitle({ style: 'Bachata' }, ['Evening', 'Beginning'], 'en')
+    ).toBe('Bachata classes in the evening');
+
+    expect(
+      formatRefinedTitle({ style: 'Ballet', level: 'Training' }, [], 'es')
+    ).toBe('Clases de Ballet nivel Training');
+
+    expect(
+      formatRefinedTitle({ style: 'Ballet' }, ['Para crianças'], 'pt')
+    ).toBe('Aulas de Ballet para crianças');
+  });
 });

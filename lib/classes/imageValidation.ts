@@ -1,4 +1,5 @@
 import type { ValidationResult } from './validation';
+import { tServerError } from '@/lib/i18n/actionErrors';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 // Server-safe, pure, no DB, no 'use server' — byte-level rules for the class
@@ -114,18 +115,18 @@ export interface ImageFileInput {
   full?: Uint8Array;
 }
 
-export function validateImageFile(input: ImageFileInput): ValidationResult {
+export function validateImageFile(input: ImageFileInput, locale?: string): ValidationResult {
   if (input.size > MAX_IMAGE_BYTES) {
-    return { ok: false, errors: [{ field: 'coverImage', message: 'La imagen supera 5MB.' }] };
+    return { ok: false, errors: [{ field: 'coverImage', message: tServerError('image.tooLarge', undefined, locale) }] };
   }
 
   if (!isAllowedMime(input.type)) {
-    return { ok: false, errors: [{ field: 'coverImage', message: 'Formato no permitido. Usa PNG, JPG o WEBP.' }] };
+    return { ok: false, errors: [{ field: 'coverImage', message: tServerError('image.invalidFormat', undefined, locale) }] };
   }
 
   const matchesSignature = SIGNATURE_CHECK[input.type](input.head);
   if (!matchesSignature) {
-    return { ok: false, errors: [{ field: 'coverImage', message: 'Formato no permitido. Usa PNG, JPG o WEBP.' }] };
+    return { ok: false, errors: [{ field: 'coverImage', message: tServerError('image.invalidFormat', undefined, locale) }] };
   }
 
   if (input.full) {
@@ -135,7 +136,7 @@ export function validateImageFile(input: ImageFileInput): ValidationResult {
     // format, so a parse failure means the file is corrupt, not that this
     // check should be skipped.
     if (!dims || Math.min(dims.width, dims.height) < MIN_IMAGE_DIMENSION) {
-      return { ok: false, errors: [{ field: 'coverImage', message: `La imagen es muy pequeña. Sube una de al menos ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION}px.` }] };
+      return { ok: false, errors: [{ field: 'coverImage', message: tServerError('image.tooSmall', { min: MIN_IMAGE_DIMENSION }, locale) }] };
     }
   }
 

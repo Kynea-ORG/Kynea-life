@@ -1,11 +1,22 @@
 // lib/ai/searchService.ts
+import type { AppLocale } from '@/i18n/routing';
 import { getPublicClient } from '@/lib/supabase/public';
 import { fetchPublishedClasses, fetchClassesByIds } from '@/lib/classes/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { generateEmbedding, parseSearchQuery, sanitizeSearchQuery } from './gateway';
-import { getValidClassBadges } from './badges';
+import { getValidClassBadges, hasMorningBadgeIntent, hasMorningQueryIntent } from './badges';
 import { checkQueryDomain } from './domainGuard';
+import {
+  getNoBadgeMatchSummary,
+  getNoResultsSummary,
+  getOutOfDomainSummary,
+  getRelaxedDistrictSummary,
+  getRelaxedPriceDaysSummary,
+  normalizeAiLocale,
+} from './locale';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
+import type { DbDanceStyle } from '@/lib/types';
 import type { AiSearchResult, AiSearchInterpretation, AiSearchFilters } from './types';
 
 const COMMON_DISTRICTS = [
@@ -13,6 +24,19 @@ const COMMON_DISTRICTS = [
   'Lince', 'San Miguel', 'Magdalena del Mar', 'Jesús María', 'Pueblo Libre',
   'San Borja', 'La Molina', 'Los Olivos', 'Independencia', 'Callao',
 ];
+
+function localizeStyleFilter(
+  styleName: string | null | undefined,
+  catalogStyles: readonly DbDanceStyle[],
+  locale: AppLocale,
+): string | undefined {
+  if (!styleName) return undefined;
+  if (locale === 'es') return styleName;
+  const target = styleName.trim().toLowerCase();
+  const match = catalogStyles.find(s => s.name.trim().toLowerCase() === target);
+  if (!match) return styleName;
+  return translateStyleName(match, locale);
+}
 
 /**
  * Servicio unificado de búsqueda inteligente con IA (Filtros Duros + Semántica + Badges + Resumen).
@@ -24,6 +48,7 @@ export async function searchClassesWithAi(
   options?: {
     city?: string;
     userTimezone?: string;
+    locale?: AppLocale;
     /**
      * Filtros ya definidos por el usuario (chips editados en /resultados).
      * Reemplaza la interpretación de Gemini y desactiva las heurísticas sobre
@@ -32,6 +57,7 @@ export async function searchClassesWithAi(
     refinement?: { filters: AiSearchFilters; tags: string[] };
   }
 ): Promise<AiSearchResult> {
+  const locale = normalizeAiLocale(options?.locale);
   const trimmed = sanitizeSearchQuery(query);
   if (!trimmed) {
     const classes = await fetchPublishedClasses({ city: options?.city });
@@ -39,18 +65,26 @@ export async function searchClassesWithAi(
   }
 
   // 0. Si la consulta está inequívocamente fuera del dominio de baile (ej. "que es json", programación, etc.)
+  //    Inyectamos los estilos activos de dance_styles (name, slug, translations en/pt) desde caché.
+  let catalogStyles: DbDanceStyle[] = [];
   if (!options?.refinement) {
-    const domainCheck = checkQueryDomain(trimmed);
+    try {
+      catalogStyles = await fetchDanceStyles();
+    } catch {
+      // Silencioso: domainGuard sigue evaluando términos genéricos de baile
+    }
+    const domainCheck = checkQueryDomain(trimmed, catalogStyles);
     if (domainCheck.isDefinitelyOutOfDomain) {
+      const outSummary = getOutOfDomainSummary(locale);
       return {
         classes: [],
-        aiSummary: 'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.',
+        aiSummary: outSummary,
         matchBadges: [],
         interpretation: {
           isOutOfDomain: true,
           filters: {},
           semanticQuery: '',
-          aiSummary: 'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.',
+          aiSummary: outSummary,
           matchBadges: [],
           isDirectProfileSearch: false,
           profileTarget: null,
@@ -90,10 +124,15 @@ export async function searchClassesWithAi(
       // Silencioso: la IA igual puede interpretar sin el contexto del catálogo
     }
     if (danceStyles.length === 0) {
-      try {
-        danceStyles = (await fetchDanceStyles()).map(s => s.name);
-      } catch {
-        // Silencioso
+      if (catalogStyles.length > 0) {
+        danceStyles = catalogStyles.map(s => s.name);
+      } else {
+        try {
+          catalogStyles = await fetchDanceStyles();
+          danceStyles = catalogStyles.map(s => s.name);
+        } catch {
+          // Silencioso
+        }
       }
     }
 
@@ -101,9 +140,11 @@ export async function searchClassesWithAi(
     try {
       interpretation = await parseSearchQuery(trimmed, {
         danceStyles,
+        catalogStyles,
         districts,
         levels,
         userTimezone: options?.userTimezone,
+        locale,
       });
     } catch (err) {
       console.warn('[searchClassesWithAi] Error parsing with Gemini:', err);
@@ -114,7 +155,7 @@ export async function searchClassesWithAi(
   if (interpretation?.isOutOfDomain) {
     return {
       classes: [],
-      aiSummary: interpretation.aiSummary || 'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.',
+      aiSummary: interpretation.aiSummary || getOutOfDomainSummary(locale),
       matchBadges: [],
       interpretation: {
         ...interpretation,
@@ -144,6 +185,15 @@ export async function searchClassesWithAi(
     try {
       const { filters, semanticQuery } = interpretation;
 
+      if (locale !== 'es' && filters.style && catalogStyles.length === 0) {
+        try {
+          catalogStyles = await fetchDanceStyles();
+        } catch {
+          // Silencioso
+        }
+      }
+      const localizedStyle = localizeStyleFilter(filters.style, catalogStyles, locale);
+
       // Generar embedding del concepto semántico si hay texto y API key
       const queryEmbedding = semanticQuery ? await generateEmbedding(semanticQuery) : null;
 
@@ -166,13 +216,19 @@ export async function searchClassesWithAi(
         !rpcError && Array.isArray(rpcMatches) && rpcMatches.length > 0 ? rpcMatches : null;
       let finalSummary: string | null = interpretation.aiSummary || null;
 
-      // Detectar si la consulta pide explícitamente público infantil (Niños / Chibolos / Kids)
+      // Detectar si la consulta pide explícitamente público infantil (es / en / pt)
       const isKidsSearch = Boolean(
         filters.ageGroup?.toLowerCase().includes('niño') ||
         heuristicText.includes('chibolo') ||
         heuristicText.includes('niño') ||
         heuristicText.includes('kid') ||
-        interpretation.matchBadges?.some(b => b.toLowerCase().includes('niño') || b.toLowerCase().includes('kid'))
+        heuristicText.includes('child') ||
+        heuristicText.includes('criança') ||
+        heuristicText.includes('crianca') ||
+        interpretation.matchBadges?.some(b => {
+          const norm = b.toLowerCase();
+          return norm.includes('niño') || norm.includes('kid') || norm.includes('child') || norm.includes('criança') || norm.includes('crianca');
+        })
       );
       const ageFilter = isKidsSearch ? 'Niños' : null;
 
@@ -200,7 +256,7 @@ export async function searchClassesWithAi(
         if (Array.isArray(relaxedPriceAndDays) && relaxedPriceAndDays.length > 0) {
           classMatches = relaxedPriceAndDays;
           isRelaxedResult = true;
-          finalSummary = `No encontramos clases exactas con todos los filtros de horario o precio, pero encontramos estas opciones de ${filters.style || 'baile'}:`;
+          finalSummary = getRelaxedPriceDaysSummary(locale, localizedStyle);
         } else if (filters.district && (filters.style || queryEmbedding)) {
           // Nivel 3: Si tampoco había en ese distrito específico, relajar distrito dentro de la MISMA ciudad.
           // NUNCA relajar ciudad ni cruzar fronteras (por ejemplo, nunca sugerir clases de Lima a alguien que busca en Chile u otra ciudad/país).
@@ -220,7 +276,7 @@ export async function searchClassesWithAi(
           if (Array.isArray(relaxedDistrict) && relaxedDistrict.length > 0) {
             classMatches = relaxedDistrict;
             isRelaxedResult = true;
-            finalSummary = `No encontramos clases de ${filters.style || 'ese estilo'} en ${filters.district}, pero te sugerimos estas opciones cercanas:`;
+            finalSummary = getRelaxedDistrictSummary(locale, localizedStyle, filters.district);
           }
         }
       }
@@ -251,9 +307,25 @@ export async function searchClassesWithAi(
             heuristicText.includes('nocturno') ||
             heuristicText.includes('noche') ||
             heuristicText.includes('after office') ||
+            heuristicText.includes('after work') ||
+            heuristicText.includes('evening') ||
+            heuristicText.includes('depois do trabalho') ||
+            heuristicText.includes('pós-trabalho') ||
+            heuristicText.includes('pos-trabalho') ||
+            heuristicText.includes('noite') ||
             interpretation.matchBadges?.some(b => {
               const norm = b.toLowerCase();
-              return norm.includes('post-trabajo') || norm.includes('nocturno') || norm.includes('noche');
+              return (
+                norm.includes('post-trabajo') ||
+                norm.includes('nocturno') ||
+                norm.includes('noche') ||
+                norm.includes('after work') ||
+                norm.includes('evening') ||
+                norm.includes('pós-trabalho') ||
+                norm.includes('pos-trabalho') ||
+                norm.includes('noturno') ||
+                norm.includes('noite')
+              );
             })
           );
 
@@ -269,12 +341,8 @@ export async function searchClassesWithAi(
           // B2. Horario mañanero / pre-trabajo (antes de entrar a la oficina)
           const isMorningSearch = Boolean(
             filters.timeOfDay === 'morning' ||
-            heuristicText.includes('manana') ||
-            heuristicText.includes('temprano') ||
-            heuristicText.includes('antes del trabajo') ||
-            heuristicText.includes('antes de la chamba') ||
-            heuristicText.includes('pre-trabajo') ||
-            interpretation.matchBadges?.some(b => b.toLowerCase().includes('manana') || b.toLowerCase().includes('temprano'))
+            hasMorningQueryIntent(heuristicText) ||
+            interpretation.matchBadges?.some(b => hasMorningBadgeIntent(b))
           );
 
           if (isMorningSearch) {
@@ -290,10 +358,11 @@ export async function searchClassesWithAi(
           const isAfternoonSearch = Boolean(
             filters.timeOfDay === 'afternoon' ||
             heuristicText.includes('tarde') ||
+            heuristicText.includes('afternoon') ||
             heuristicText.includes('vespertino') ||
             interpretation.matchBadges?.some(b => {
               const norm = b.toLowerCase();
-              return norm.includes('tarde') || norm.includes('vespertino');
+              return norm.includes('tarde') || norm.includes('afternoon') || norm.includes('vespertino');
             })
           );
 
@@ -335,7 +404,7 @@ export async function searchClassesWithAi(
           const filterDetails = queryBadges.length > 0 ? ` (${queryBadges.join(', ')})` : '';
           return {
             classes: [],
-            aiSummary: `No encontramos clases de ${filters.style || 'baile'} que coincidan con tus preferencias${filterDetails}. Prueba buscando con menos restricciones o ampliando los filtros.`,
+            aiSummary: getNoBadgeMatchSummary(locale, localizedStyle, filterDetails),
             matchBadges: [],
             interpretation,
           };
@@ -344,10 +413,12 @@ export async function searchClassesWithAi(
         // RPC no encontró resultados en ningún nivel de relajación
         const queryBadges = interpretation.matchBadges ?? [];
         const filterDetails = queryBadges.length > 0 ? ` (${queryBadges.join(', ')})` : '';
-        const locationText = filters.city ? ` en ${filters.city}` : filters.district ? ` en ${filters.district}` : '';
-        const summary = filters.city
-          ? `No encontramos clases de ${filters.style || 'baile'}${locationText} por el momento. Puedes buscar en otras ubicaciones o retirar el filtro de ciudad.`
-          : `No encontramos clases de ${filters.style || 'baile'} que coincidan con tus criterios${filterDetails}. Te sugerimos ampliar tu búsqueda.`;
+        const summary = getNoResultsSummary(locale, {
+          style: localizedStyle,
+          city: filters.city,
+          district: filters.district,
+          filterDetails,
+        });
         return {
           classes: [],
           aiSummary: summary,

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useRef, useCallback, useEffect, useTransition } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { EMPTY_FILTERS, TODAY_TAG, type Filters } from '@/components/FilterPanel';
 import { searchKeywords, matchesAllKeywords } from '@/lib/search/normalize';
 import type { DanceClass } from '@/lib/types';

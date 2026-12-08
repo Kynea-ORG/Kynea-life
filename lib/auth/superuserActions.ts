@@ -1,6 +1,6 @@
 'use server';
 import { cookies } from 'next/headers';
-import { revalidatePath } from 'next/cache';
+import { revalidateLocalizedPath } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { fetchIsAdmin } from '@/lib/admin/queries';
 import { SUPERUSER_COOKIE_NAME } from './superuser';
@@ -28,6 +28,6 @@ export async function switchSuperuserMode(enable: boolean): Promise<{ ok: true }
     cookieStore.delete(SUPERUSER_COOKIE_NAME);
   }
 
-  revalidatePath('/dashboard', 'layout');
+  revalidateLocalizedPath('/dashboard', 'layout');
   return { ok: true };
 }

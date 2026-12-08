@@ -4,7 +4,7 @@ import { safeCache } from '@/lib/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getUser } from '@/lib/auth/getUser';
 import { mapTeacher } from '@/lib/profiles/queries';
-import { searchKeywords } from '@/lib/search/normalize';
+import { normalizeText, searchKeywords } from '@/lib/search/normalize';
 import { DAY_MAP } from './helpers';
 import type {
   DanceClass, Teacher, TimeSlot, ClassStatus, ClassType,
@@ -12,6 +12,7 @@ import type {
 } from '@/lib/types';
 import type { ClassFilters, DbClassRow, DbClassStyle } from './types';
 import { fetchWomanTeacherIds } from '@/lib/profiles/women';
+import { isAppLocale } from '@/lib/i18n/paths';
 
 export type { ClassFilters };
 
@@ -49,6 +50,11 @@ export function mapDbClassToType(
   const mainStyleRow = stylesRows.find((s) => s.is_main);
   const style: DanceStyle = mainStyleRow?.dance_styles?.name ?? '';
   const styleSlug = mainStyleRow?.dance_styles?.slug ?? '';
+  const rawStyleTranslations = mainStyleRow?.dance_styles?.translations;
+  const styleTranslations =
+    rawStyleTranslations && Object.keys(rawStyleTranslations).length > 0
+      ? rawStyleTranslations
+      : undefined;
   const secondaryStyles = stylesRows
     .filter((s) => !s.is_main)
     .map((s) => s.dance_styles?.name as DanceStyle)
@@ -92,6 +98,7 @@ export function mapDbClassToType(
     slug:             row.slug ?? row.id,
     style,
     styleSlug,
+    ...(styleTranslations ? { styleTranslations } : {}),
     secondaryStyles:  secondaryStyles.length ? secondaryStyles : undefined,
     level:            (row.level?.name ?? '') as Level,
     shortDescription: row.short_description ?? '',
@@ -149,6 +156,9 @@ export function mapDbClassToType(
     autoPublishError:  row.auto_publish_error ?? undefined,
     ...(row.created_by_superuser ? { createdBySuperuser: true } : {}),
     ...(externalOrganizer ? { externalOrganizer } : {}),
+    sourceLocale: isAppLocale((row as DbClassRow & { source_locale?: string | null }).source_locale)
+      ? ((row as DbClassRow & { source_locale?: string | null }).source_locale as 'es' | 'en' | 'pt')
+      : 'es',
   };
 }
 
@@ -157,13 +167,13 @@ export function mapDbClassToType(
 export const CLASS_SELECT = `
   *,
   level:class_levels(id, name),
-  class_styles(style_id, is_main, dance_styles(id, name, slug)),
+  class_styles(style_id, is_main, dance_styles(id, name, slug, translations)),
   class_schedules(id, day_of_week, start_time, end_time),
   venue:venues(name, address, reference, maps_url, place_id, lat, lng, city, district, country_code, map_image_url),
   teacher:profiles!teacher_id(
     id, slug, name, role, photo_url, photo_position, photo_zoom, nationality, bio, years_experience,
     whatsapp, show_spots, instagram, tiktok, youtube, website,
-    profile_styles(style_id, dance_styles(name))
+    profile_styles(style_id, dance_styles(name, translations))
   )
 `;
 
@@ -175,7 +185,7 @@ async function resolveStyleClassIds(
 ): Promise<string[] | null> {
   if (!styles?.length) return null;
   const { data: styleRows } = await supabase
-    .from('dance_styles').select('id').in('name', styles);
+    .from('dance_styles').select('id').in('name', styles).is('deleted_at', null);
   const styleIds = (styleRows ?? []).map((r: { id: number }) => r.id);
   if (!styleIds.length) return [];
   const { data } = await supabase
@@ -258,10 +268,26 @@ async function resolveKeywordCondition(
 
   const [{ data: venueRows }, { data: styleRows }] = await Promise.all([
     supabase.from('venues').select('id').or(`city.ilike.%${safe}%,district.ilike.%${safe}%`),
-    supabase.from('dance_styles').select('id').ilike('name', `%${safe}%`),
+    supabase.from('dance_styles').select('id, name, translations').is('deleted_at', null),
   ]);
   const venueIds = (venueRows ?? []).map((r: { id: string }) => r.id);
-  const styleIds = (styleRows ?? []).map((r: { id: number }) => r.id);
+  const normalizedKeyword = normalizeText(safe);
+  const styleIds = (
+    (styleRows ?? []) as Array<{
+      id: number;
+      name: string;
+      translations?: Record<string, string> | null;
+    }>
+  )
+    .filter(row => {
+      if (normalizeText(row.name).includes(normalizedKeyword)) return true;
+      const tr = row.translations;
+      if (!tr || typeof tr !== 'object') return false;
+      return Object.values(tr).some(
+        val => typeof val === 'string' && normalizeText(val).includes(normalizedKeyword),
+      );
+    })
+    .map(r => r.id);
 
   let styleClassIds: string[] = [];
   if (styleIds.length) {

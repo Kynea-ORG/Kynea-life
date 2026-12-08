@@ -1,8 +1,10 @@
 // lib/ai/openai.ts
+import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
-import { checkQueryDomain } from './domainGuard';
+import { checkQueryDomain, type DomainGuardStyle } from './domainGuard';
 import { getAiConfig } from './config';
 import { buildSystemPrompt, sanitizeSearchQuery } from './gemini';
+import { getAiLanguageName, getFallbackResultsSummary, getOutOfDomainSummary, normalizeAiLocale } from './locale';
 
 // In-Memory TTL Cache (2 horas de vida, máximo 500 entradas para prevenir memory leaks)
 interface CacheEntry<T> {
@@ -238,14 +240,18 @@ export async function parseSearchQuery(
   query: string,
   options?: {
     danceStyles?: string[];
+    catalogStyles?: DomainGuardStyle[];
     districts?: string[];
     levels?: string[];
     userTimezone?: string;
+    locale?: AppLocale;
   }
 ): Promise<AiSearchInterpretation | null> {
   const sanitized = sanitizeSearchQuery(query);
   const config = getAiConfig();
   if (!config.apiKey || !sanitized) return null;
+
+  const locale = normalizeAiLocale(options?.locale);
 
   // Calcular la fecha y día actual según la zona horaria del usuario (o America/Lima por defecto)
   const now = new Date();
@@ -266,21 +272,23 @@ export async function parseSearchQuery(
     kyneaDayIndex = (jsDay + 6) % 7;
   }
 
-  // Clave de caché particionada por texto, fecha y zona horaria para evitar
-  // colisiones de días relativos (ej. "hoy", "esta noche") entre fechas o husos horarios
-  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}`;
+  // Clave de caché particionada por texto, fecha, zona horaria e idioma
+  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
   const cached = getFromCache(queryInterpretationCache, cacheKey);
   if (cached !== undefined) return cached;
 
   // Guarda de Dominio: si la consulta es ajena al baile, responde de inmediato en 0ms y $0
-  const domainCheck = checkQueryDomain(sanitized, options?.danceStyles);
+  const knownGuardStyles: DomainGuardStyle[] = [
+    ...(options?.danceStyles ?? []),
+    ...(options?.catalogStyles ?? []),
+  ];
+  const domainCheck = checkQueryDomain(sanitized, knownGuardStyles);
   if (domainCheck.isDefinitelyOutOfDomain) {
     const outResult: AiSearchInterpretation = {
       isOutOfDomain: true,
       filters: {},
       semanticQuery: '',
-      aiSummary:
-        'No encontramos clases de baile para esta búsqueda. Kynea es una plataforma dedicada a la danza y el baile. Te invitamos a explorar nuestros estilos disponibles.',
+      aiSummary: getOutOfDomainSummary(locale),
       matchBadges: [],
       isDirectProfileSearch: false,
       profileTarget: null,
@@ -298,7 +306,8 @@ export async function parseSearchQuery(
     options?.danceStyles,
     options?.districts,
     options?.levels,
-    { dateStr, weekdayName, kyneaDayIndex, timeZone }
+    { dateStr, weekdayName, kyneaDayIndex, timeZone },
+    locale
   );
 
   for (const model of modelsToTry) {
@@ -342,17 +351,34 @@ export async function parseSearchQuery(
       if (!rawText) continue;
 
       const parsed = JSON.parse(rawText) as AiSearchInterpretation;
-      if (parsed.filters?.level) {
-        const l = parsed.filters.level.toLowerCase();
-        if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('chibolo')) {
-          if (!parsed.filters.ageGroup) {
-            parsed.filters.ageGroup = l.includes('adult') ? 'Adultos' : 'Niños';
+      const isOutOfDomain = Boolean(parsed.isOutOfDomain);
+      const rawFilters = isOutOfDomain ? {} : (parsed.filters ?? {});
+      const filters = { ...rawFilters };
+
+      if (filters.level) {
+        const l = filters.level.toLowerCase();
+        if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('child') || l.includes('crian') || l.includes('chibolo')) {
+          if (!filters.ageGroup) {
+            filters.ageGroup = l.includes('adult') ? 'Adultos' : 'Niños';
           }
-          parsed.filters.level = null;
+          filters.level = null;
         }
       }
-      setInCache(queryInterpretationCache, cacheKey, parsed);
-      return parsed;
+
+      const result: AiSearchInterpretation = {
+        isOutOfDomain,
+        filters,
+        semanticQuery: isOutOfDomain ? '' : sanitizeSearchQuery(parsed.semanticQuery ?? sanitized),
+        aiSummary: isOutOfDomain
+          ? getOutOfDomainSummary(locale)
+          : (parsed.aiSummary || getFallbackResultsSummary(locale, sanitized)),
+        matchBadges: isOutOfDomain ? [] : (Array.isArray(parsed.matchBadges) ? parsed.matchBadges.slice(0, 3) : []),
+        isDirectProfileSearch: isOutOfDomain ? false : Boolean(parsed.isDirectProfileSearch),
+        profileTarget: isOutOfDomain ? null : (parsed.profileTarget ?? null),
+      };
+
+      setInCache(queryInterpretationCache, cacheKey, result);
+      return result;
     } catch (err) {
       console.warn(`[openai:parseSearchQuery] Error intentando con ${model}:`, err);
     }
@@ -370,6 +396,7 @@ export async function generateDynamicDaySuggestions(params: {
   hour?: number;
   isTomorrow?: boolean;
   targetWeekday?: string;
+  locale?: AppLocale;
   styles: string[];
   districts: string[];
   levels: string[];
@@ -382,11 +409,13 @@ export async function generateDynamicDaySuggestions(params: {
   const config = getAiConfig();
   if (!config.apiKey || params.styles.length === 0) return null;
 
+  const locale = normalizeAiLocale(params.locale);
+  const outputLanguage = getAiLanguageName(locale);
   const targetCity = params.city || 'Lima';
   const targetHour = params.hour ?? new Date().getHours();
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
   const targetDayLabel = params.isTomorrow ? `tomorrow-${params.targetWeekday || 'next'}` : params.todayWeekday.toLowerCase();
-  const cacheKey = `${targetCity.toLowerCase()}::${dateStr}::${targetHour}::${targetDayLabel}::${params.styles.slice(0, 5).join(',')}`;
+  const cacheKey = `${targetCity.toLowerCase()}::${dateStr}::${targetHour}::${targetDayLabel}::${locale}::${params.styles.slice(0, 5).join(',')}`;
   const cached = getFromCache(dynamicSuggestionsCache, cacheKey);
   if (cached !== undefined) return cached;
 
@@ -408,7 +437,8 @@ export async function generateDynamicDaySuggestions(params: {
     : 'Si mencionas estilo y distrito juntos en la misma frase, DEBE ser una de las COMBINACIONES REALES VERIFICADAS de la lista. JAMÁS inventes que un estilo se dicta en un distrito si no está en la lista de combinaciones reales.';
 
   const isLateNight = Boolean(params.isTomorrow || targetHour >= 23);
-  const targetDayName = params.targetWeekday || (isLateNight ? 'mañana' : params.todayWeekday);
+  const tomorrowWord = locale === 'en' ? 'tomorrow' : locale === 'pt' ? 'amanhã' : 'mañana';
+  const targetDayName = params.targetWeekday || (isLateNight ? tomorrowWord : params.todayWeekday);
 
   const prompt = isLateNight
     ? `Eres el generador de sugerencias de búsqueda de Kynea, la primera plataforma integral de danza en Latinoamérica.
@@ -429,7 +459,8 @@ Reglas estrictas de tiempo y formato:
 3. Las sugerencias con día deben decir "mañana" o "mañana ${targetDayName.toLowerCase()}" o "este fin de semana", o ser búsquedas atemporales (ej. '💃 Salsa en Miraflores mañana', '🔥 Bachata principiante este fin de semana', '🧘 Soltar el estrés bailando').
 4. ${ruleLocation}
 5. JAMÁS menciones horas numéricas fijas (como 'a las 6pm').
-6. Longitud entre 25 y 55 caracteres.`
+6. Longitud entre 25 y 55 caracteres.
+7. Escribe TODAS las sugerencias estrictamente en ${outputLanguage} (manteniendo intactos los nombres propios de distritos y estilos del catálogo).`
     : `Eres el generador de sugerencias de búsqueda de Kynea, la primera plataforma integral de danza en Latinoamérica.
 Hoy es ${params.todayWeekday}. Hora actual: exactamente las ${targetHour}:00.
 Clases programadas para hoy:
@@ -446,7 +477,8 @@ Reglas estrictas de tiempo y formato:
 2. Son las ${targetHour}:00. JAMÁS menciones horas o momentos del día que ya hayan pasado respecto a las ${targetHour}:00 (por ejemplo, si son las ${targetHour}:00, está ESTRICTAMENTE PROHIBIDO decir horas pasadas como 'a las 6pm' o 'en la mañana').
 3. JAMÁS inventes horas numéricas fijas (como 'a las 6pm'). Si te refieres a un momento, usa 'esta tarde', 'esta noche' o 'más tarde' únicamente si aún no ha ocurrido hoy.
 4. ${ruleLocation}
-5. Longitud entre 25 y 55 caracteres.`;
+5. Longitud entre 25 y 55 caracteres.
+6. Escribe TODAS las sugerencias estrictamente en ${outputLanguage} (manteniendo intactos los nombres propios de distritos y estilos del catálogo).`;
 
   for (const model of modelsToTry) {
     try {

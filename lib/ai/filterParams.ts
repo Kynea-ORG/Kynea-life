@@ -4,6 +4,10 @@
 // Cuando el usuario quita un chip, la página se recarga con r=1 más los
 // filtros que quedan: así searchClassesWithAi se salta a Gemini y respeta
 // exactamente lo que se ve en pantalla (incluso si ya no queda ningún filtro).
+import type { AppLocale } from '@/i18n/routing';
+import { translateStyleName } from '@/lib/i18n/catalog';
+import type { StyleTranslations } from '@/lib/types';
+import { normalizeAiLocale } from './locale';
 import type { AiSearchFilters } from './types';
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -19,13 +23,22 @@ export interface FilterChip {
   value?: string;
 }
 
-const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const TIME_LABELS: Record<NonNullable<AiSearchFilters['timeOfDay']>, string> = {
-  morning: 'Mañana',
-  afternoon: 'Tarde',
-  evening: 'Noche',
-  night: 'Noche',
+const DAY_LABELS_BY_LOCALE: Record<AppLocale, readonly string[]> = {
+  es: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  pt: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
 };
+
+const TIME_LABELS_BY_LOCALE: Record<
+  AppLocale,
+  Record<NonNullable<AiSearchFilters['timeOfDay']>, string>
+> = {
+  es: { morning: 'Mañana', afternoon: 'Tarde', evening: 'Noche', night: 'Noche' },
+  en: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' },
+  pt: { morning: 'Manhã', afternoon: 'Tarde', evening: 'Noite', night: 'Noite' },
+};
+
+const VALID_TIME_KEYS = new Set(['morning', 'afternoon', 'evening', 'night']);
 const MODALITIES = ['Presencial', 'Online'] as const;
 const MAX_TEXT = 60;
 
@@ -68,8 +81,8 @@ export function parseFilterParams(params: RawParams): {
   }
   const level = text(params.level);
   if (level) {
-    const l = level.toLowerCase();
-    if (!l.includes('adult') && !l.includes('niñ') && !l.includes('kid') && !l.includes('chibolo')) {
+    const l = normalizeText(level);
+    if (!isAgeLikeTerm(l)) {
       filters.level = level;
     }
   }
@@ -77,7 +90,7 @@ export function parseFilterParams(params: RawParams): {
   if (age) filters.ageGroup = age;
 
   const time = first(params.time);
-  if (time && time in TIME_LABELS) filters.timeOfDay = time as AiSearchFilters['timeOfDay'];
+  if (time && VALID_TIME_KEYS.has(time)) filters.timeOfDay = time as AiSearchFilters['timeOfDay'];
 
   const tags = (first(params.tags) ?? '')
     .split(',')
@@ -117,15 +130,174 @@ function normalizeText(s: string): string {
     .trim();
 }
 
-export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters): boolean {
+function isBeginnerTerm(norm: string): boolean {
+  return (
+    norm.includes('principiante') ||
+    norm.includes('desde cero') ||
+    norm.includes('iniciacion') ||
+    norm.includes('sin experiencia') ||
+    norm.includes('basico') ||
+    norm.includes('beginner') ||
+    norm.includes('from scratch') ||
+    norm.includes('no experience') ||
+    norm.includes('basic') ||
+    norm.includes('iniciante') ||
+    norm.includes('do zero') ||
+    norm.includes('sem experiencia')
+  );
+}
+
+function isIntermediateTerm(norm: string): boolean {
+  return norm.includes('intermedio') || norm.includes('intermediate') || norm.includes('intermediario');
+}
+
+function isAdvancedTerm(norm: string): boolean {
+  return norm.includes('avanzado') || norm.includes('advanced') || norm.includes('avancado');
+}
+
+function isAdultTerm(norm: string): boolean {
+  return norm.includes('adult') || norm.includes('+18') || norm.includes('mayor') || norm.includes('maior');
+}
+
+function isAgeLikeTerm(norm: string): boolean {
+  return (
+    norm.includes('adult') ||
+    /\bnin[oa]s?\b/.test(norm) ||
+    /\bkids?\b/.test(norm) ||
+    /\bchild(?:ren)?\b/.test(norm) ||
+    /\bcriancas?\b/.test(norm) ||
+    /\bchibolos?\b/.test(norm)
+  );
+}
+
+function isKidsTerm(norm: string): boolean {
+  return (
+    /\bnin[oa]s?\b/.test(norm) ||
+    /\bkids?\b/.test(norm) ||
+    /\bchild(?:ren)?\b/.test(norm) ||
+    /\bcriancas?\b/.test(norm) ||
+    /\bchibolos?\b/.test(norm) ||
+    /\bpeque(?:s|n[oa]s?)?\b/.test(norm) ||
+    /\binfantil(?:es)?\b/.test(norm)
+  );
+}
+
+function isMorningTag(norm: string): boolean {
+  return (
+    norm === 'manana' ||
+    norm === 'mananas' ||
+    norm.includes('horario manana') ||
+    /\b(?:por|en|de)\s+la\s+manana\b/.test(norm) ||
+    /\bmornings?\b/.test(norm) ||
+    /^manhas?$/.test(norm) ||
+    /\b(?:de|pela|na|da)\s+manha\b/.test(norm) ||
+    /\bmanhas\b/.test(norm)
+  );
+}
+
+function isAfternoonTag(norm: string): boolean {
+  return (
+    norm === 'tarde' ||
+    norm === 'tardes' ||
+    norm.includes('horario tarde') ||
+    norm.includes('por la tarde') ||
+    norm.includes('afternoon') ||
+    norm.includes('vespertin')
+  );
+}
+
+function isEveningTag(norm: string): boolean {
+  return (
+    norm === 'noche' ||
+    norm === 'noches' ||
+    norm.includes('horario nocturno') ||
+    norm.includes('post-trabajo') ||
+    norm.includes('post trabajo') ||
+    norm.includes('after office') ||
+    norm.includes('after work') ||
+    norm.includes('after-work') ||
+    norm.includes('evening') ||
+    norm.includes('night') ||
+    norm.includes('noite') ||
+    norm.includes('noturn') ||
+    norm.includes('pos-trabalho') ||
+    norm.includes('depois do trabalho')
+  );
+}
+
+function isPresencialTerm(norm: string): boolean {
+  return norm.includes('presencial') || norm.includes('in-person') || norm.includes('in person');
+}
+
+function isOnlineTerm(norm: string): boolean {
+  return norm.includes('online') || norm.includes('virtual');
+}
+
+function formatPriceChip(maxPrice: number, locale: AppLocale): string {
+  switch (locale) {
+    case 'en':
+      return `Up to PEN ${maxPrice}`;
+    case 'pt':
+      return `Até PEN ${maxPrice}`;
+    default:
+      return `Hasta PEN ${maxPrice}`;
+  }
+}
+
+function formatModalityChip(modality: NonNullable<AiSearchFilters['modality']>, locale: AppLocale): string {
+  if (modality === 'Online') return 'Online';
+  return locale === 'en' ? 'In-person' : 'Presencial';
+}
+
+function formatLevelChip(level: string, locale: AppLocale): string {
+  if (locale === 'es') return level;
+  const norm = normalizeText(level);
+  if (norm.includes('todos') || /\ball\b/.test(norm)) {
+    return locale === 'en' ? 'All levels' : 'Todos os níveis';
+  }
+  if (isBeginnerTerm(norm)) return locale === 'en' ? 'Beginner' : 'Iniciante';
+  if (isIntermediateTerm(norm)) return locale === 'en' ? 'Intermediate' : 'Intermediário';
+  if (isAdvancedTerm(norm)) return locale === 'en' ? 'Advanced' : 'Avançado';
+  return level;
+}
+
+function formatAgeChip(ageGroup: string, locale: AppLocale): string {
+  if (locale === 'es') return ageGroup;
+  const norm = normalizeText(ageGroup);
+  if (isKidsTerm(norm)) return locale === 'en' ? 'Kids' : 'Crianças';
+  if (isAdultTerm(norm)) return locale === 'en' ? 'Adults' : 'Adultos';
+  if (norm.includes('todos') || norm.includes('apto')) {
+    return locale === 'en' ? 'All ages' : 'Todas as idades';
+  }
+  return ageGroup;
+}
+
+export function isTagRedundantWithFilter(
+  tag: string,
+  filters: AiSearchFilters,
+  styleTranslations?: Record<string, StyleTranslations>,
+): boolean {
   const normTag = normalizeText(tag);
   if (!normTag) return true;
 
   // 1. Estilo
   if (filters.style) {
-    const normStyle = normalizeText(filters.style);
-    if (normTag === normStyle || normTag === `clases de ${normStyle}`) {
-      return true;
+    const candidateStyles = new Set<string>([normalizeText(filters.style)]);
+    const translations = styleTranslations?.[filters.style];
+    if (translations) {
+      for (const val of Object.values(translations)) {
+        if (val) candidateStyles.add(normalizeText(val));
+      }
+    }
+    for (const normStyle of candidateStyles) {
+      if (
+        normTag === normStyle ||
+        normTag === `clases de ${normStyle}` ||
+        normTag === `${normStyle} classes` ||
+        normTag === `aulas de ${normStyle}`
+      ) {
+        return true;
+      }
     }
   }
 
@@ -148,7 +320,11 @@ export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters):
   // 4. Modalidad
   if (filters.modality) {
     const normMod = normalizeText(filters.modality);
-    if (normTag === normMod) {
+    if (
+      normTag === normMod ||
+      (isPresencialTerm(normMod) && isPresencialTerm(normTag)) ||
+      (isOnlineTerm(normMod) && isOnlineTerm(normTag))
+    ) {
       return true;
     }
   }
@@ -159,24 +335,11 @@ export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters):
     if (normTag === normLevel) {
       return true;
     }
-    if (
-      normLevel.includes('principiante') ||
-      normLevel.includes('iniciacion') ||
-      normLevel.includes('cero') ||
-      normLevel.includes('basico')
-    ) {
-      if (
-        normTag.includes('principiante') ||
-        normTag.includes('desde cero') ||
-        normTag.includes('iniciacion') ||
-        normTag.includes('sin experiencia') ||
-        normTag.includes('basico')
-      ) {
-        return true;
-      }
-    } else if (normLevel.includes('intermedio') && normTag.includes('intermedio')) {
+    if (isBeginnerTerm(normLevel) && isBeginnerTerm(normTag)) {
       return true;
-    } else if (normLevel.includes('avanzado') && normTag.includes('avanzado')) {
+    } else if (isIntermediateTerm(normLevel) && isIntermediateTerm(normTag)) {
+      return true;
+    } else if (isAdvancedTerm(normLevel) && isAdvancedTerm(normTag)) {
       return true;
     }
   }
@@ -187,56 +350,41 @@ export function isTagRedundantWithFilter(tag: string, filters: AiSearchFilters):
     if (normTag === normAge) {
       return true;
     }
-    if (normAge.includes('adult') || normAge.includes('+18') || normAge.includes('mayor')) {
-      if (normTag.includes('adult') || normTag.includes('+18') || normTag.includes('mayor')) {
-        return true;
-      }
+    if (isAdultTerm(normAge) && isAdultTerm(normTag)) {
+      return true;
     }
-    if (
-      normAge.includes('nin') ||
-      normAge.includes('kid') ||
-      normAge.includes('chibolo') ||
-      normAge.includes('peque') ||
-      normAge.includes('infantil')
-    ) {
-      if (
-        normTag.includes('nin') ||
-        normTag.includes('kid') ||
-        normTag.includes('chibolo') ||
-        normTag.includes('peque') ||
-        normTag.includes('infantil')
-      ) {
-        return true;
-      }
+    if (isKidsTerm(normAge) && isKidsTerm(normTag)) {
+      return true;
     }
   }
 
   // 7. Horario
   if (filters.timeOfDay) {
-    if (filters.timeOfDay === 'morning') {
-      if (normTag === 'manana' || normTag === 'mananas' || normTag.includes('horario manana')) {
-        return true;
-      }
-    } else if (filters.timeOfDay === 'afternoon') {
-      if (normTag === 'tarde' || normTag === 'tardes' || normTag.includes('horario tarde')) {
-        return true;
-      }
-    } else if (filters.timeOfDay === 'evening' || filters.timeOfDay === 'night') {
-      if (
-        normTag === 'noche' ||
-        normTag === 'noches' ||
-        normTag.includes('horario nocturno') ||
-        normTag.includes('post-trabajo') ||
-        normTag.includes('post trabajo') ||
-        normTag.includes('after office')
-      ) {
-        return true;
-      }
+    if (filters.timeOfDay === 'morning' && isMorningTag(normTag)) {
+      return true;
+    } else if (filters.timeOfDay === 'afternoon' && isAfternoonTag(normTag)) {
+      return true;
+    } else if ((filters.timeOfDay === 'evening' || filters.timeOfDay === 'night') && isEveningTag(normTag)) {
+      return true;
     }
   }
 
   return false;
 }
+
+const DAY_SYNONYM_GROUPS = [
+  ['lun', 'lunes', 'mon', 'monday', 'mondays', 'seg', 'segunda', 'segundas'],
+  ['mar', 'martes', 'tue', 'tuesday', 'tuesdays', 'ter', 'terca', 'tercas'],
+  ['mie', 'miercoles', 'wed', 'wednesday', 'wednesdays', 'qua', 'quarta', 'quartas'],
+  ['jue', 'jueves', 'thu', 'thursday', 'thursdays', 'qui', 'quinta', 'quintas'],
+  ['vie', 'viernes', 'fri', 'friday', 'fridays', 'sex', 'sexta', 'sextas'],
+  ['sab', 'sabado', 'sabados', 'sat', 'saturday', 'saturdays'],
+  ['dom', 'domingo', 'domingos', 'sun', 'sunday', 'sundays'],
+] as const;
+
+const DAY_SYNONYM_REGEXES = DAY_SYNONYM_GROUPS.map(
+  group => new RegExp(`\\b(?:${group.join('|')})\\b`),
+);
 
 function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
   const normTag = normalizeText(tag);
@@ -246,75 +394,68 @@ function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
 
   switch (chip.kind) {
     case 'age':
-      if (normLabel.includes('adult') || normLabel.includes('+18') || normLabel.includes('mayor')) {
-        return normTag.includes('adult') || normTag.includes('+18') || normTag.includes('mayor');
-      }
-      if (
-        normLabel.includes('nin') ||
-        normLabel.includes('kid') ||
-        normLabel.includes('chibolo') ||
-        normLabel.includes('peque') ||
-        normLabel.includes('infantil')
-      ) {
-        return (
-          normTag.includes('nin') ||
-          normTag.includes('kid') ||
-          normTag.includes('chibolo') ||
-          normTag.includes('peque') ||
-          normTag.includes('infantil')
-        );
-      }
+      if (isAdultTerm(normLabel)) return isAdultTerm(normTag);
+      if (isKidsTerm(normLabel)) return isKidsTerm(normTag);
       return false;
 
     case 'level':
-      if (
-        normLabel.includes('principiante') ||
-        normLabel.includes('iniciacion') ||
-        normLabel.includes('cero') ||
-        normLabel.includes('basico')
-      ) {
-        return (
-          normTag.includes('principiante') ||
-          normTag.includes('desde cero') ||
-          normTag.includes('iniciacion') ||
-          normTag.includes('sin experiencia') ||
-          normTag.includes('basico')
-        );
-      }
-      if (normLabel.includes('intermedio')) return normTag.includes('intermedio');
-      if (normLabel.includes('avanzado')) return normTag.includes('avanzado');
+      if (isBeginnerTerm(normLabel)) return isBeginnerTerm(normTag);
+      if (isIntermediateTerm(normLabel)) return isIntermediateTerm(normTag);
+      if (isAdvancedTerm(normLabel)) return isAdvancedTerm(normTag);
       return false;
 
     case 'time':
-      if (normLabel.includes('manana')) {
-        return normTag === 'manana' || normTag === 'mananas' || normTag.includes('horario manana');
-      }
-      if (normLabel.includes('tarde')) {
-        return normTag === 'tarde' || normTag === 'tardes' || normTag.includes('horario tarde');
-      }
-      if (normLabel.includes('noche')) {
-        return normTag === 'noche' || normTag === 'noches' || normTag.includes('horario nocturno');
-      }
+      if (isMorningTag(normLabel)) return isMorningTag(normTag);
+      if (isAfternoonTag(normLabel)) return isAfternoonTag(normTag);
+      if (isEveningTag(normLabel)) return isEveningTag(normTag);
       return false;
 
-    case 'days':
-      if (normLabel.includes(normTag) || normTag.includes(normLabel)) return true;
-      return false;
+    case 'days': {
+      const labelTokens = normLabel.split(/[\s,]+/).filter(Boolean);
+      return DAY_SYNONYM_GROUPS.some((group, idx) => {
+        const list = group as readonly string[];
+        return labelTokens.some(tok => list.includes(tok)) && DAY_SYNONYM_REGEXES[idx].test(normTag);
+      });
+    }
 
     case 'style':
     case 'district':
-    case 'city':
-      return normTag === normLabel || normTag === `clases de ${normLabel}`;
+    case 'city': {
+      const candidates = [normLabel];
+      if (chip.value) {
+        const normVal = normalizeText(chip.value);
+        if (normVal && normVal !== normLabel) candidates.push(normVal);
+      }
+      return candidates.some(
+        c =>
+          normTag === c ||
+          normTag === `clases de ${c}` ||
+          normTag === `${c} classes` ||
+          normTag === `aulas de ${c}`,
+      );
+    }
 
     case 'modality':
-      return normTag === normLabel;
+      return (
+        normTag === normLabel ||
+        (isPresencialTerm(normLabel) && isPresencialTerm(normTag)) ||
+        (isOnlineTerm(normLabel) && isOnlineTerm(normTag))
+      );
 
     default:
       return false;
   }
 }
 
-export function buildFilterChips(filters: AiSearchFilters, tags: string[]): FilterChip[] {
+export function buildFilterChips(
+  filters: AiSearchFilters,
+  tags: string[],
+  locale?: AppLocale,
+  styleTranslations?: Record<string, StyleTranslations>,
+): FilterChip[] {
+  const activeLocale = normalizeAiLocale(locale);
+  const dayLabels = DAY_LABELS_BY_LOCALE[activeLocale];
+  const timeLabels = TIME_LABELS_BY_LOCALE[activeLocale];
   const chips: FilterChip[] = [];
   const seenLabels = new Set<string>();
 
@@ -325,28 +466,34 @@ export function buildFilterChips(filters: AiSearchFilters, tags: string[]): Filt
     chips.push(chip);
   };
 
-  if (filters.style) addChip({ kind: 'style', label: filters.style });
+  if (filters.style) {
+    const localizedStyle = translateStyleName(
+      { name: filters.style, translations: styleTranslations?.[filters.style] },
+      activeLocale,
+    );
+    addChip({ kind: 'style', label: localizedStyle, value: filters.style });
+  }
   if (filters.district) addChip({ kind: 'district', label: filters.district });
   if (filters.city) addChip({ kind: 'city', label: filters.city });
-  if (filters.maxPrice) addChip({ kind: 'price', label: `Hasta PEN ${filters.maxPrice}` });
+  if (filters.maxPrice) addChip({ kind: 'price', label: formatPriceChip(filters.maxPrice, activeLocale) });
   if (filters.daysOfWeek?.length) {
-    const label = [...filters.daysOfWeek].sort((a, b) => a - b).map(d => DAY_LABELS[d]).join(', ');
+    const label = [...filters.daysOfWeek].sort((a, b) => a - b).map(d => dayLabels[d]).join(', ');
     addChip({ kind: 'days', label });
   }
-  if (filters.timeOfDay) addChip({ kind: 'time', label: TIME_LABELS[filters.timeOfDay] });
-  if (filters.modality) addChip({ kind: 'modality', label: filters.modality });
+  if (filters.timeOfDay) addChip({ kind: 'time', label: timeLabels[filters.timeOfDay] });
+  if (filters.modality) addChip({ kind: 'modality', label: formatModalityChip(filters.modality, activeLocale) });
   if (filters.level) {
-    const l = filters.level.toLowerCase();
-    if (!l.includes('adult') && !l.includes('niñ') && !l.includes('kid') && !l.includes('chibolo')) {
-      addChip({ kind: 'level', label: filters.level });
+    const l = normalizeText(filters.level);
+    if (!isAgeLikeTerm(l)) {
+      addChip({ kind: 'level', label: formatLevelChip(filters.level, activeLocale) });
     }
   }
-  if (filters.ageGroup) addChip({ kind: 'age', label: filters.ageGroup });
+  if (filters.ageGroup) addChip({ kind: 'age', label: formatAgeChip(filters.ageGroup, activeLocale) });
 
   for (const tag of tags) {
     const trimmed = tag.trim();
     if (!trimmed) continue;
-    if (isTagRedundantWithFilter(trimmed, filters)) continue;
+    if (isTagRedundantWithFilter(trimmed, filters, styleTranslations)) continue;
     addChip({ kind: 'tag', label: trimmed, value: trimmed });
   }
 
@@ -378,8 +525,8 @@ export function removeChip(
   for (const key of KIND_TO_FILTER_KEYS[chip.kind]) delete next[key];
 
   if (chip.kind === 'age' && next.level) {
-    const l = next.level.toLowerCase();
-    if (l.includes('adult') || l.includes('niñ') || l.includes('kid') || l.includes('chibolo')) {
+    const l = normalizeText(next.level);
+    if (isAgeLikeTerm(l)) {
       delete next.level;
     }
   }

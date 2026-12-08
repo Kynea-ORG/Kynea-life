@@ -1,0 +1,33 @@
+{
+  "roles": {
+    "alumno": "Student",
+    "profesor": "Teacher",
+    "academia": "Academy"
+  },
+  "nav": {
+    "exploreClasses": "Explore classes",
+    "blog": "Blog",
+    "haveAcademy": "Own an academy?",
+    "beTeacherShort": "Become a teacher",
+    "beTeacherFull": "Teach on Kynea",
+    "joinAsTeacher": "Join as a teacher"
+  },
+  "auth": {
+    "login": "Log in",
+    "registerFree": "Sign up free",
+    "registerShort": "Sign up",
+    "logout": "Log out"
+  },
+  "menu": {
+    "openMenu": "Menu",
+    "closeMenu": "Close menu",
+    "openUserMenu": "Open user menu",
+    "myPanel": "My dashboard",
+    "myClasses": "My classes",
+    "profile": "Profile",
+    "settings": "Settings",
+    "publishClass": "Publish class",
+    "becomeTeacher": "Become a teacher",
+    "convertToAcademy": "Upgrade to an academy"
+  }
+}

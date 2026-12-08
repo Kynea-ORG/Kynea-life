@@ -14,6 +14,7 @@ export function normalizeText(s: string): string {
 // itself a dance style or a name in the catalog, so dropping them never
 // costs us a real match.
 const STOPWORDS = new Set([
+  // Español
   'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'al',
   'en', 'con', 'sin', 'para', 'por', 'y', 'o', 'u', 'que', 'se', 'mi', 'tu', 'su',
   'quiero', 'quisiera', 'busco', 'buscar', 'necesito', 'deseo', 'encontrar',
@@ -23,6 +24,24 @@ const STOPWORDS = new Set([
   'instructor', 'instructora', 'instructores', 'instructoras',
   'academia', 'academias', 'estudio', 'estudios', 'escuela', 'escuelas',
   'cerca', 'cercano', 'cercanos', 'cercana', 'cercanas',
+  // English
+  'the', 'an', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'without', 'by', 'from',
+  'and', 'or', 'that', 'my', 'your', 'some', 'any',
+  'want', 'need', 'looking', 'look', 'find', 'search', 'learn', 'take', 'try', 'start',
+  'dance', 'dancing', 'class', 'classes', 'lesson', 'lessons', 'course', 'courses',
+  'workshop', 'workshops', 'session', 'sessions',
+  'teacher', 'teachers', 'instructors', 'coach', 'coaches',
+  'academy', 'academies', 'studio', 'studios', 'school', 'schools',
+  'near', 'nearby', 'around', 'close',
+  // Português (sem acentos após normalizeText)
+  'do', 'da', 'dos', 'das', 'no', 'na', 'nos', 'nas', 'os', 'as',
+  'um', 'uma', 'uns', 'umas', 'ao', 'aos', 'em', 'com', 'sem',
+  'pelo', 'pela', 'pelos', 'pelas', 'ou', 'meu', 'minha', 'teu', 'sua', 'seu',
+  'quero', 'gostaria', 'procuro', 'procurar', 'procurando', 'preciso', 'desejo',
+  'dancar', 'fazer', 'danca', 'aula', 'aulas', 'oficina', 'oficinas',
+  'professor', 'professora', 'professores', 'professoras',
+  'instrutor', 'instrutora', 'instrutores', 'instrutoras',
+  'escola', 'escolas', 'perto', 'proximo', 'proxima', 'proximos', 'proximas',
 ]);
 
 // Extracts, in order of first appearance and de-duplicated, the words that

@@ -1,4 +1,4 @@
-import type { ClassStatus, ClassType, Modality, PriceType } from '@/lib/types';
+import type { ClassStatus, ClassType, Modality, PriceType, StyleTranslations } from '@/lib/types';
 import type { PublishErrorPayload } from './validation';
 
 export type ClassActionResult =
@@ -75,7 +75,7 @@ export interface DbClassSchedule {
 export interface DbClassStyle {
   style_id: number;
   is_main: boolean;
-  dance_styles: { id: number; name: string; slug: string } | null;
+  dance_styles: { id: number; name: string; slug: string; translations?: StyleTranslations | null } | null;
 }
 
 export interface DbVenue {
@@ -106,7 +106,7 @@ export interface DbTeacherProfile {
   tiktok: string | null;
   youtube: string | null;
   website: string | null;
-  profile_styles: Array<{ style_id: number; dance_styles: { name: string } | null }>;
+  profile_styles: Array<{ style_id: number; dance_styles: { name: string; translations?: StyleTranslations | null } | null }>;
   rating?: number | null;
   total_classes?: number | null;
 }

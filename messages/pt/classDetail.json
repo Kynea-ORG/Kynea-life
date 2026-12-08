@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "notFoundTitle": "Aula não encontrada — Kynea",
+    "title": "{title} — {style} em {city} | Kynea",
+    "fallbackDescription": "Aula de {style} em {city} com {teacher}. Reserve sua vaga na Kynea."
+  },
+  "breadcrumbs": {
+    "ariaLabel": "Navegação",
+    "home": "Início",
+    "classes": "Aulas"
+  },
+  "actions": {
+    "back": "Voltar",
+    "share": "Compartilhar",
+    "shareAria": "Compartilhar aula",
+    "shareText": "{title} na Kynea",
+    "save": "Salvar",
+    "saveClass": "Salvar aula",
+    "saved": "Salvo",
+    "copiedLink": "Link copiado",
+    "moreInfo": "Mais informações",
+    "moreInfoShort": "Mais info",
+    "moreInfoOfficial": "Mais informações no canal oficial",
+    "viewOfficialChannel": "Ver canal oficial",
+    "viewTeacherProfile": "Ver perfil do professor",
+    "viewAcademyProfile": "Ver perfil da academia",
+    "moreOfStyle": "Mais de {style}",
+    "howToGetThere": "Como chegar",
+    "website": "Site",
+    "readMore": "Ler mais",
+    "readLess": "Ler menos",
+    "showLess": "Mostrar menos",
+    "showAllPoints": "Mostrar todos os {count} pontos",
+    "viewSchedule": "Ver horários",
+    "hideSchedule": "Ocultar horários",
+    "viewLocation": "Ver localização: {venue}"
+  },
+  "status": {
+    "finished": "Finalizada",
+    "noSpots": "Sem vagas",
+    "opening": "Abrindo…",
+    "trialFree": "1ª aula grátis",
+    "trialFreeShort": "1ª aula grátis",
+    "onlineLive": "Online ao vivo"
+  },
+  "expired": {
+    "title": "Esta aula já terminou",
+    "titleWithDate": "Esta aula terminou em {date}",
+    "description": "As datas programadas para este workshop ou curso já foram concluídas. Você pode entrar em contato diretamente com o professor para próximas edições ou explorar aulas semelhantes."
+  },
+  "header": {
+    "by": "por",
+    "levelPrefix": "Nível {level}",
+    "teacherRole": "Professor",
+    "academyRole": "Academia",
+    "experience": "{exp} de experiência",
+    "experienceOver10": "+ de 10 anos",
+    "experienceYear": "{count} ano",
+    "experienceYears": "{count} anos",
+    "classesCount": "{count} aulas",
+    "externalOrganizerBadge": "Organizador · Publicação informativa",
+    "externalOrganizerSub": "Organizador externo · Publicação informativa",
+    "externalOrganizerNotice": "Esta atividade é compartilhada de forma informativa pela Kynea. Para inscrições, dúvidas ou detalhes atualizados, acesse o canal oficial do organizador."
+  },
+  "sections": {
+    "aboutClass": "Sobre esta aula",
+    "essentials": "O essencial",
+    "whatYouLearn": "O que você vai aprender",
+    "forWhom": "Para quem é?",
+    "requirements": "Requisitos",
+    "whatToBring": "O que levar",
+    "beforeYouGo": "Antes de ir",
+    "schedule": "Horário",
+    "where": "Local",
+    "aboutTeacher": "Sobre o professor",
+    "aboutAcademy": "Sobre a academia",
+    "organizedBy": "Organizado por",
+    "summary": "Resumo"
+  },
+  "prep": {
+    "requirementsUpper": "REQUISITOS",
+    "whatToBringUpper": "O QUE LEVAR",
+    "forWhomUpper": "PARA QUEM É",
+    "footwear": "Calçado",
+    "clothing": "Roupa"
+  },
+  "schedule": {
+    "startsLabel": "INICIA",
+    "startedLabel": "INICIOU",
+    "endedLabel": "TERMINOU",
+    "statusLabel": "STATUS",
+    "scheduleLabel": "HORÁRIO",
+    "locationLabel": "LOCAL",
+    "modalityLabel": "MODALIDADE",
+    "startsOn": "Começa em {date}",
+    "startsShort": "Começa {date}",
+    "startedOn": "Começou em {date}",
+    "endedOn": "Terminou em {date}",
+    "classEnded": "Aula finalizada",
+    "until": "Até {date}",
+    "dateRange": "De {start} a {end}",
+    "moreSlots": "+{count} mais",
+    "moreScheduleOne": "+{count} horário",
+    "moreScheduleMany": "+{count} horários",
+    "classDaysAria": "Dias de aula",
+    "durationMinutes": "{m} min por sessão",
+    "durationHour": "1 hora por sessão",
+    "durationHours": "{h} horas por sessão",
+    "durationHoursMinutes": "{h} h {m} min por sessão",
+    "directContactTeacher": "Contato direto com o professor",
+    "directContactAcademy": "Contato direto com a academia",
+    "contactBoth": "Por WhatsApp ou Instagram",
+    "contactInstagram": "Por Instagram",
+    "contactWhatsapp": "Por WhatsApp",
+    "spotsAvailableOne": "{count} vaga disponível",
+    "spotsAvailableMany": "{count} vagas disponíveis",
+    "spotsLabel": "vagas disponíveis",
+    "spotsOf": "de {max}"
+  },
+  "weekdays": {
+    "initials": {
+      "Lunes": "S",
+      "Martes": "T",
+      "Miércoles": "Q",
+      "Jueves": "Q",
+      "Viernes": "S",
+      "Sábado": "S",
+      "Domingo": "D"
+    }
+  },
+  "sourceLanguage": {
+    "badge": "Publicado originalmente em {language}",
+    "languages": {
+      "es": "espanhol",
+      "en": "inglês",
+      "pt": "português"
+    }
+  }
+}
