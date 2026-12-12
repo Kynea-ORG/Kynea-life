@@ -3,6 +3,11 @@ import { LOCALES, type AppLocale } from '@/i18n/routing';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { normalizeAiLocale } from '@/lib/ai/locale';
 import {
+  DEFAULT_SUGGESTION_CITY,
+  SUGGESTION_CITIES,
+  normalizeSuggestionCity,
+} from '@/lib/catalog/cities';
+import {
   generateCatalogAiSuggestions,
   getTodayLimaDateStr,
   getTodayWeekdayName,
@@ -22,16 +27,54 @@ type LocaleWarmResult = {
   error?: string;
 };
 
+function validationError(field: 'city' | 'force', message: string) {
+  return NextResponse.json(
+    { ok: false, error: 'Parámetro inválido', errors: [{ field, message }] },
+    { status: 400 },
+  );
+}
+
+/** `true`/`false`/`1`/`0` explícitos; ausente se interpreta como `false`. */
+function parseForceParam(value: string | null): boolean | null {
+  if (value === null) return false;
+  switch (value.trim().toLowerCase()) {
+    case 'true':
+    case '1':
+      return true;
+    case 'false':
+    case '0':
+      return false;
+    default:
+      return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
-  // Verificación de seguridad de Vercel Cron mediante CRON_SECRET
+  // Verificación de seguridad de Vercel Cron mediante CRON_SECRET.
+  // Fail-closed: sin secreto configurado el endpoint no atiende a nadie.
   const authHeader = request.headers.get('authorization');
-  if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
 
   const { searchParams } = new URL(request.url);
-  const force = searchParams.get('force') === 'true';
-  const city = searchParams.get('city') || 'Lima';
+
+  const rawForce = searchParams.get('force');
+  const force = parseForceParam(rawForce);
+  if (force === null) {
+    return validationError('force', 'Debe ser true, false, 1 o 0.');
+  }
+
+  const rawCity = searchParams.get('city')?.trim();
+  const city = rawCity ? normalizeSuggestionCity(rawCity) : DEFAULT_SUGGESTION_CITY;
+  if (!city) {
+    return validationError(
+      'city',
+      `Ciudad no soportada. Valores permitidos: ${SUGGESTION_CITIES.join(', ')}.`,
+    );
+  }
+
   const rawLocaleParam = searchParams.get('locale');
   const targetLocales: AppLocale[] = rawLocaleParam
     ? [normalizeAiLocale(rawLocaleParam)]

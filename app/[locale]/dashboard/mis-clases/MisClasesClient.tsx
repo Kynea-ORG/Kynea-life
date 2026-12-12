@@ -190,7 +190,11 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
     setMutatingAction('duplicate');
     startTransition(async () => {
       try {
-        await duplicateClassAction(id);
+        const res = await duplicateClassAction(id);
+        if (!res.ok) {
+          showToast(res.error.message || t('toasts.duplicateError'), 'error');
+          return;
+        }
         router.refresh();
         showToast(t('toasts.duplicated'), 'success');
       } catch {

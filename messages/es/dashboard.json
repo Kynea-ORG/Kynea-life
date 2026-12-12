@@ -1067,6 +1067,7 @@
       "rateLimit": "Has alcanzado el límite de creación de clases por hoy (máx. 20 por día). Por favor intenta mañana.",
       "completeRequired": "Completa los campos obligatorios antes de publicar.",
       "classNotFound": "Clase no encontrada",
+      "invalidStatus": "Estado de clase inválido.",
       "createError": "Error al crear clase",
       "attachSchedulesError": "Error al asociar horarios a la clase",
       "verifyPublishError": "Error al verificar publicación",
@@ -1125,7 +1126,8 @@
       "onlyProfesorCanConvert": "Solo un profesor puede solicitar convertirse en academia.",
       "pendingRequestExists": "Ya tienes una solicitud pendiente de revisión.",
       "invalidLocale": "Idioma inválido.",
-      "primaryVenueDefault": "Sede principal"
+      "primaryVenueDefault": "Sede principal",
+      "styleSaveError": "No se pudieron guardar los estilos de tu perfil"
     },
     "onboarding": {
       "publicNameRequired": "El nombre público es obligatorio.",

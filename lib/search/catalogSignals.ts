@@ -14,7 +14,7 @@ import { generateDynamicDaySuggestions } from '@/lib/ai/gateway';
 import { normalizeAiLocale } from '@/lib/ai/locale';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import { getIntlLocale } from '@/lib/i18n/format';
-import { getPublicClient } from '@/lib/supabase/public';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DanceClass, StyleTranslations } from '@/lib/types';
 
@@ -345,7 +345,7 @@ export async function fetchDailySuggestionsFromDb(
 ): Promise<AiSuggestions | null> {
   const activeLocale = normalizeAiLocale(locale);
   try {
-    const sb = client ?? getPublicClient();
+    const sb = client ?? createAdminClient();
     let { data, error } = await sb
       .from('daily_search_suggestions')
       .select('quick_prompts, placeholders')
@@ -402,7 +402,7 @@ export async function saveDailySuggestionsToDb(
 ): Promise<{ ok: boolean; error?: string }> {
   const activeLocale = normalizeAiLocale(locale);
   try {
-    const sb = client ?? getPublicClient();
+    const sb = client ?? createAdminClient();
     const payload: Record<string, unknown> = {
       p_date: dateStr,
       p_weekday: weekday,
@@ -428,41 +428,46 @@ export async function saveDailySuggestionsToDb(
   }
 }
 
+export interface CatalogSuggestionOptions {
+  force?: boolean;
+  city?: string;
+  hour?: number;
+  locale?: AppLocale;
+  onSaveError?: (error: string) => void;
+}
+
+interface SuggestionContext {
+  activeLocale: AppLocale;
+  todayWeekdayEs: string;
+  todayWeekdayLocalized: string;
+  targetCity: string;
+  targetHour: number;
+  isTomorrow: boolean;
+  targetWeekdayLocalized: string;
+  signals: CatalogSignals;
+  styleTranslationsMap: Record<string, StyleTranslations>;
+  localizeStyle: (name: string) => string;
+  realCombinations: string[];
+  hasMorning: boolean;
+  hasEvening: boolean;
+}
+
 /**
- * Genera sugerencias de búsqueda con IA dinámicas según las clases que hay en el día de hoy,
- * la ciudad del visitante (o bucket 'Online'), la hora actual y el idioma activo.
- * 1. Lee primero desde la base de datos (0ms y $0 para visitas subsecuentes de la misma hora, ciudad e idioma).
- * 2. Si es la primera visita de esa hora y ubicación, genera con Gemini y guarda el resultado en PostgreSQL.
- * 3. En caso de fallo de IA o de BD, degrada silenciosamente a las sugerencias deterministas del catálogo.
+ * Resuelve el día/ciudad/idioma objetivo y resume el catálogo relevante.
+ * Es puro (0 red, 0 IA): lo comparten la generación con LLM y el fallback
+ * determinista que se sirve en el render.
  */
-export async function generateCatalogAiSuggestions(
+function resolveSuggestionContext(
   classes: DanceClass[],
-  supabase?: SupabaseClient | null,
-  options?: {
-    force?: boolean;
-    city?: string;
-    hour?: number;
-    locale?: AppLocale;
-    onSaveError?: (error: string) => void;
-  }
-): Promise<AiSuggestions> {
+  options?: CatalogSuggestionOptions,
+): SuggestionContext {
   const activeLocale = normalizeAiLocale(options?.locale);
-  const todayDateStr = getTodayLimaDateStr();
-  // Día en español para filtrar `slot.days` almacenados en español en la BD
   const todayWeekdayEs = getTodayWeekdayName(new Date(), 'es');
   const todayWeekdayLocalized = getTodayWeekdayName(new Date(), activeLocale);
   const targetCity = options?.city?.trim() || 'Lima';
   const targetHour = options?.hour ?? getTodayLimaHour();
 
-  // 1. Verificamos si ya existen sugerencias guardadas en la base de datos para esta ciudad, fecha, hora e idioma
-  if (!options?.force) {
-    const cachedFromDb = await fetchDailySuggestionsFromDb(supabase, todayDateStr, targetCity, targetHour, activeLocale);
-    if (cachedFromDb) {
-      return cachedFromDb;
-    }
-  }
-
-  // 2. Sensibilidad Horaria: a partir de las 23:00 (11pm), los estudios cierran y el foco pasa a MAÑANA
+  // Sensibilidad Horaria: a partir de las 23:00 (11pm), los estudios cierran y el foco pasa a MAÑANA
   const isTomorrow = targetHour >= 23;
   const targetWeekdayEs = isTomorrow ? getTomorrowWeekdayName(new Date(), 'es') : todayWeekdayEs;
   const targetWeekdayLocalized = isTomorrow ? getTomorrowWeekdayName(new Date(), activeLocale) : todayWeekdayLocalized;
@@ -503,10 +508,6 @@ export async function generateCatalogAiSuggestions(
   const localizeStyle = (name: string) =>
     translateStyleName({ name, translations: styleTranslationsMap[name] }, activeLocale);
 
-  const styles = signals.styles.map(s => localizeStyle(s.name));
-  const districts = isOnlineBucket ? [] : signals.districts.map(d => d.name);
-  const levels = signals.levels;
-
   // Extraer combinaciones 100% reales existentes en el catálogo para el día objetivo: (estilo, distrito)
   const locationPrep = activeLocale === 'en' ? 'in' : activeLocale === 'pt' ? 'em' : 'en';
   const realCombosSet = new Set<string>();
@@ -535,24 +536,221 @@ export async function generateCatalogAiSuggestions(
     ? signals.hasEvening
     : targetHour < 21 && signals.hasEvening;
 
-  const aiGenerated = await generateDynamicDaySuggestions({
-    todayWeekday: todayWeekdayLocalized,
-    city: targetCity,
-    hour: targetHour,
+  return {
+    activeLocale,
+    todayWeekdayEs,
+    todayWeekdayLocalized,
+    targetCity,
+    targetHour,
     isTomorrow,
-    targetWeekday: targetWeekdayLocalized,
+    targetWeekdayLocalized,
+    signals,
+    styleTranslationsMap,
+    localizeStyle,
+    realCombinations,
+    hasMorning,
+    hasEvening,
+  };
+}
+
+/**
+ * Sugerencias 100% deterministas calculadas con el catálogo en memoria.
+ * No consulta BD ni LLM: es lo que se sirve en el primer render de una
+ * combinación hora/ciudad/idioma todavía sin caché.
+ */
+export function buildLocalCatalogAiSuggestions(
+  classes: DanceClass[],
+  options?: CatalogSuggestionOptions,
+): AiSuggestions {
+  const ctx = resolveSuggestionContext(classes, options);
+  return buildAiSuggestions(
+    ctx.signals,
+    ctx.isTomorrow,
+    ctx.targetWeekdayLocalized,
+    ctx.activeLocale,
+    ctx.styleTranslationsMap,
+  );
+}
+
+export interface HomeCatalogAiSuggestions {
+  suggestions: AiSuggestions;
+  /** 'cache' = fila del día reutilizada; 'local' = fallback determinista servido sin esperar al LLM. */
+  source: 'cache' | 'local';
+}
+
+/**
+ * Camino caliente del Home: una única lectura de BD y, si no hay fila para
+ * esta hora/ciudad/idioma, fallback local inmediato. Nunca llama al LLM:
+ * el refresco real se dispara aparte (ver `refreshCatalogAiSuggestions`).
+ */
+export async function getHomeCatalogAiSuggestions(
+  classes: DanceClass[],
+  supabase?: SupabaseClient | null,
+  options?: CatalogSuggestionOptions,
+): Promise<HomeCatalogAiSuggestions> {
+  const activeLocale = normalizeAiLocale(options?.locale);
+  const targetCity = options?.city?.trim() || 'Lima';
+  const targetHour = options?.hour ?? getTodayLimaHour();
+
+  const cachedFromDb = await fetchDailySuggestionsFromDb(
+    supabase,
+    getTodayLimaDateStr(),
+    targetCity,
+    targetHour,
+    activeLocale,
+  );
+  if (cachedFromDb) {
+    return { suggestions: cachedFromDb, source: 'cache' };
+  }
+
+  return {
+    suggestions: buildLocalCatalogAiSuggestions(classes, { ...options, city: targetCity, hour: targetHour, locale: activeLocale }),
+    source: 'local',
+  };
+}
+
+// Refrescos en vuelo por combinación fecha/ciudad/hora/idioma: si varios
+// visitantes caen en el mismo cache miss, solo se paga una llamada al LLM.
+const inFlightRefreshes = new Map<string, Promise<void>>();
+
+/** Si la persistencia falla, no reintentamos el LLM para esa combinación hasta pasado este TTL. */
+export const REFRESH_FAILURE_BACKOFF_MS = 15 * 60 * 1000;
+
+// Backoff en memoria por clave: una persistencia rota no debe convertirse en
+// una llamada al LLM por visita. Vive en el proceso, es best-effort.
+const refreshBackoffUntil = new Map<string, number>();
+
+function catalogRefreshKey(options?: CatalogSuggestionOptions): string {
+  return [
+    getTodayLimaDateStr(),
+    options?.city?.trim() || 'Lima',
+    options?.hour ?? getTodayLimaHour(),
+    normalizeAiLocale(options?.locale),
+  ].join('|');
+}
+
+/** Solo para tests: limpia el estado en memoria del backoff y de los refrescos en vuelo. */
+export function resetCatalogRefreshStateForTesting(): void {
+  inFlightRefreshes.clear();
+  refreshBackoffUntil.clear();
+}
+
+/**
+ * Regenera con IA y persiste la fila del día. Pensado para ejecutarse en
+ * background (`after()`), fuera del camino del render: los errores se loguean
+ * y nunca se propagan a la respuesta.
+ *
+ * Si la generación o la persistencia fallan, la combinación entra en backoff
+ * (`REFRESH_FAILURE_BACKOFF_MS`) para no pagar una llamada al LLM por visita
+ * mientras la escritura siga rota. Con escritura sana, el siguiente visitante
+ * ya recibe cache hit y no se vuelve a refrescar.
+ */
+export function refreshCatalogAiSuggestions(
+  classes: DanceClass[],
+  supabase?: SupabaseClient | null,
+  options?: CatalogSuggestionOptions,
+): Promise<void> {
+  const key = catalogRefreshKey(options);
+
+  const backoffUntil = refreshBackoffUntil.get(key);
+  if (backoffUntil && Date.now() < backoffUntil) {
+    return Promise.resolve();
+  }
+
+  const inFlight = inFlightRefreshes.get(key);
+  if (inFlight) return inFlight;
+
+  const refresh = (async () => {
+    const state: { failure: string | null } = { failure: null };
+    try {
+      const suggestions = await generateCatalogAiSuggestions(classes, supabase, {
+        ...options,
+        force: true,
+        onSaveError: error => {
+          state.failure = error;
+          options?.onSaveError?.(error);
+        },
+      });
+      // Sin prompts no se escribe fila (ver generateCatalogAiSuggestions):
+      // contar eso como éxito haría que cada visita volviera a llamar al LLM.
+      if (suggestions.quickPrompts.length === 0 && !state.failure) {
+        state.failure = 'sin sugerencias que cachear';
+      }
+    } catch (err) {
+      state.failure = err instanceof Error ? err.message : String(err);
+      console.error('[catalogSignals] Error refrescando sugerencias en background:', err);
+    }
+
+    if (state.failure) {
+      refreshBackoffUntil.set(key, Date.now() + REFRESH_FAILURE_BACKOFF_MS);
+      console.warn(`[catalogSignals] Refresco en backoff ${REFRESH_FAILURE_BACKOFF_MS}ms (${key}): ${state.failure}`);
+      return;
+    }
+    refreshBackoffUntil.delete(key);
+  })().finally(() => {
+    inFlightRefreshes.delete(key);
+  });
+
+  inFlightRefreshes.set(key, refresh);
+  return refresh;
+}
+
+/**
+ * Genera sugerencias de búsqueda con IA dinámicas según las clases que hay en el día de hoy,
+ * la ciudad del visitante (o bucket 'Online'), la hora actual y el idioma activo.
+ * 1. Lee primero desde la base de datos (0ms y $0 para visitas subsecuentes de la misma hora, ciudad e idioma).
+ * 2. Si es la primera visita de esa hora y ubicación, genera con Gemini y guarda el resultado en PostgreSQL.
+ * 3. En caso de fallo de IA o de BD, degrada silenciosamente a las sugerencias deterministas del catálogo.
+ */
+export async function generateCatalogAiSuggestions(
+  classes: DanceClass[],
+  supabase?: SupabaseClient | null,
+  options?: CatalogSuggestionOptions
+): Promise<AiSuggestions> {
+  const activeLocale = normalizeAiLocale(options?.locale);
+  const todayDateStr = getTodayLimaDateStr();
+  const targetCity = options?.city?.trim() || 'Lima';
+  const targetHour = options?.hour ?? getTodayLimaHour();
+
+  // 1. Verificamos si ya existen sugerencias guardadas en la base de datos para esta ciudad, fecha, hora e idioma
+  if (!options?.force) {
+    const cachedFromDb = await fetchDailySuggestionsFromDb(supabase, todayDateStr, targetCity, targetHour, activeLocale);
+    if (cachedFromDb) {
+      return cachedFromDb;
+    }
+  }
+
+  const ctx = resolveSuggestionContext(classes, { city: targetCity, hour: targetHour, locale: activeLocale });
+  const isOnlineBucket = targetCity === 'Online';
+
+  const styles = ctx.signals.styles.map(s => ctx.localizeStyle(s.name));
+  const districts = isOnlineBucket ? [] : ctx.signals.districts.map(d => d.name);
+  const levels = ctx.signals.levels;
+
+  const aiGenerated = await generateDynamicDaySuggestions({
+    todayWeekday: ctx.todayWeekdayLocalized,
+    city: ctx.targetCity,
+    hour: ctx.targetHour,
+    isTomorrow: ctx.isTomorrow,
+    targetWeekday: ctx.targetWeekdayLocalized,
     locale: activeLocale,
     styles,
     districts,
     levels,
-    realCombinations,
-    hasEvening,
-    hasMorning,
-    hasKids: signals.hasKids,
-    hasBeginners: Boolean(signals.beginnerStyle || signals.beginnerPair),
+    realCombinations: ctx.realCombinations,
+    hasEvening: ctx.hasEvening,
+    hasMorning: ctx.hasMorning,
+    hasKids: ctx.signals.hasKids,
+    hasBeginners: Boolean(ctx.signals.beginnerStyle || ctx.signals.beginnerPair),
   }).catch(() => null);
 
-  const baseSuggestions = buildAiSuggestions(signals, isTomorrow, targetWeekdayLocalized, activeLocale, styleTranslationsMap);
+  const baseSuggestions = buildAiSuggestions(
+    ctx.signals,
+    ctx.isTomorrow,
+    ctx.targetWeekdayLocalized,
+    activeLocale,
+    ctx.styleTranslationsMap,
+  );
 
   const finalSuggestions: AiSuggestions = (aiGenerated && aiGenerated.length >= 3)
     ? {
@@ -562,12 +760,13 @@ export async function generateCatalogAiSuggestions(
     : baseSuggestions;
 
   // 3. Persistimos de forma atómica en PostgreSQL para que las próximas visitas de esta hora y ciudad tarden 0ms
+  //    (usa service_role internamente porque la RPC está restringida a service_role).
   if (finalSuggestions.quickPrompts.length > 0) {
     const saveResult = await saveDailySuggestionsToDb(
       finalSuggestions,
-      supabase,
+      undefined,
       todayDateStr,
-      todayWeekdayEs,
+      ctx.todayWeekdayEs,
       targetCity,
       targetHour,
       activeLocale

@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as geminiModule from './gemini';
 import * as classesQueries from '@/lib/classes/queries';
 import * as publicClient from '@/lib/supabase/public';
+import * as ratelimitModule from '@/lib/ratelimit';
+import * as authUser from '@/lib/auth/getUser';
 import { searchClassesWithAi } from './searchService';
 import type { DanceClass } from '@/lib/types';
 
@@ -86,6 +88,42 @@ describe('searchClassesWithAi', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('degrada a búsqueda estándar sin IA cuando se agota el límite por sesión (defensa en profundidad)', async () => {
+    vi.spyOn(authUser, 'getUser').mockResolvedValue({ id: 'user-1' } as unknown as Awaited<ReturnType<typeof authUser.getUser>>);
+    const checkSpy = vi.spyOn(ratelimitModule, 'checkRateLimit').mockResolvedValue({
+      success: false,
+      limit: 20,
+      remaining: 0,
+      reset: Date.now() + 60_000,
+    });
+    const parseSpy = vi.spyOn(geminiModule, 'parseSearchQuery');
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockAdultClass]);
+
+    const result = await searchClassesWithAi('salsa', { clientIp: '203.0.113.9' });
+
+    expect(checkSpy).toHaveBeenCalledWith(ratelimitModule.searchAiSessionRateLimiter, 'user:user-1');
+    expect(parseSpy).not.toHaveBeenCalled();
+    expect(result.interpretation).toBeNull();
+    expect(result.classes).toHaveLength(1);
+  });
+
+  it('usa la IP como identificador del límite interno en visitantes anónimos', async () => {
+    vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+    const checkSpy = vi.spyOn(ratelimitModule, 'checkRateLimit').mockResolvedValue({
+      success: true,
+      limit: 20,
+      remaining: 19,
+      reset: Date.now() + 60_000,
+    });
+    vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue(null);
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({} as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockAdultClass]);
+
+    await searchClassesWithAi('salsa', { clientIp: '203.0.113.20' });
+
+    expect(checkSpy).toHaveBeenCalledWith(ratelimitModule.searchAiSessionRateLimiter, 'ip:203.0.113.20');
   });
 
   it('descarta clases que coinciden en 0 tags cuando la búsqueda solicitó tags específicos', async () => {
