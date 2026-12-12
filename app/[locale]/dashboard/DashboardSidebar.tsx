@@ -7,10 +7,12 @@ import { useTranslations } from 'next-intl';
 import {
   LayoutDashboard, BookOpen, PlusCircle, Upload, User,
   Settings, LogOut, Shield, Loader2, ArrowLeftRight,
+  CalendarCheck, CalendarDays,
 } from 'lucide-react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { switchSuperuserMode } from '@/lib/auth/superuserActions';
+import { useFeatureFlag } from '@/components/FeatureFlagsProvider';
 
 type Role = 'alumno' | 'profesor' | 'academia';
 
@@ -28,7 +30,7 @@ const BADGE_STYLE = {
   academia: { bg: 'bg-pink-50',     text: 'text-pink-600',    border: 'border-pink-100' },
 } as const;
 
-type NavKey = 'home' | 'myClasses' | 'createClass' | 'bulkUpload' | 'profile' | 'settings' | 'admin';
+type NavKey = 'home' | 'myClasses' | 'createClass' | 'bulkUpload' | 'profile' | 'settings' | 'admin' | 'bookingsReceived' | 'myBookings';
 
 interface NavItem {
   href: string;
@@ -39,13 +41,16 @@ interface NavItem {
 const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   alumno: [
     { href: '/dashboard/alumno',       labelKey: 'myClasses',   icon: BookOpen },
+    { href: '/dashboard/mis-reservas', labelKey: 'myBookings',  icon: CalendarDays },
     { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
     { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
   ],
   profesor: [
     { href: '/dashboard',              labelKey: 'home',        icon: LayoutDashboard },
     { href: '/dashboard/mis-clases',   labelKey: 'myClasses',   icon: BookOpen },
+    { href: '/dashboard/reservas',     labelKey: 'bookingsReceived', icon: CalendarCheck },
     { href: '/dashboard/crear-clase',  labelKey: 'createClass', icon: PlusCircle },
+    { href: '/dashboard/mis-reservas', labelKey: 'myBookings',  icon: CalendarDays },
     { href: '/dashboard/importar-csv', labelKey: 'bulkUpload',  icon: Upload },
     { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
     { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
@@ -55,7 +60,9 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { href: '/dashboard/mis-clases',   labelKey: 'myClasses',   icon: BookOpen },
     // 'Profesores' (roster) deliberadamente oculto — corre sobre datos mock,
     // no persiste nada real. Ver docs/TASKS.md sección 8.8.
+    { href: '/dashboard/reservas',     labelKey: 'bookingsReceived', icon: CalendarCheck },
     { href: '/dashboard/crear-clase',  labelKey: 'createClass', icon: PlusCircle },
+    { href: '/dashboard/mis-reservas', labelKey: 'myBookings',  icon: CalendarDays },
     { href: '/dashboard/importar-csv', labelKey: 'bulkUpload',  icon: Upload },
     { href: '/dashboard/perfil',       labelKey: 'profile',     icon: User },
     { href: '/dashboard/configuracion',labelKey: 'settings',    icon: Settings },
@@ -79,7 +86,7 @@ function NavLinks({
         const Icon = item.icon;
         const isCrearClase = item.href === '/dashboard/crear-clase';
         const active = !(isCrearClase && isEditingClass)
-          && (pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)) || (item.href === '/dashboard/admin/resumen' && pathname.startsWith('/dashboard/admin')));
+          && (pathname === item.href || (item.href !== '/dashboard' && item.href !== '/dashboard/alumno' && pathname.startsWith(item.href)) || (item.href === '/dashboard/admin/resumen' && pathname.startsWith('/dashboard/admin')));
         return (
           <Link
             key={item.href}
@@ -102,6 +109,7 @@ function NavLinks({
 const SUPERUSER_NAV: NavItem[] = [
   { href: '/dashboard',             labelKey: 'home',        icon: LayoutDashboard },
   { href: '/dashboard/mis-clases',  labelKey: 'myClasses',   icon: BookOpen },
+  { href: '/dashboard/reservas',    labelKey: 'bookingsReceived', icon: CalendarCheck },
   { href: '/dashboard/crear-clase', labelKey: 'createClass', icon: PlusCircle },
 ];
 
@@ -123,6 +131,14 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
     : profile.is_admin
       ? [...NAV_BY_ROLE[profile.role], { href: '/dashboard/admin/resumen', labelKey: 'admin' as const, icon: Shield }]
       : NAV_BY_ROLE[profile.role];
+
+  // El flag 'bookings' controla tanto "Reservas recibidas" (/dashboard/reservas)
+  // como "Mis reservas" (/dashboard/mis-reservas). Cuando Alumno='Todos', todos
+  // los alumnos reciben el flag activo automáticamente.
+  const hasBookings = useFeatureFlag('bookings');
+  const visibleNav = hasBookings
+    ? NAV
+    : NAV.filter((item) => item.href !== '/dashboard/reservas' && item.href !== '/dashboard/mis-reservas');
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
@@ -147,6 +163,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
   }
 
   const getNavLabel = (key: NavKey) => t(`nav.${key}`);
+  const getMobileLabel = (key: NavKey) => t(`navMobile.${key}`);
 
   return (
     <>
@@ -244,7 +261,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
         )}
 
         <nav className="flex-1 py-4 px-3">
-          <NavLinks items={NAV} pathname={pathname} isEditingClass={isEditingClass} getLabel={getNavLabel} />
+          <NavLinks items={visibleNav} pathname={pathname} isEditingClass={isEditingClass} getLabel={getNavLabel} />
         </nav>
 
         <div className="p-4 border-t border-neutral-100 space-y-2">
@@ -288,15 +305,15 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
         <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-neutral-200 z-50 px-2 py-2">
           <div className="flex justify-around">
             {(() => {
-              const perfilItem = NAV.find(i => i.href === '/dashboard/perfil');
-              const others = NAV.filter(i => i.href !== '/dashboard/perfil').slice(0, 4);
-              const mobileItems = perfilItem ? [...others, perfilItem] : NAV.slice(0, 5);
+              const perfilItem = visibleNav.find(i => i.href === '/dashboard/perfil');
+              const others = visibleNav.filter(i => i.href !== '/dashboard/perfil').slice(0, 4);
+              const mobileItems = perfilItem ? [...others, perfilItem] : visibleNav.slice(0, 5);
               return mobileItems.map(item => {
                 const Icon = item.icon;
                 const isCrearClase = item.href === '/dashboard/crear-clase';
                 const active = !(isCrearClase && isEditingClass)
-                  && (pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)) || (item.href === '/dashboard/admin/resumen' && pathname.startsWith('/dashboard/admin')));
-                const label = getNavLabel(item.labelKey);
+                  && (pathname === item.href || (item.href !== '/dashboard' && item.href !== '/dashboard/alumno' && pathname.startsWith(item.href)) || (item.href === '/dashboard/admin/resumen' && pathname.startsWith('/dashboard/admin')));
+                const label = getMobileLabel(item.labelKey);
                 return (
                   <Link
                     key={item.href}
@@ -306,7 +323,7 @@ export default function DashboardSidebar({ profile, isSuperuser = false }: { pro
                     }`}
                   >
                     <Icon className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">{label.split(' ')[0]}</span>
+                    <span className="text-[11px] font-medium">{label}</span>
                   </Link>
                 );
               });

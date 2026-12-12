@@ -12,6 +12,7 @@ export default function AdminNav({ pendingCount }: { pendingCount: number }) {
   const isProfesoras = pathname.startsWith('/dashboard/admin/profesoras');
   const isBlog = pathname.startsWith('/dashboard/admin/blog');
   const isCategorias = pathname.startsWith('/dashboard/admin/categorias');
+  const isBeta = pathname.startsWith('/dashboard/admin/beta');
 
   const tabClass = (active: boolean) =>
     `text-sm font-semibold px-3 py-2.5 border-b-2 whitespace-nowrap transition-colors active:opacity-60 ${
@@ -44,6 +45,9 @@ export default function AdminNav({ pendingCount }: { pendingCount: number }) {
       </Link>
       <Link href="/dashboard/admin/categorias" className={tabClass(isCategorias)}>
         {t('categorias')}
+      </Link>
+      <Link href="/dashboard/admin/beta" className={tabClass(isBeta)}>
+        {t('beta')}
       </Link>
     </div>
   );
