@@ -172,11 +172,17 @@ describe('MisClasesClient · acciones que fallan', () => {
     fireEvent.click(within(table).getByTitle('Eliminar'));
     fireEvent.click(within(table).getByText('Sí, eliminar'));
 
-    // El botón aparece cuando la acción de borrado falla; luego el click dispara
-    // una transición async. En CI la máquina es más lenta: esperamos de forma
-    // explícita a que el estado de la fila cambie, sin bajar la comprobación.
-    const archiveButton = await within(table).findByRole('button', { name: 'Archivar' }, { timeout: 3000 });
-    fireEvent.click(archiveButton);
+    // El botón aparece dentro de la transición async de handleDelete con `disabled={isPending}`.
+    // En CI, MutationObserver puede resolver findByRole antes de que `isPending` pase a false,
+    // haciendo que el click se ignore por botón deshabilitado. Esperamos a que esté habilitado
+    // y re-consultamos el nodo antes de disparar el click.
+    await waitFor(
+      () => {
+        expect(within(table).getByRole('button', { name: 'Archivar' })).toBeEnabled();
+      },
+      { timeout: 3000 },
+    );
+    fireEvent.click(within(table).getByRole('button', { name: 'Archivar' }));
 
     await waitFor(
       () => {

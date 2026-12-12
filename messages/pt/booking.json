@@ -232,6 +232,8 @@
     "currentStatus": "Status atual",
     "studentMessage": "Mensagem do aluno",
     "contactOneClick": "Falar com {student} em 1 clique",
+    "confirmCta": "Confirmar reserva",
+    "releaseCta": "Liberar vaga",
     "releaseConfirm": "Tem certeza de que quer liberar esta vaga? A solicitação de {student} será cancelada e ele receberá um e-mail de aviso.",
     "yesRelease": "Sim, liberar vaga",
     "cancel": "Voltar",
