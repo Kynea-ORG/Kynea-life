@@ -42,6 +42,7 @@ vi.mock('@/lib/supabase/server', () => ({
           if (table === 'classes' && op === 'insert') return { data: { id: 'copy-1' }, error: null };
           return { data: null, error: null };
         },
+        maybeSingle: async () => ({ data: null, error: null }),
         then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
           let result: unknown = { data: null, error: null };
           if (op === 'select' && table === 'class_styles') {

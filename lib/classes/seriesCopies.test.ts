@@ -23,6 +23,7 @@ function makeSupabase(respond: (op: Op) => { data?: unknown; error?: { message: 
       eq: (c: string, v: unknown) => { state.filters.push([c, v]); return b; },
       in: (c: string, v: unknown) => { state.filters.push([c, v]); return b; },
       single: () => Promise.resolve(settle()),
+      maybeSingle: () => Promise.resolve(settle()),
       then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(settle()).then(res, rej),
     };
     return b;

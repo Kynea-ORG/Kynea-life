@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import esDashboard from '@/messages/es/dashboard.json';
+import { FeatureFlagsProvider } from '@/components/FeatureFlagsProvider';
 import DashboardSidebar from './DashboardSidebar';
 
 afterEach(cleanup);
@@ -22,10 +23,10 @@ vi.mock('@/i18n/navigation', () => ({
 }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: { signOut: vi.fn() } }) }));
 
-const renderSidebar = (ui: React.ReactElement) =>
+const renderSidebar = (ui: React.ReactElement, activeFlags: 'bookings'[] = []) =>
   render(
     <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
-      {ui}
+      <FeatureFlagsProvider activeFlags={activeFlags}>{ui}</FeatureFlagsProvider>
     </NextIntlClientProvider>,
   );
 
@@ -58,5 +59,47 @@ describe('DashboardSidebar · modo enfoque en crear-clase', () => {
     pathname = '/dashboard/crear-clase';
     const { container } = renderSidebar(<DashboardSidebar profile={profile} />);
     expect(container.querySelector('aside')).not.toBeNull();
+  });
+
+  it('el sidebar de desktop es sticky y su navegación hace scroll interno', () => {
+    pathname = '/dashboard/reservas';
+    const { container } = renderSidebar(<DashboardSidebar profile={profile} />, ['bookings']);
+    const aside = container.querySelector('aside');
+    expect(aside?.className).toContain('sticky');
+    expect(aside?.className).toContain('top-0');
+    expect(aside?.className).toContain('self-start');
+    expect(aside?.className).toContain('overflow-y-auto');
+  });
+});
+
+describe('DashboardSidebar · feature flag bookings', () => {
+  it('oculta "Reservas recibidas" y "Mis reservas" para profesor sin flag bookings', () => {
+    pathname = '/dashboard';
+    renderSidebar(<DashboardSidebar profile={profile} />);
+    expect(screen.queryByText('Reservas recibidas')).toBeNull();
+    expect(screen.queryByText('Mis reservas')).toBeNull();
+  });
+
+  it('muestra "Reservas recibidas" y "Mis reservas" cuando bookings está activo', () => {
+    pathname = '/dashboard';
+    renderSidebar(<DashboardSidebar profile={profile} />, ['bookings']);
+    expect(screen.getByText('Reservas recibidas')).toBeTruthy();
+    expect(screen.getByText('Mis reservas')).toBeTruthy();
+  });
+
+  it('oculta "Mis reservas" para alumno sin flag y lo muestra cuando está activo', () => {
+    pathname = '/dashboard/alumno';
+    const alumno = { ...profile, role: 'alumno' as const };
+    const { rerender } = renderSidebar(<DashboardSidebar profile={alumno} />);
+    expect(screen.queryByText('Mis reservas')).toBeNull();
+
+    rerender(
+      <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
+        <FeatureFlagsProvider activeFlags={['bookings']}>
+          <DashboardSidebar profile={alumno} />
+        </FeatureFlagsProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Mis reservas')).toBeTruthy();
   });
 });
