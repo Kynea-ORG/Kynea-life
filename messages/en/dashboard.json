@@ -1126,7 +1126,8 @@
       "onlyProfesorCanConvert": "Only a teacher can request to convert to an academy.",
       "pendingRequestExists": "You already have a request pending review.",
       "invalidLocale": "Invalid locale.",
-      "primaryVenueDefault": "Main location"
+      "primaryVenueDefault": "Main location",
+      "styleSaveError": "Could not save your profile styles"
     },
     "onboarding": {
       "publicNameRequired": "Public name is required.",
