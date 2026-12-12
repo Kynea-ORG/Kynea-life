@@ -31,6 +31,7 @@ vi.mock('@/lib/supabase/server', () => ({
         update: (payload: Record<string, unknown>) => { state.kind = 'update'; state.payload = payload; return builder; },
         eq: () => builder,
         single: async () => ({ data: h.row, error: null }),
+        maybeSingle: async () => ({ data: null, error: null }),
         then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
           if (state.kind === 'update' && state.payload) h.updates.push(state.payload);
           return Promise.resolve({ data: null, error: null }).then(resolve, reject);
