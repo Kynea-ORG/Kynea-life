@@ -48,10 +48,15 @@ export default function BannerSlider({ slides, ariaLabel, heightClass = 'h-[220p
   const go = useCallback((next: number) => {
     if (count === 0) return;
     const target = ((next % count) + count) % count;
-    markLoaded(slides[safeIndex]?.id);
-    markLoaded(slides[target]?.id);
     setIndex(target);
-  }, [count, markLoaded, safeIndex, slides]);
+  }, [count]);
+
+  // Marca el slide visible después del render (no dentro de `setIndex`).
+  useEffect(() => {
+    const slideId = slides[safeIndex]?.id;
+    if (!slideId) return;
+    queueMicrotask(() => markLoaded(slideId));
+  }, [safeIndex, slides, markLoaded]);
 
   useEffect(() => {
     if (count < 2 || paused || autoplayMs <= 0) return;
@@ -59,14 +64,11 @@ export default function BannerSlider({ slides, ariaLabel, heightClass = 'h-[220p
     const t = setInterval(() => {
       setIndex(i => {
         const current = Math.min(i, count - 1);
-        const target = (current + 1) % count;
-        markLoaded(slides[current]?.id);
-        markLoaded(slides[target]?.id);
-        return target;
+        return (current + 1) % count;
       });
     }, autoplayMs);
     return () => clearInterval(t);
-  }, [count, paused, autoplayMs, markLoaded, slides]);
+  }, [count, paused, autoplayMs]);
 
   if (count === 0) return null;
 

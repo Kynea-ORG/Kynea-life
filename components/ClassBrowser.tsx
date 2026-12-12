@@ -541,7 +541,7 @@ export default function ClassBrowser({
                     <ClassCard cls={cls} listName={listName} mobileLayout="row" />
                     {/* Con menos de 6 resultados no se inserta: una lista corta no es contenido suficiente. */}
                     {inFeedSlot && i === 5 && results.length > 6 && (
-                      <div className="col-span-full my-4 md:my-2">{inFeedSlot}</div>
+                      <div className="col-span-full">{inFeedSlot}</div>
                     )}
                   </Fragment>
                 ))}

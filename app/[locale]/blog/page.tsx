@@ -7,7 +7,8 @@ import Footer from '@/components/Footer';
 import AdSlot from '@/components/ads/AdSlot';
 import BannerSlider, { type BannerSlide } from '@/components/BannerSlider';
 import SmartImage from '@/components/SmartImage';
-import { adsConfig, hasAdSpace } from '@/lib/ads/config';
+import { hasAdSpace } from '@/lib/ads/config';
+import { getServerAdsConfig } from '@/lib/ads/server-config';
 import { interleaveSponsored, premiumAdsFor } from '@/lib/ads/premium';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { classUrl, getTodayLima } from '@/lib/classes/helpers';
@@ -102,6 +103,7 @@ export default async function BlogIndexPage({
   const { locale: rawLocale } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
+  const adsConfig = getServerAdsConfig();
 
   const query = await searchParams;
   const rawCategory = (query.categoria as string | undefined) || undefined;
@@ -138,7 +140,7 @@ export default async function BlogIndexPage({
   }));
   // Un anuncio Premium cada 2 clases dentro del mismo slider.
   const heroSlides = interleaveSponsored(classSlides, premiumSlides, 2);
-  const hasSidebar = hasAdSpace('blog_index_sidebar');
+  const hasSidebar = hasAdSpace('blog_index_sidebar', adsConfig);
 
   const featured = pickFeaturedPost(posts);
   const rest = posts.filter(p => p.id !== featured?.id);

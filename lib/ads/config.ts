@@ -3,8 +3,8 @@ import { isProductionDeployment } from '@/lib/env';
 // Configuración de Google AdSense. Los anuncios solo existen en Producción: dev, sandbox y
 // previews nunca cargan nada de Google (mismo criterio que GTM en app/layout.tsx).
 //
-// Las variables NEXT_PUBLIC_* solo se incrustan en el navegador si se leen con el nombre
-// literal (`process.env.NEXT_PUBLIC_X`), por eso `RAW_ENV` las lista una por una.
+// Módulo puro (sin lecturas de `process.env`): lo importan Client Components. El servidor
+// calcula la configuración en `lib/ads/server-config.ts` y la entrega por contexto.
 
 export type AdPlacement =
   | 'home_bottom'
@@ -55,24 +55,19 @@ export function getAdsConfig(env: Env): AdsConfig {
   return { enabled, preview, client: enabled ? client : null, slots };
 }
 
-const RAW_ENV: Env = {
-  NEXT_PUBLIC_APP_ENV: process.env.NEXT_PUBLIC_APP_ENV,
-  VERCEL_ENV: process.env.VERCEL_ENV,
-  VERCEL_TARGET_ENV: process.env.VERCEL_TARGET_ENV,
-  NEXT_PUBLIC_ADS_PREVIEW: process.env.NEXT_PUBLIC_ADS_PREVIEW,
-  NEXT_PUBLIC_ADSENSE_CLIENT: process.env.NEXT_PUBLIC_ADSENSE_CLIENT,
-  NEXT_PUBLIC_ADSENSE_SLOT_HOME_BOTTOM: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME_BOTTOM,
-  NEXT_PUBLIC_ADSENSE_SLOT_BLOG_INDEX_SIDEBAR: process.env.NEXT_PUBLIC_ADSENSE_SLOT_BLOG_INDEX_SIDEBAR,
-  NEXT_PUBLIC_ADSENSE_SLOT_BLOG_INDEX: process.env.NEXT_PUBLIC_ADSENSE_SLOT_BLOG_INDEX,
-  NEXT_PUBLIC_ADSENSE_SLOT_BLOG_POST_INLINE: process.env.NEXT_PUBLIC_ADSENSE_SLOT_BLOG_POST_INLINE,
-  NEXT_PUBLIC_ADSENSE_SLOT_BLOG_POST_SIDEBAR: process.env.NEXT_PUBLIC_ADSENSE_SLOT_BLOG_POST_SIDEBAR,
-  NEXT_PUBLIC_ADSENSE_SLOT_CLASES_INLINE: process.env.NEXT_PUBLIC_ADSENSE_SLOT_CLASES_INLINE,
+/**
+ * Configuración apagada, para cuando no hay provider (tests, SSR sin layout).
+ * No lee `process.env`: este módulo lo importan Client Components.
+ */
+export const DISABLED_ADS_CONFIG: AdsConfig = {
+  enabled: false,
+  preview: false,
+  client: null,
+  slots: Object.fromEntries(AD_PLACEMENTS.map((placement) => [placement, null])) as Record<AdPlacement, string | null>,
 };
 
-export const adsConfig: AdsConfig = getAdsConfig(RAW_ENV);
-
 /** ¿Este espacio se va a dibujar (tiene ID de bloque o está la simulación)? Sirve para decidir el layout. */
-export function hasAdSpace(placement: AdPlacement, cfg: AdsConfig = adsConfig): boolean {
+export function hasAdSpace(placement: AdPlacement, cfg: AdsConfig): boolean {
   return cfg.preview || cfg.slots[placement] !== null;
 }
 

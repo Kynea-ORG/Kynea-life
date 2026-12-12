@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { buildLocalizedMetadata } from '@/lib/i18n/metadata';
@@ -33,13 +33,21 @@ export default async function CookiesPage({
   const { locale: rawLocale } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
+  const t = await getTranslations({ locale, namespace: 'legal.cookieChoice' });
+  const labels = {
+    granted: t('granted'),
+    denied: t('denied'),
+    none: t('none'),
+    accept: t('accept'),
+    reject: t('reject'),
+  };
 
   return (
     <div className="min-h-screen bg-white flex flex-col justify-between">
       <div>
         <Header />
         <main className="max-w-[780px] mx-auto px-6 py-12 md:py-16">
-          <LegalNav current="privacidad" />
+          <LegalNav current="cookies" />
           <h1 className="text-[32px] font-black text-neutral-900 mb-2 tracking-tight">Política de Cookies</h1>
           <p className="text-neutral-500 text-sm mb-8 font-medium">KYNEA · Versión 1.0 – Noviembre de 2026</p>
 
@@ -54,14 +62,14 @@ export default async function CookiesPage({
               <ul className="list-disc list-inside space-y-1.5 pl-1">
                 <li><strong>Necesarias:</strong> mantienen tu sesión iniciada y el funcionamiento básico. No se pueden desactivar.</li>
                 <li><strong>Analítica y medición:</strong> Google Analytics, Google Tag Manager, Google Ads Conversion Tracking y Meta Pixel, para entender el uso de Kynea y medir campañas.</li>
-                <li><strong>Publicidad:</strong> Google AdSense muestra anuncios en el blog y en el listado de clases. Solo se cargan si las aceptas.</li>
+                <li><strong>Publicidad:</strong> Google AdSense muestra anuncios en la página de inicio, en el blog y en el listado de clases. Solo se cargan si las aceptas.</li>
               </ul>
             </section>
 
             <section>
               <h2 className="text-[19px] font-bold text-neutral-900 mb-3">3. Tu elección sobre la publicidad</h2>
               <p>Si rechazas las cookies publicitarias, no se carga nada de Google AdSense y Kynea funciona igual. Puedes cambiar tu elección cuando quieras:</p>
-              <CookieChoice />
+              <CookieChoice labels={labels} />
             </section>
 
             <section>

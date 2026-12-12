@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Script from "next/script";
 import localFont from "next/font/local";
@@ -10,8 +11,10 @@ import RouteProgressBar from "@/components/RouteProgressBar";
 import { AuthProvider } from "@/components/AuthProvider";
 import { FeaturedStylesProvider } from "@/components/FeaturedStylesProvider";
 import AdSenseScript from "@/components/ads/AdSenseScript";
+import AdsProvider from "@/components/ads/AdsProvider";
 import ConsentBanner from "@/components/ads/ConsentBanner";
-import { adsConfig } from "@/lib/ads/config";
+import { getServerAdsConfig } from "@/lib/ads/server-config";
+import { CONSENT_COOKIE, parseConsent } from "@/lib/consent";
 import { fetchDanceStyles } from "@/lib/catalog/queries";
 import { SITE_URL } from "@/lib/constants";
 import { DEFAULT_LOCALE, routing, type AppLocale } from "@/i18n/routing";
@@ -55,6 +58,7 @@ export async function generateMetadata({
   const t = await getTranslations({ locale, namespace: "common" });
   const title = t("meta.title");
   const description = t("meta.description");
+  const adsConfig = getServerAdsConfig();
 
   return {
     metadataBase: new URL(SITE_URL),
@@ -106,30 +110,46 @@ export default async function LocaleLayout({
     .slice(0, 6)
     .map(({ name, slug, translations }) => ({ name, slug, translations }));
 
+  // Los anuncios y su consentimiento se calculan en servidor: la config nunca llega al cliente
+  // desde `process.env` y la cookie permite que el primer render ya reserve el espacio del anuncio.
+  const adsConfig = getServerAdsConfig();
+  const consentCookie = adsConfig.enabled ? (await cookies()).get(CONSENT_COOKIE)?.value : undefined;
+  const initialConsent = parseConsent(consentCookie ?? null);
+  const consentT = await getTranslations({ locale, namespace: "legal.consent" });
+  const consentLabels = {
+    ariaLabel: consentT("ariaLabel"),
+    message: consentT("message"),
+    policyLabel: consentT("policyLabel"),
+    accept: consentT("accept"),
+    reject: consentT("reject"),
+  };
+
   return (
     <html lang={locale} className={`${hanken.variable} ${figtree.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
-          <FeaturedStylesProvider styles={footerFeaturedStyles}>
-            <RouteProgressBar />
-            <ImageProviderHealthCheck />
-            <LoginSuccessListener />
-            <AdSenseScript />
-            <ConsentBanner />
-            {GTM_ENABLED && (
-              <noscript>
-                <iframe
-                  src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
-                  height="0"
-                  width="0"
-                  style={{ display: "none", visibility: "hidden" }}
-                />
-              </noscript>
-            )}
-            <AuthProvider>
-              {children}
-            </AuthProvider>
-          </FeaturedStylesProvider>
+          <AdsProvider config={adsConfig} initialConsent={initialConsent}>
+            <FeaturedStylesProvider styles={footerFeaturedStyles}>
+              <RouteProgressBar />
+              <ImageProviderHealthCheck />
+              <LoginSuccessListener />
+              <AdSenseScript />
+              <ConsentBanner labels={consentLabels} />
+              {GTM_ENABLED && (
+                <noscript>
+                  <iframe
+                    src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+                    height="0"
+                    width="0"
+                    style={{ display: "none", visibility: "hidden" }}
+                  />
+                </noscript>
+              )}
+              <AuthProvider>
+                {children}
+              </AuthProvider>
+            </FeaturedStylesProvider>
+          </AdsProvider>
         </NextIntlClientProvider>
       </body>
       {GTM_ENABLED && (

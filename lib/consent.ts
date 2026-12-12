@@ -4,6 +4,8 @@
 export type ConsentChoice = 'granted' | 'denied';
 
 export const CONSENT_KEY = 'kynea_ad_consent';
+export const CONSENT_COOKIE = 'kynea_ad_consent';
+export const CONSENT_MAX_AGE = 60 * 60 * 24 * 180;
 export const CONSENT_EVENT = 'kynea:consent-change';
 
 interface StorageLike {
@@ -25,6 +27,29 @@ function defaultStorage(): StorageLike | null {
 }
 
 let memoryConsent: ConsentChoice | null = null;
+
+/** Lee el consentimiento de la cookie (legible en SSR por el layout). */
+export function readConsentCookie(): ConsentChoice | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const raw = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith(`${CONSENT_COOKIE}=`));
+    return parseConsent(raw ? decodeURIComponent(raw.slice(CONSENT_COOKIE.length + 1)) : null);
+  } catch {
+    return null;
+  }
+}
+
+function writeConsentCookie(choice: ConsentChoice | null): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const maxAge = choice ? CONSENT_MAX_AGE : 0;
+    document.cookie = `${CONSENT_COOKIE}=${choice ?? ''}; path=/; max-age=${maxAge}; samesite=lax`;
+  } catch {
+    // Cookie bloqueada: el consentimiento sigue funcionando con localStorage/memoria.
+  }
+}
 
 export function readConsent(storage: StorageLike | null = defaultStorage()): ConsentChoice | null {
   if (storage) {
@@ -48,5 +73,6 @@ export function writeConsent(choice: ConsentChoice | null, storage: StorageLike 
   } catch {
     // Almacenamiento bloqueado: la elección se mantiene en memoria para esta sesión.
   }
+  writeConsentCookie(choice);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(CONSENT_EVENT));
 }
