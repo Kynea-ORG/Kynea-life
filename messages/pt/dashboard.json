@@ -1126,7 +1126,8 @@
       "onlyProfesorCanConvert": "Apenas um professor pode solicitar conversão para academia.",
       "pendingRequestExists": "Você já possui uma solicitação pendente de análise.",
       "invalidLocale": "Idioma inválido.",
-      "primaryVenueDefault": "Unidade principal"
+      "primaryVenueDefault": "Unidade principal",
+      "styleSaveError": "Não foi possível salvar os estilos do seu perfil"
     },
     "onboarding": {
       "publicNameRequired": "O nome público é obrigatório.",

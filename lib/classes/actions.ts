@@ -320,7 +320,7 @@ export async function deleteClass(classId: string) {
   safeRevalidateTag('catalog', 'max');
 }
 
-export async function duplicateClass(classId: string) {
+export async function duplicateClass(classId: string): Promise<ClassActionResult> {
   const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -337,7 +337,13 @@ export async function duplicateClass(classId: string) {
     supabase.from('class_schedules').select('day_of_week, start_time, end_time').eq('class_id', classId),
   ]);
 
-  if (originalResult.error || !originalResult.data) throw new Error(tServerError('classes.classNotFound', undefined, locale));
+  if (originalResult.error || !originalResult.data) {
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
+  }
+  if (stylesResult.error || schedulesResult.error) {
+    console.error('[duplicateClass] leer estilos/horarios:', stylesResult.error?.message, schedulesResult.error?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.duplicateError', undefined, locale) } };
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
@@ -348,18 +354,32 @@ export async function duplicateClass(classId: string) {
     .select('id')
     .single();
 
-  if (insertError || !newClass) throw new Error(insertError?.message ?? tServerError('classes.duplicateError', undefined, locale));
+  if (insertError || !newClass) {
+    console.error('[duplicateClass] crear copia:', insertError?.code, insertError?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.duplicateError', undefined, locale) } };
+  }
 
   const newClassId = newClass.id;
   const styleRows  = (stylesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
   const schedRows  = (schedulesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
 
-  await Promise.all([
-    styleRows.length  ? supabase.from('class_styles').insert(styleRows)   : Promise.resolve(),
-    schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve(),
+  // PostgREST resuelve con `{ error }` en vez de rechazar: sin revisar cada
+  // resultado, un fallo dejaría la copia creada sin estilos ni horarios.
+  const [stylesInsert, schedulesInsert] = await Promise.all([
+    styleRows.length  ? supabase.from('class_styles').insert(styleRows)   : Promise.resolve({ error: null }),
+    schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve({ error: null }),
   ]);
 
+  if (stylesInsert.error || schedulesInsert.error) {
+    console.error('[duplicateClass] copiar estilos/horarios:', stylesInsert.error?.message, schedulesInsert.error?.message);
+    // La copia no debe quedar huérfana: borrarla arrastra sus estilos/horarios por FK.
+    const { error: rollbackError } = await supabase.from('classes').delete().eq('id', newClassId);
+    if (rollbackError) console.error('[duplicateClass] rollback:', rollbackError.code, rollbackError.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
+  }
+
   revalidateLocalizedPath('/dashboard/mis-clases');
+  return { ok: true, classId: newClassId };
 }
 
 // Una copia de serie en borrador deja de publicarse sola (el profesor la publicará a mano o la borrará).
@@ -592,10 +612,14 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const oldScheduleIds = (oldScheduleRows ?? [])
     .filter(r => !newScheduleKeySet.has(scheduleKey(r.day_of_week, r.start_time, r.end_time)))
     .map(r => r.id);
-  await Promise.all([
-    oldStyleIds.length ? supabase.from('class_styles').delete().eq('class_id', classId).in('style_id', oldStyleIds) : Promise.resolve(),
-    oldScheduleIds.length ? supabase.from('class_schedules').delete().in('id', oldScheduleIds) : Promise.resolve(),
+  const [stylesDelete, schedulesDelete] = await Promise.all([
+    oldStyleIds.length ? supabase.from('class_styles').delete().eq('class_id', classId).in('style_id', oldStyleIds) : Promise.resolve({ error: null }),
+    oldScheduleIds.length ? supabase.from('class_schedules').delete().in('id', oldScheduleIds) : Promise.resolve({ error: null }),
   ]);
+  if (stylesDelete.error || schedulesDelete.error) {
+    console.error('[updateClassFromForm:cleanup]', stylesDelete.error?.message, schedulesDelete.error?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
+  }
 
   let updateQuery = supabase
     .from('classes')
