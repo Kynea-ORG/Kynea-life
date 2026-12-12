@@ -15,7 +15,6 @@ import { normalizeAiLocale } from '@/lib/ai/locale';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import { getIntlLocale } from '@/lib/i18n/format';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getPublicClient } from '@/lib/supabase/public';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DanceClass, StyleTranslations } from '@/lib/types';
 
