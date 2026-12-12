@@ -1105,6 +1105,7 @@
       "rateLimit": "Você atingiu o limite diário de criação de aulas (máx. 20 por dia). Tente novamente amanhã.",
       "completeRequired": "Preencha os campos obrigatórios antes de publicar.",
       "classNotFound": "Aula não encontrada",
+      "classNotFoundOrNotAllowed": "Não encontramos esta aula ou você não tem permissão para modificá-la.",
       "invalidStatus": "Status de aula inválido.",
       "createError": "Erro ao criar aula",
       "attachSchedulesError": "Erro ao associar horários à aula",
@@ -1143,7 +1144,8 @@
       "guardActiveBookings": "Esta aula tem reservas ativas ou aguardando confirmação: cancele-as antes de mudar o modo de reserva.",
       "guardCapacityBelow": "Você não pode reduzir as vagas abaixo do que já está reservado.",
       "deleteActiveBookings": "Esta aula tem reservas ativas ou aguardando confirmação. Cancele as reservas primeiro e depois poderá excluí-la.",
-      "deleteHasBookingsHistory": "Esta aula tem histórico de reservas e não pode ser excluída. Arquive-a para ocultá-la.",
+      "deleteHasBookingsHistory": "Não é possível excluir: a aula tem reservas. Arquive-a para que deixe de aparecer.",
+      "deleteError": "Não foi possível excluir a aula. Tente novamente.",
       "copyAccessLinkError": "Não foi possível copiar o link de acesso da aula"
     },
     "image": {

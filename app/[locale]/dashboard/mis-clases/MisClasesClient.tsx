@@ -53,6 +53,20 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  // Error por fila para que un fallo de Eliminar/Ocultar quede visible junto a
+  // la clase (el toast desaparece a los 3s y el usuario lo reportó como silencio).
+  const [rowErrors, setRowErrors] = useState<Record<string, { message: string; canArchive?: boolean }>>({});
+  const setRowError = (id: string, message: string, canArchive = false) => {
+    setRowErrors(prev => ({ ...prev, [id]: { message, canArchive } }));
+  };
+  const clearRowError = (id: string) => {
+    setRowErrors(prev => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
   // Publish/series signals survive the server redirect via ?published=1 / ?series=N
   // (set by createClass/updateClassFromForm) — read once via a lazy initializer so
   // the initial toast doesn't require a setState-in-effect.
@@ -134,18 +148,22 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
   };
 
   const hideClass = (id: string) => {
+    clearRowError(id);
     setMutatingId(id);
     setMutatingAction('hide');
     startTransition(async () => {
       try {
         const res = await updateClass(id, { status: 'archived' });
         if (res && !res.ok) {
-          showToast(res.error?.message || t('toasts.hideError'), 'error');
+          const message = res.error?.message || t('toasts.hideError');
+          setRowError(id, message);
+          showToast(message, 'error');
           return;
         }
         setClasses(prev => prev.map(c => c.id === id ? { ...c, status: 'archived' as const } : c));
         showToast(t('toasts.hidden'), 'info');
       } catch {
+        setRowError(id, t('toasts.hideError'));
         showToast(t('toasts.hideError'), 'error');
       } finally {
         setMutatingId(null);
@@ -158,11 +176,14 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
     setConfirmDelete(null);
     setOpenMenu(null);
     setRemovingId(id);
+    clearRowError(id);
     startTransition(async () => {
       try {
         const result = await deleteClassAction(id);
         if (!result.ok) {
           setRemovingId(null);
+          // La fila se queda donde está: nada de éxito falso ni de cerrar como si hubiera borrado.
+          setRowError(id, result.message, result.code === 'HAS_BOOKINGS_HISTORY');
           showToast(result.message, 'error');
           return;
         }
@@ -171,6 +192,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
         showToast(t('toasts.deleted'), 'info');
       } catch {
         setRemovingId(null);
+        setRowError(id, t('toasts.deleteError'));
         showToast(t('toasts.deleteError'), 'error');
         router.refresh();
       }
@@ -455,6 +477,21 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                       </button>
                     </div>
                   )}
+                  {rowErrors[cls.id] && (
+                    <div role="alert" className="mt-2 rounded-lg bg-red-bg px-2.5 py-2 text-[11px] leading-snug text-red-text">
+                      <p>{rowErrors[cls.id].message}</p>
+                      {rowErrors[cls.id].canArchive && cls.status !== 'archived' && (
+                        <button
+                          type="button"
+                          onClick={() => hideClass(cls.id)}
+                          disabled={isPending}
+                          className="mt-1 font-bold underline underline-offset-2 disabled:opacity-50"
+                        >
+                          {t('actions.archive')}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -613,6 +650,21 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     </button>
                   )}
                 </div>
+              </div>
+            )}
+            {rowErrors[cls.id] && (
+              <div role="alert" className="mt-3 rounded-lg bg-red-bg px-3 py-2 text-xs leading-snug text-red-text">
+                <p>{rowErrors[cls.id].message}</p>
+                {rowErrors[cls.id].canArchive && cls.status !== 'archived' && (
+                  <button
+                    type="button"
+                    onClick={() => hideClass(cls.id)}
+                    disabled={isPending}
+                    className="mt-1 font-bold underline underline-offset-2 disabled:opacity-50"
+                  >
+                    {t('actions.archive')}
+                  </button>
+                )}
               </div>
             )}
           </div>

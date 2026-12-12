@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import esDashboard from '@/messages/es/dashboard.json';
 import MisClasesClient from './MisClasesClient';
+import { deleteClass, updateClass } from '@/lib/classes/actions';
 import type { DanceClass } from '@/lib/types';
 
 afterEach(cleanup);
+
+beforeEach(() => {
+  vi.mocked(deleteClass).mockReset();
+  vi.mocked(updateClass).mockReset();
+});
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -131,5 +137,68 @@ describe('MisClasesClient · vistas en modo superusuario', () => {
     expect(within(table).queryByRole('columnheader', { name: 'Vistas' })).not.toBeInTheDocument();
     expect(within(table).queryByRole('cell', { name: '128 vistas' })).not.toBeInTheDocument();
     expect(screen.queryByText('128 vistas')).not.toBeInTheDocument();
+  });
+});
+
+describe('MisClasesClient · acciones que fallan', () => {
+  it('muestra el error de eliminar, mantiene la fila y ofrece Archivar', async () => {
+    const message = 'No se puede eliminar: la clase tiene reservas. Archívala para que deje de mostrarse.';
+    vi.mocked(deleteClass).mockResolvedValue({ ok: false, code: 'HAS_BOOKINGS_HISTORY', message });
+    vi.mocked(updateClass).mockResolvedValue({ ok: true, classId: 'c1' });
+
+    renderMisClases(<MisClasesClient initialClasses={[makeClass({ id: 'c1', title: 'Salsa Casino' })]} />);
+
+    const table = screen.getByRole('table', { name: 'Mis clases' });
+    fireEvent.click(within(table).getByTitle('Eliminar'));
+    fireEvent.click(within(table).getByText('Sí, eliminar'));
+
+    expect(await within(table).findByRole('alert')).toHaveTextContent(message);
+    // La fila sigue ahí: no se simula un borrado exitoso.
+    expect(within(table).getByText('Salsa Casino')).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Archivar' })).toBeInTheDocument();
+  });
+
+  it('archiva desde el error de borrado y actualiza el estado', async () => {
+    vi.mocked(deleteClass).mockResolvedValue({
+      ok: false,
+      code: 'HAS_BOOKINGS_HISTORY',
+      message: 'No se puede eliminar: la clase tiene reservas. Archívala para que deje de mostrarse.',
+    });
+    vi.mocked(updateClass).mockResolvedValue({ ok: true, classId: 'c1' });
+
+    renderMisClases(<MisClasesClient initialClasses={[makeClass({ id: 'c1', title: 'Salsa Casino' })]} />);
+
+    const table = screen.getByRole('table', { name: 'Mis clases' });
+    fireEvent.click(within(table).getByTitle('Eliminar'));
+    fireEvent.click(within(table).getByText('Sí, eliminar'));
+
+    // El botón aparece cuando la acción de borrado falla; luego el click dispara
+    // una transición async. En CI la máquina es más lenta: esperamos de forma
+    // explícita a que el estado de la fila cambie, sin bajar la comprobación.
+    const archiveButton = await within(table).findByRole('button', { name: 'Archivar' }, { timeout: 3000 });
+    fireEvent.click(archiveButton);
+
+    await waitFor(
+      () => {
+        expect(updateClass).toHaveBeenCalledWith('c1', { status: 'archived' });
+        expect(within(table).getByText('Archivada')).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    // Al archivar con éxito, el error inline de la fila desaparece.
+    expect(within(table).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('muestra el error al ocultar y deja la clase publicada', async () => {
+    const message = 'Esta clase tiene reservas activas: cancélalas antes de archivarla o pasarla a borrador.';
+    vi.mocked(updateClass).mockResolvedValue({ ok: false, error: { code: 'VALIDATION', message } });
+
+    renderMisClases(<MisClasesClient initialClasses={[makeClass({ id: 'c1', title: 'Salsa Casino', status: 'published' })]} />);
+
+    const table = screen.getByRole('table', { name: 'Mis clases' });
+    fireEvent.click(within(table).getByRole('button', { name: /Ocultar/ }));
+
+    expect(await within(table).findByRole('alert')).toHaveTextContent(message);
+    expect(within(table).getByText('Publicada')).toBeInTheDocument();
   });
 });

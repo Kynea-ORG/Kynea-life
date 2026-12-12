@@ -1105,6 +1105,7 @@
       "rateLimit": "Has alcanzado el límite de creación de clases por hoy (máx. 20 por día). Por favor intenta mañana.",
       "completeRequired": "Completa los campos obligatorios antes de publicar.",
       "classNotFound": "Clase no encontrada",
+      "classNotFoundOrNotAllowed": "No encontramos esta clase o no tienes permiso para modificarla.",
       "invalidStatus": "Estado de clase inválido.",
       "createError": "Error al crear clase",
       "attachSchedulesError": "Error al asociar horarios a la clase",
@@ -1143,7 +1144,8 @@
       "guardActiveBookings": "Esta clase tiene reservas activas o por confirmar: cancélalas antes de cambiar el modo de reserva.",
       "guardCapacityBelow": "No puedes bajar los cupos por debajo de los que ya están reservados.",
       "deleteActiveBookings": "Esta clase tiene reservas activas o por confirmar. Cancela primero las reservas y luego podrás eliminarla.",
-      "deleteHasBookingsHistory": "Esta clase tiene historial de reservas y no se puede eliminar. Mejor archívala para ocultarla.",
+      "deleteHasBookingsHistory": "No se puede eliminar: la clase tiene reservas. Archívala para que deje de mostrarse.",
+      "deleteError": "No se pudo eliminar la clase. Intenta de nuevo.",
       "copyAccessLinkError": "No se pudo copiar el enlace de acceso de la clase"
     },
     "image": {
