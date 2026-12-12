@@ -14,7 +14,7 @@ import { generateDynamicDaySuggestions } from '@/lib/ai/gateway';
 import { normalizeAiLocale } from '@/lib/ai/locale';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import { getIntlLocale } from '@/lib/i18n/format';
-import { getPublicClient } from '@/lib/supabase/public';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DanceClass, StyleTranslations } from '@/lib/types';
 
@@ -345,7 +345,7 @@ export async function fetchDailySuggestionsFromDb(
 ): Promise<AiSuggestions | null> {
   const activeLocale = normalizeAiLocale(locale);
   try {
-    const sb = client ?? getPublicClient();
+    const sb = client ?? createAdminClient();
     let { data, error } = await sb
       .from('daily_search_suggestions')
       .select('quick_prompts, placeholders')
@@ -402,7 +402,7 @@ export async function saveDailySuggestionsToDb(
 ): Promise<{ ok: boolean; error?: string }> {
   const activeLocale = normalizeAiLocale(locale);
   try {
-    const sb = client ?? getPublicClient();
+    const sb = client ?? createAdminClient();
     const payload: Record<string, unknown> = {
       p_date: dateStr,
       p_weekday: weekday,
@@ -562,10 +562,11 @@ export async function generateCatalogAiSuggestions(
     : baseSuggestions;
 
   // 3. Persistimos de forma atómica en PostgreSQL para que las próximas visitas de esta hora y ciudad tarden 0ms
+  //    (usa service_role internamente porque la RPC está restringida a service_role).
   if (finalSuggestions.quickPrompts.length > 0) {
     const saveResult = await saveDailySuggestionsToDb(
       finalSuggestions,
-      supabase,
+      undefined,
       todayDateStr,
       todayWeekdayEs,
       targetCity,
