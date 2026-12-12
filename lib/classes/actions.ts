@@ -7,12 +7,16 @@ import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { assertRole } from '@/lib/auth/assertRole';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
+import { checkClassEditGuard, loadBookingStats, translateGuardError } from '@/lib/bookings/guards';
+import { hasFeatureFlag } from '@/lib/flags/server';
 import { lookupLevelId, lookupStyleId } from '@/lib/catalog/lookups';
 import {
   findOrCreateVenue, venueNeedsUpdate, insertClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
 } from './helpers';
 import { parseSeriesMonths } from './series';
 import { createSeriesCopies } from './seriesCopies';
+import { syncClassAccess, fetchClassAccessLink, copyClassAccess } from './classAccess';
+import { generateClassSessions } from '@/lib/bookings/sessions';
 import {
   validateForPublish, formDataToValidationInput, formDataToMergedValidationInput, dbRowToValidationInput, parsePublishError,
 } from './validation';
@@ -40,8 +44,15 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     };
   }
 
+  const [isSuperuser, bookingsEnabled] = await Promise.all([
+    isSuperuserModeActive(),
+    hasFeatureFlag('bookings'),
+  ]);
+
   if (formData.get('status') === 'published') {
-    const result = validateForPublish(formDataToValidationInput(formData), { locale });
+    const validationInput = formDataToValidationInput(formData);
+    if (!bookingsEnabled) validationInput.bookingMode = 'none';
+    const result = validateForPublish(validationInput, { locale });
     if (!result.ok) {
       return {
         ok: false,
@@ -54,7 +65,6 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     }
   }
 
-  const isSuperuser = await isSuperuserModeActive();
   let targetTeacherId: string | null = user.id;
   let externalOrganizerName: string | null = null;
   let externalInfoUrl: string | null = null;
@@ -133,6 +143,10 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   }
 
   const cols = buildClassColumns(formData, { levelId, venueId });
+  // Sin flag 'bookings' o para organizadores externos nunca se habilitan reservas en Kynea.
+  if (!bookingsEnabled || (isSuperuser && externalOrganizerName)) {
+    cols.booking_mode = 'none';
+  }
 
   if (cols.status === 'published' && targetTeacherId !== null) {
     try {
@@ -175,6 +189,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     await Promise.all([
       insertClassStyles(supabase, classId, styleId),
       insertClassSchedules(supabase, classId, slots, cols.start_date),
+      isPresencial ? Promise.resolve() : syncClassAccess(supabase, classId, formData.get('accessLink') as string | null),
     ]);
   } catch {
     // Roll back the orphaned class row rather than leaving a published/draft
@@ -182,6 +197,9 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     await supabase.from('classes').delete().eq('id', classId);
     return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
   }
+
+  // Clases "por fecha": crea las fechas reservables a partir del horario semanal.
+  if (cols.booking_mode === 'session') await generateClassSessions(supabase, classId);
 
   // Copias mensuales (serie): una por mes marcado en el calendario del wizard, en borrador.
   // Solo al crear una clase Mensual. No pasan por el rate limit: se cuenta 1 por createClass.
@@ -204,6 +222,9 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
       return { ok: false, error: { code: 'VALIDATION', message: series.message } };
     }
     seriesCopies = series.createdIds.length;
+    if (cols.booking_mode === 'session') {
+      for (const copyId of series.createdIds) await generateClassSessions(supabase, copyId);
+    }
   }
 
   revalidateLocalizedPath('/dashboard/mis-clases');
@@ -233,6 +254,31 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.invalidStatus', undefined, locale) } };
   }
 
+  if (payload.booking_mode && payload.booking_mode !== 'none' && !(await hasFeatureFlag('bookings'))) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: tServerError('classes.bookingsDisabled', undefined, locale),
+      },
+    };
+  }
+  let publishedBookingMode: string | null = null;
+
+  // Despublicar o archivar una clase con reservas activas requiere cancelarlas primero.
+  if (payload.status === 'draft' || payload.status === 'archived') {
+    const stats = await loadBookingStats(supabase, classId);
+    if (stats.active > 0) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: tServerError('classes.activeBookingsBlock', undefined, locale),
+        },
+      };
+    }
+  }
+
   // Publish strictness parity (Addition B): the list-view "Publicar"/"Activar"
   // path bypasses the wizard's form entirely, so it must independently fetch
   // the stored row + schedules and run the SAME validate+guard pipeline the
@@ -251,7 +297,12 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     // Validate the state that will actually be persisted — the stored row with
     // this request's allowed changes applied — not the stale pre-update row.
     const mergedRow = { ...typedRow, ...payload } as DbClassRow;
-    const result = validateForPublish(dbRowToValidationInput(mergedRow, typedRow.class_schedules ?? []), { isEdit: true, locale });
+    publishedBookingMode = typedRow.booking_mode ?? null;
+    const accessLink = await fetchClassAccessLink(supabase, classId);
+    const result = validateForPublish(
+      dbRowToValidationInput(mergedRow, typedRow.class_schedules ?? [], accessLink),
+      { isEdit: true, locale },
+    );
     if (!result.ok) {
       return {
         ok: false,
@@ -283,7 +334,12 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   if (!isSuperuser) updateQuery = updateQuery.eq('teacher_id', user.id);
   const { error } = await updateQuery;
 
-  if (error) return { ok: false, error: { code: 'VALIDATION', message: error.message } };
+  if (error) return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
+
+  // Si se publicó una clase "por fecha" desde la lista, asegura sus fechas reservables de inmediato.
+  if (payload.status === 'published' && (payload.booking_mode ?? publishedBookingMode) === 'session') {
+    await generateClassSessions(supabase, classId);
+  }
 
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath(`/clases/${classId}`);
@@ -295,13 +351,22 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   return { ok: true, classId };
 }
 
-export async function deleteClass(classId: string) {
+export async function deleteClass(classId: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
+
+  // Borrar una clase borraría en cascada las reservas de los alumnos: se bloquea si las tiene.
+  const stats = await loadBookingStats(supabase, classId);
+  if (stats.active > 0) {
+    return { ok: false, message: tServerError('classes.deleteActiveBookings', undefined, locale) };
+  }
+  if (stats.total > 0) {
+    return { ok: false, message: tServerError('classes.deleteHasBookingsHistory', undefined, locale) };
+  }
 
   let deleteQuery = supabase
     .from('classes')
@@ -310,7 +375,12 @@ export async function deleteClass(classId: string) {
   if (!isSuperuser) deleteQuery = deleteQuery.eq('teacher_id', user.id);
   const { error } = await deleteQuery;
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.code === '23503' || error.message.includes('bookings_')) {
+      return { ok: false, message: tServerError('classes.deleteHasBookingsHistory', undefined, locale) };
+    }
+    throw new Error(error.message);
+  }
 
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath('/clases');
@@ -318,6 +388,7 @@ export async function deleteClass(classId: string) {
   safeRevalidateTag('classes', 'max');
   safeRevalidateTag('stats', 'max');
   safeRevalidateTag('catalog', 'max');
+  return { ok: true };
 }
 
 export async function duplicateClass(classId: string): Promise<ClassActionResult> {
@@ -348,6 +419,10 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
 
+  if (rest.booking_mode && rest.booking_mode !== 'none' && !(await hasFeatureFlag('bookings'))) {
+    rest.booking_mode = 'none';
+  }
+
   const { data: newClass, error: insertError } = await supabase
     .from('classes')
     .insert({ ...rest, title: `${originalResult.data.title} (${tServerError('classes.duplicateSuffix', undefined, locale)})`, status: 'draft' })
@@ -360,6 +435,7 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
   }
 
   const newClassId = newClass.id;
+  await copyClassAccess(supabase, classId, newClassId);
   const styleRows  = (stylesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
   const schedRows  = (schedulesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
 
@@ -377,6 +453,9 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
     if (rollbackError) console.error('[duplicateClass] rollback:', rollbackError.code, rollbackError.message);
     return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
   }
+
+  // Las fechas reservables se generan a partir del horario, así que van después de copiarlo.
+  if (rest.booking_mode === 'session') await generateClassSessions(supabase, newClassId);
 
   revalidateLocalizedPath('/dashboard/mis-clases');
   return { ok: true, classId: newClassId };
@@ -408,7 +487,10 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error(tServerError('auth.unauthenticated', undefined, locale));
   await assertRole(supabase, user.id, ['profesor', 'academia']);
-  const isSuperuser = await isSuperuserModeActive();
+  const [isSuperuser, bookingsEnabled] = await Promise.all([
+    isSuperuserModeActive(),
+    hasFeatureFlag('bookings'),
+  ]);
 
   const styleName  = formData.get('style')     as string;
   const levelName  = formData.get('level')     as string;
@@ -539,6 +621,42 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   }
 
   const cols = buildClassColumns(formData, { levelId, venueId });
+  // Sin flag 'bookings' no se puede activar ni modificar la configuración de reservas;
+  // se preserva el modo existente para no bloquear ediciones de clases con reservas previas.
+  if (!bookingsEnabled) {
+    cols.booking_mode = (storedRow.booking_mode as 'none' | 'class' | 'session' | null) ?? 'none';
+    delete cols.cancellation_policy;
+    delete cols.reminder_hours_before;
+  }
+  // Una clase de organizador externo nunca acepta reservas en Kynea.
+  if (isSuperuser && externalOrganizerName) {
+    cols.booking_mode = 'none';
+  }
+
+  // Con reservas hechas no se puede cambiar el modo ni bajar los cupos por debajo de lo reservado,
+  // ni archivar/despublicar mientras existan reservas activas.
+  // Se revisa ANTES de reescribir estilos y horarios para no dejar un guardado a medias.
+  const bookingStats = await loadBookingStats(supabase, classId);
+  if ((cols.status === 'draft' || cols.status === 'archived') && bookingStats.active > 0) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: tServerError('classes.activeBookingsBlock', undefined, locale),
+      },
+    };
+  }
+  const guard = checkClassEditGuard({
+    currentMode: (storedRow.booking_mode as 'none' | 'class' | 'session' | null) ?? 'none',
+    newMode: cols.booking_mode ?? 'none',
+    newMaxSpots: cols.max_spots ?? null,
+    stats: bookingStats,
+  });
+  if (!guard.ok) {
+    const key = guard.code === 'CAPACITY_BELOW_BOOKINGS' ? 'classes.guardCapacityBelow' : 'classes.guardActiveBookings';
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError(key, undefined, locale) } };
+  }
+
   const { payload: updates, invalidStatus } = buildClassUpdatePayload({
     ...cols,
     ...(isSuperuser && formData.get('superuserMode') && {
@@ -583,6 +701,8 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     [, newScheduleKeys] = await Promise.all([
       insertClassStyles(supabase, classId, styleId),
       insertClassSchedules(supabase, classId, slots, cols.start_date),
+      // Presencial: sin enlace (borra el que hubiera). Online: guarda el del formulario.
+      syncClassAccess(supabase, classId, isPresencial ? null : (formData.get('accessLink') as string | null)),
     ]);
   } catch (err) {
     console.error('[updateClassFromForm:styles_schedules]', err);
@@ -630,8 +750,11 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   if (error) {
     console.error('[updateClassFromForm]', error.message);
-    return { ok: false, error: { code: 'VALIDATION', message: error.message } };
+    return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
   }
+
+  // Clases "por fecha": (re)genera las fechas con el horario y el cupo recién guardados.
+  if (cols.booking_mode === 'session') await generateClassSessions(supabase, classId);
 
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath(`/clases/${classId}`);

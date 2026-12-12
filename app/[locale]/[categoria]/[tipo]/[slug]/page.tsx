@@ -6,6 +6,7 @@ import { fetchClassBySlug, fetchClassById } from '@/lib/classes/queries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, getProfileUrl, safeJsonLd } from '@/lib/utils';
+import { getGlobalFlagStatuses } from '@/lib/flags/server';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { pickNamespaces } from '@/i18n/request';
 import { buildAlternates, buildLocalizedUrl, buildOpenGraph } from '@/lib/i18n/metadata';
@@ -85,12 +86,16 @@ export default async function ClaseDetailPage({
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
 
-  const [cls, allMessages] = await Promise.all([
+  const [cls, allMessages, globalFlags] = await Promise.all([
     resolveClass(slug),
     getMessages(),
+    getGlobalFlagStatuses(),
   ]);
 
   if (!cls || cls.status !== 'published') notFound();
+
+  const bookingsOpenForStudents = globalFlags.bookings.roleModes.alumno === 'all';
+  const bookingsDisabled = globalFlags.bookings.status === 'off';
 
   // La categoría/tipo en la URL debe coincidir con el estilo principal y el
   // tipo reales de la clase — si cambiaron (o el link es viejo), redirige a
@@ -133,7 +138,11 @@ export default async function ClaseDetailPage({
   return (
     <NextIntlClientProvider locale={locale} messages={clientMessages}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <ClaseDetailClient cls={cls} />
+      <ClaseDetailClient
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+      />
     </NextIntlClientProvider>
   );
 }

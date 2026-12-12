@@ -7,6 +7,8 @@ import { redirect } from '@/i18n/navigation';
 import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
+import { getActiveFlagsForCurrentUser } from '@/lib/flags/server';
+import { FeatureFlagsProvider } from '@/components/FeatureFlagsProvider';
 import DashboardSidebar from './DashboardSidebar';
 import NoticeBar from './NoticeBar';
 import AcademiaWelcomeModal from './AcademiaWelcomeModal';
@@ -27,11 +29,12 @@ export default async function DashboardLayout({
   const user = await getUser();
   if (!user) return redirect({ href: '/login', locale });
 
-  const [profile, isSuperuser, allMessages, t] = await Promise.all([
+  const [profile, isSuperuser, allMessages, t, activeFlags] = await Promise.all([
     getCurrentProfile(),
     isSuperuserModeActive(),
     getMessages(),
     getTranslations({ locale, namespace: 'dashboard.layout' }),
+    getActiveFlagsForCurrentUser(),
   ]);
 
   // User authenticated but no profile row (trigger failed) — redirect with error param to break loop
@@ -41,7 +44,8 @@ export default async function DashboardLayout({
 
   return (
     <NextIntlClientProvider locale={locale} messages={clientMessages}>
-      <div className="min-h-screen bg-neutral-50 flex flex-col">
+      <FeatureFlagsProvider activeFlags={activeFlags}>
+        <div className="min-h-screen bg-neutral-50 flex flex-col">
         <Suspense>
           <NoticeBar />
         </Suspense>
@@ -61,7 +65,8 @@ export default async function DashboardLayout({
             {children}
           </main>
         </div>
-      </div>
+        </div>
+      </FeatureFlagsProvider>
     </NextIntlClientProvider>
   );
 }
