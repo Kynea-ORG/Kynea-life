@@ -159,20 +159,36 @@ export async function updateProfile(updates: {
 
     const toInsertIds = activeStyleIds.filter(id => !existingAllIds.has(id));
 
-    await Promise.all([
+    const [stylesDelete, stylesInsert] = await Promise.all([
       toDeleteIds.length > 0
         ? supabase
             .from('profile_styles')
             .delete()
             .eq('profile_id', user.id)
             .in('style_id', toDeleteIds)
-        : Promise.resolve(),
+        : Promise.resolve({ error: null }),
       toInsertIds.length > 0
         ? supabase
             .from('profile_styles')
             .insert(toInsertIds.map(id => ({ profile_id: user.id, style_id: id })))
-        : Promise.resolve(),
+        : Promise.resolve({ error: null }),
     ]);
+
+    if (stylesDelete.error || stylesInsert.error) {
+      console.error('[updateProfile:styles]', stylesDelete.error?.message, stylesInsert.error?.message);
+      // PostgREST resuelve con `{ error }`: restaurar el estado previo para no
+      // dejar el perfil con estilos borrados o agregados a medias.
+      const rollback = await Promise.all([
+        stylesInsert.error && toDeleteIds.length > 0
+          ? supabase.from('profile_styles').insert(toDeleteIds.map(id => ({ profile_id: user.id, style_id: id })))
+          : Promise.resolve({ error: null }),
+        stylesDelete.error && toInsertIds.length > 0
+          ? supabase.from('profile_styles').delete().eq('profile_id', user.id).in('style_id', toInsertIds)
+          : Promise.resolve({ error: null }),
+      ]);
+      if (rollback.some(r => r.error)) console.error('[updateProfile:styles] rollback parcialmente fallido');
+      throw new Error(tServerError('profiles.styleSaveError', undefined, locale));
+    }
   }
 
   revalidateLocalizedPath('/dashboard/perfil');

@@ -15,6 +15,7 @@ import { buildStyleTranslationsMap } from '@/lib/i18n/catalog';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
 import { formatRefinedTitle } from '@/lib/ai/refinedTitle';
 import { searchProfilesByName } from '@/lib/profiles/queries';
+import { getClientIpFromHeaders } from '@/lib/ratelimit';
 import ResultadosClient from './ResultadosClient';
 
 const CATALOG_CLIENT_NAMESPACES = ['common', 'header', 'catalog', 'booking'] as const;
@@ -66,6 +67,7 @@ export default async function ResultadosPage({
 
   const headerList = await headers();
   const userTimezone = headerList.get('x-vercel-ip-timezone') || 'America/Lima';
+  const clientIp = getClientIpFromHeaders(headerList);
 
   // r=1 → el usuario editó los chips: se respetan sus filtros y no se vuelve a llamar a Gemini
   const { filters, tags, refined } = parseFilterParams(params);
@@ -75,6 +77,7 @@ export default async function ResultadosPage({
       city,
       userTimezone,
       locale,
+      clientIp,
       refinement: refined ? { filters, tags } : undefined,
     }),
     searchProfilesByName(query),
@@ -125,7 +128,7 @@ export default async function ResultadosPage({
               tags: interpreted?.matchBadges ?? [],
               locale,
               styleTranslations,
-              search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
+              search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, clientIp, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),
         fetchPublishedClasses({ city })

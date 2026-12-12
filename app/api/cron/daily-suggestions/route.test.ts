@@ -8,19 +8,25 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 describe('GET /api/cron/daily-suggestions', () => {
   const originalEnv = process.env;
+  const CRON_SECRET = 'secret123';
+
+  const authorizedRequest = (path = '') =>
+    new NextRequest(`http://localhost:3000/api/cron/daily-suggestions${path}`, {
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
+    });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env = { ...originalEnv };
+    process.env = { ...originalEnv, CRON_SECRET };
     vi.spyOn(supabasePublic, 'getPublicClient').mockReturnValue({} as unknown as SupabaseClient);
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    vi.restoreAllMocks();
   });
 
   it('rechaza con 401 si CRON_SECRET está configurado y el token no coincide', async () => {
-    process.env.CRON_SECRET = 'secret123';
     const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions', {
       headers: { authorization: 'Bearer wrong_token' },
     });
@@ -31,18 +37,80 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(json.error).toBe('No autorizado');
   });
 
+  it('rechaza con 401 si CRON_SECRET no está definido (fail-closed) y no ejecuta nada', async () => {
+    delete process.env.CRON_SECRET;
+    const fetchSpy = vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb');
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions');
+
+    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions', {
+      headers: { authorization: 'Bearer whatever' },
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'No autorizado' });
+    expect(supabasePublic.getPublicClient).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
+  it('rechaza con 400 una city fuera de la allowlist sin llamar a Gemini ni Supabase', async () => {
+    const fetchSpy = vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb');
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions');
+
+    const res = await GET(authorizedRequest('?city=CiudadInventada'));
+
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.ok).toBe(false);
+    expect(json.errors).toEqual([{ field: 'city', message: expect.any(String) }]);
+    expect(supabasePublic.getPublicClient).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
+  it('rechaza con 400 un force que no sea booleano explícito y no ejecuta nada', async () => {
+    const fetchSpy = vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb');
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions');
+
+    const res = await GET(authorizedRequest('?force=maybe'));
+
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.errors).toEqual([{ field: 'force', message: expect.any(String) }]);
+    expect(supabasePublic.getPublicClient).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
+  it('acepta city válida sin distinguir mayúsculas y el bucket Online', async () => {
+    vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+      quickPrompts: ['💻 Clases online'],
+      placeholders: ['Buscar...'],
+    });
+
+    const res = await GET(authorizedRequest('?city=ONLINE&locale=en'));
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.city).toBe('Online');
+    expect(generateSpy).toHaveBeenCalledWith(
+      [],
+      expect.anything(),
+      expect.objectContaining({ force: false, city: 'Online', locale: 'en' }),
+    );
+  });
+
   it('permite ejecución si el token coincide con CRON_SECRET', async () => {
-    process.env.CRON_SECRET = 'secret123';
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue({
       quickPrompts: ['🕺 Salsa'],
       placeholders: ['Buscar...'],
     });
 
-    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions', {
-      headers: { authorization: 'Bearer secret123' },
-    });
+    const res = await GET(authorizedRequest());
 
-    const res = await GET(req);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.ok).toBe(true);
@@ -57,8 +125,7 @@ describe('GET /api/cron/daily-suggestions', () => {
       placeholders: ['Placeholder'],
     });
 
-    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions');
-    const res = await GET(req);
+    const res = await GET(authorizedRequest());
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.ok).toBe(true);
@@ -83,8 +150,7 @@ describe('GET /api/cron/daily-suggestions', () => {
       placeholders: ['Regenerado'],
     });
 
-    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?force=true');
-    const res = await GET(req);
+    const res = await GET(authorizedRequest('?force=true'));
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.status).toBe('generated_and_saved');
@@ -95,6 +161,22 @@ describe('GET /api/cron/daily-suggestions', () => {
     expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: true, city: 'Lima', locale: 'pt' }));
   });
 
+  it('acepta ?force=1 como booleano explícito', async () => {
+    vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue({
+      quickPrompts: ['Previo'],
+      placeholders: ['Previo'],
+    });
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    const generateSpy = vi.spyOn(catalogSignals, 'generateCatalogAiSuggestions').mockResolvedValue({
+      quickPrompts: ['Regenerado'],
+      placeholders: ['Regenerado'],
+    });
+
+    const res = await GET(authorizedRequest('?force=1&locale=es'));
+    expect(res.status).toBe(200);
+    expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: true }));
+  });
+
   it('soporta ?locale=en y degrada locales inválidos a es', async () => {
     vi.spyOn(catalogSignals, 'fetchDailySuggestionsFromDb').mockResolvedValue(null);
     vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
@@ -103,15 +185,13 @@ describe('GET /api/cron/daily-suggestions', () => {
       placeholders: ['Tell me what you have in mind…'],
     });
 
-    const reqEn = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=en');
-    const resEn = await GET(reqEn);
+    const resEn = await GET(authorizedRequest('?locale=en'));
     const jsonEn = await resEn.json();
     expect(resEn.status).toBe(200);
     expect(jsonEn.locale).toBe('en');
     expect(generateSpy).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ force: false, city: 'Lima', locale: 'en' }));
 
-    const reqInvalid = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=fr');
-    const resInvalid = await GET(reqInvalid);
+    const resInvalid = await GET(authorizedRequest('?locale=fr'));
     const jsonInvalid = await resInvalid.json();
     expect(jsonInvalid.locale).toBe('es');
   });
@@ -124,8 +204,7 @@ describe('GET /api/cron/daily-suggestions', () => {
       return { quickPrompts: ['🕺 Salsa'], placeholders: ['Buscar...'] };
     });
 
-    const req = new NextRequest('http://localhost:3000/api/cron/daily-suggestions?locale=en');
-    const res = await GET(req);
+    const res = await GET(authorizedRequest('?locale=en'));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.ok).toBe(false);

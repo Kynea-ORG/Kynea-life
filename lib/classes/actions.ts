@@ -14,8 +14,9 @@ import {
 import { parseSeriesMonths } from './series';
 import { createSeriesCopies } from './seriesCopies';
 import {
-  validateForPublish, formDataToValidationInput, dbRowToValidationInput, parsePublishError,
+  validateForPublish, formDataToValidationInput, formDataToMergedValidationInput, dbRowToValidationInput, parsePublishError,
 } from './validation';
+import { buildClassUpdatePayload } from './updatePayload';
 import { assertPublishAllowed } from './publishGuard';
 import { CLASS_SELECT } from './queries';
 import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
@@ -227,7 +228,10 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
-  const payload: ClassUpdatePayload = { ...updates };
+  const { payload, invalidStatus } = buildClassUpdatePayload(updates, { isSuperuser });
+  if (invalidStatus) {
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.invalidStatus', undefined, locale) } };
+  }
 
   // Publish strictness parity (Addition B): the list-view "Publicar"/"Activar"
   // path bypasses the wizard's form entirely, so it must independently fetch
@@ -244,7 +248,10 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     if (!row) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 
     const typedRow = row as unknown as DbClassRow;
-    const result = validateForPublish(dbRowToValidationInput(typedRow, typedRow.class_schedules ?? []), { isEdit: true, locale });
+    // Validate the state that will actually be persisted — the stored row with
+    // this request's allowed changes applied — not the stale pre-update row.
+    const mergedRow = { ...typedRow, ...payload } as DbClassRow;
+    const result = validateForPublish(dbRowToValidationInput(mergedRow, typedRow.class_schedules ?? []), { isEdit: true, locale });
     if (!result.ok) {
       return {
         ok: false,
@@ -256,9 +263,9 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
       };
     }
 
-    if (typedRow.teacher_id) {
+    if (mergedRow.teacher_id) {
       try {
-        await assertPublishAllowed(supabase, typedRow.teacher_id, typedRow.contact_mode ?? 'whatsapp', locale);
+        await assertPublishAllowed(supabase, mergedRow.teacher_id, mergedRow.contact_mode ?? 'whatsapp', locale);
       } catch (err) {
         const parsed = parsePublishError(err);
         if (parsed) return { ok: false, error: parsed };
@@ -313,7 +320,7 @@ export async function deleteClass(classId: string) {
   safeRevalidateTag('catalog', 'max');
 }
 
-export async function duplicateClass(classId: string) {
+export async function duplicateClass(classId: string): Promise<ClassActionResult> {
   const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -330,7 +337,13 @@ export async function duplicateClass(classId: string) {
     supabase.from('class_schedules').select('day_of_week, start_time, end_time').eq('class_id', classId),
   ]);
 
-  if (originalResult.error || !originalResult.data) throw new Error(tServerError('classes.classNotFound', undefined, locale));
+  if (originalResult.error || !originalResult.data) {
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
+  }
+  if (stylesResult.error || schedulesResult.error) {
+    console.error('[duplicateClass] leer estilos/horarios:', stylesResult.error?.message, schedulesResult.error?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.duplicateError', undefined, locale) } };
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
@@ -341,18 +354,32 @@ export async function duplicateClass(classId: string) {
     .select('id')
     .single();
 
-  if (insertError || !newClass) throw new Error(insertError?.message ?? tServerError('classes.duplicateError', undefined, locale));
+  if (insertError || !newClass) {
+    console.error('[duplicateClass] crear copia:', insertError?.code, insertError?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.duplicateError', undefined, locale) } };
+  }
 
   const newClassId = newClass.id;
   const styleRows  = (stylesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
   const schedRows  = (schedulesResult.data ?? []).map(s => ({ ...s, class_id: newClassId }));
 
-  await Promise.all([
-    styleRows.length  ? supabase.from('class_styles').insert(styleRows)   : Promise.resolve(),
-    schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve(),
+  // PostgREST resuelve con `{ error }` en vez de rechazar: sin revisar cada
+  // resultado, un fallo dejaría la copia creada sin estilos ni horarios.
+  const [stylesInsert, schedulesInsert] = await Promise.all([
+    styleRows.length  ? supabase.from('class_styles').insert(styleRows)   : Promise.resolve({ error: null }),
+    schedRows.length  ? supabase.from('class_schedules').insert(schedRows) : Promise.resolve({ error: null }),
   ]);
 
+  if (stylesInsert.error || schedulesInsert.error) {
+    console.error('[duplicateClass] copiar estilos/horarios:', stylesInsert.error?.message, schedulesInsert.error?.message);
+    // La copia no debe quedar huérfana: borrarla arrastra sus estilos/horarios por FK.
+    const { error: rollbackError } = await supabase.from('classes').delete().eq('id', newClassId);
+    if (rollbackError) console.error('[duplicateClass] rollback:', rollbackError.code, rollbackError.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
+  }
+
   revalidateLocalizedPath('/dashboard/mis-clases');
+  return { ok: true, classId: newClassId };
 }
 
 // Una copia de serie en borrador deja de publicarse sola (el profesor la publicará a mano o la borrará).
@@ -383,20 +410,6 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
-  if (formData.get('status') === 'published') {
-    const result = validateForPublish(formDataToValidationInput(formData), { isEdit: true, locale });
-    if (!result.ok) {
-      return {
-        ok: false,
-        error: {
-          code: 'VALIDATION',
-          message: tServerError('classes.completeRequired', undefined, locale),
-          errors: result.errors,
-        },
-      };
-    }
-  }
-
   const styleName  = formData.get('style')     as string;
   const levelName  = formData.get('level')     as string;
   const modality   = formData.get('modality')  as string;
@@ -413,14 +426,34 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   let existingQuery = supabase
     .from('classes')
-    .select('teacher_id, venue_id, venues(place_id, address, name, city, district, country_code)')
+    .select(CLASS_SELECT)
     .eq('id', classId);
   if (!isSuperuser) existingQuery = existingQuery.eq('teacher_id', user.id);
   const { data: existing } = await existingQuery.single();
 
   if (!existing) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 
-  let targetTeacherId: string | null = existing.teacher_id ?? user.id;
+  const storedRow = existing as unknown as DbClassRow;
+
+  // Publish validation runs BEFORE the style/venue lookups below: they can
+  // create a venue, and a rejected publish must not leave that side effect
+  // behind. It validates the state that will really be persisted — the
+  // submitted form plus the stored row for fields this request leaves out.
+  if (formData.get('status') === 'published') {
+    const result = validateForPublish(formDataToMergedValidationInput(formData, storedRow), { isEdit: true, locale });
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: tServerError('classes.completeRequired', undefined, locale),
+          errors: result.errors,
+        },
+      };
+    }
+  }
+
+  let targetTeacherId: string | null = storedRow.teacher_id ?? user.id;
   let externalOrganizerName: string | null = null;
   let externalInfoUrl: string | null = null;
   let externalWhatsapp: string | null = null;
@@ -487,12 +520,10 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     lookupStyleId(supabase, styleName, { includeDeleted: isPreservingExistingStyle }),
   ]);
 
-  // `venues` is a to-one FK relation, but PostgREST types it as an array when
-  // inferred loosely — normalize before reading.
-  const currentVenueRaw = existing.venues as { place_id: string | null; address: string | null; name: string | null; city: string | null; district: string | null; country_code: string | null } | Array<{ place_id: string | null; address: string | null; name: string | null; city: string | null; district: string | null; country_code: string | null }> | null;
-  const currentVenue = Array.isArray(currentVenueRaw) ? (currentVenueRaw[0] ?? null) : currentVenueRaw;
+  // CLASS_SELECT aliases the venue relation as `venue` (to-one FK).
+  const currentVenue = storedRow.venue;
 
-  let venueId: string | null = existing.venue_id ?? null;
+  let venueId: string | null = storedRow.venue_id ?? null;
   if (isPresencial && address) {
     // See createClass: no fallback to `address` — an unnamed venue should
     // stay unnamed, not silently mirror the address into the name field.
@@ -508,7 +539,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   }
 
   const cols = buildClassColumns(formData, { levelId, venueId });
-  const updates: ClassUpdatePayload = {
+  const { payload: updates, invalidStatus } = buildClassUpdatePayload({
     ...cols,
     ...(isSuperuser && formData.get('superuserMode') && {
       teacher_id: targetTeacherId,
@@ -517,7 +548,10 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
       external_whatsapp: externalWhatsapp,
       external_instagram: externalInstagram,
     }),
-  };
+  }, { isSuperuser });
+  if (invalidStatus) {
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.invalidStatus', undefined, locale) } };
+  }
 
   if (cols.status === 'published' && targetTeacherId !== null) {
     try {
@@ -578,10 +612,14 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const oldScheduleIds = (oldScheduleRows ?? [])
     .filter(r => !newScheduleKeySet.has(scheduleKey(r.day_of_week, r.start_time, r.end_time)))
     .map(r => r.id);
-  await Promise.all([
-    oldStyleIds.length ? supabase.from('class_styles').delete().eq('class_id', classId).in('style_id', oldStyleIds) : Promise.resolve(),
-    oldScheduleIds.length ? supabase.from('class_schedules').delete().in('id', oldScheduleIds) : Promise.resolve(),
+  const [stylesDelete, schedulesDelete] = await Promise.all([
+    oldStyleIds.length ? supabase.from('class_styles').delete().eq('class_id', classId).in('style_id', oldStyleIds) : Promise.resolve({ error: null }),
+    oldScheduleIds.length ? supabase.from('class_schedules').delete().in('id', oldScheduleIds) : Promise.resolve({ error: null }),
   ]);
+  if (stylesDelete.error || schedulesDelete.error) {
+    console.error('[updateClassFromForm:cleanup]', stylesDelete.error?.message, schedulesDelete.error?.message);
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
+  }
 
   let updateQuery = supabase
     .from('classes')

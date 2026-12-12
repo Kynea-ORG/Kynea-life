@@ -16,6 +16,8 @@ import {
   normalizeAiLocale,
 } from './locale';
 import { computeCatalogSignals } from '@/lib/search/catalogSignals';
+import { getUser } from '@/lib/auth/getUser';
+import { checkRateLimit, searchAiSessionRateLimiter } from '@/lib/ratelimit';
 import type { DbDanceStyle } from '@/lib/types';
 import type { AiSearchResult, AiSearchInterpretation, AiSearchFilters } from './types';
 
@@ -24,6 +26,24 @@ const COMMON_DISTRICTS = [
   'Lince', 'San Miguel', 'Magdalena del Mar', 'Jesús María', 'Pueblo Libre',
   'San Borja', 'La Molina', 'Los Olivos', 'Independencia', 'Callao',
 ];
+
+/**
+ * Defensa en profundidad del rate limit de /resultados: el proxy limita por IP,
+ * pero `x-forwarded-for` es falsificable. Aquí se limita por sesión autenticada
+ * (o por IP como respaldo anónimo) para no gastar cuota de Gemini.
+ */
+async function isSearchRateLimited(clientIp?: string): Promise<boolean> {
+  let identifier = clientIp ? `ip:${clientIp}` : null;
+  try {
+    const user = await getUser();
+    if (user) identifier = `user:${user.id}`;
+  } catch {
+    // Sin contexto de request (tests, scripts): se usa la IP si está disponible.
+  }
+  if (!identifier) return false;
+  const { success } = await checkRateLimit(searchAiSessionRateLimiter, identifier);
+  return !success;
+}
 
 function localizeStyleFilter(
   styleName: string | null | undefined,
@@ -55,12 +75,24 @@ export async function searchClassesWithAi(
      * el texto original: lo que se ve en los chips es exactamente lo que se aplica.
      */
     refinement?: { filters: AiSearchFilters; tags: string[] };
+    /**
+     * IP del cliente ya resuelta por el proxy/página. Se usa como identificador
+     * anónimo del rate limit interno de búsqueda con IA.
+     */
+    clientIp?: string;
   }
 ): Promise<AiSearchResult> {
   const locale = normalizeAiLocale(options?.locale);
   const trimmed = sanitizeSearchQuery(query);
   if (!trimmed) {
     const classes = await fetchPublishedClasses({ city: options?.city });
+    return { classes, aiSummary: null, matchBadges: [], interpretation: null };
+  }
+
+  // Defensa en profundidad: si se agotó la cuota (por sesión o IP), se degrada
+  // a la búsqueda relacional estándar sin llamar a Gemini.
+  if (await isSearchRateLimited(options?.clientIp)) {
+    const classes = await fetchPublishedClasses({ query: trimmed, city: options?.city });
     return { classes, aiSummary: null, matchBadges: [], interpretation: null };
   }
 

@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { after } from 'next/server';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
@@ -6,7 +7,7 @@ import { selectHomeRecommendedClasses } from '@/lib/classes/homeRecommendations'
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import { fetchHomeStats } from '@/lib/stats/queries';
-import { generateCatalogAiSuggestions } from '@/lib/search/catalogSignals';
+import { getHomeCatalogAiSuggestions, refreshCatalogAiSuggestions } from '@/lib/search/catalogSignals';
 import { getPublicClient } from '@/lib/supabase/public';
 import { fetchPublishedPosts } from '@/lib/blog/queries';
 import { toBlogHighlight } from '@/lib/blog/highlight';
@@ -277,9 +278,24 @@ export default async function Page({
 
   const effectiveCity = hasClassesInCity ? (isCallao ? 'Lima' : userCity) : 'Online';
 
-  // Sugerencias del buscador con IA: dinámicas según las clases de hoy, la ubicación y la hora actual
+  // Sugerencias del buscador con IA: dinámicas según las clases de hoy, la ubicación y la hora actual.
+  // El render solo lee la caché del día (o un fallback local determinista); si la
+  // combinación hora/ciudad/idioma aún no está cacheada, el LLM se refresca en
+  // background con `after()` para no pagar su latencia en el TTFB del Home.
   const blogHighlight = toBlogHighlight(posts);
-  const aiSuggestions = await generateCatalogAiSuggestions(classes, supabase, { city: effectiveCity, locale });
+  const { suggestions: aiSuggestions, source: aiSuggestionsSource } = await getHomeCatalogAiSuggestions(
+    classes,
+    supabase,
+    { city: effectiveCity, locale },
+  );
+  if (aiSuggestionsSource === 'local') {
+    after(() =>
+      refreshCatalogAiSuggestions(classes, getPublicClient(), {
+        city: effectiveCity,
+        locale,
+      }),
+    );
+  }
 
   // Sección "Clases con profesoras mujeres": solo si hay clases de profesoras etiquetadas (o en desarrollo).
   const womenClassCount = countClassesTaughtBy(classes, womanTeacherIds);
