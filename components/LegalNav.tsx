@@ -2,13 +2,14 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 
 interface LegalNavProps {
-  current: 'terminos' | 'terminos-publicacion' | 'privacidad';
+  current: 'terminos' | 'terminos-publicacion' | 'privacidad' | 'cookies';
 }
 
 const LEGAL_TABS = [
   { id: 'terminos', labelKey: 'terminos', href: '/terminos' },
   { id: 'terminos-publicacion', labelKey: 'terminosPublicacion', href: '/terminos-publicacion' },
   { id: 'privacidad', labelKey: 'privacidad', href: '/privacidad' },
+  { id: 'cookies', labelKey: 'cookies', href: '/cookies' },
 ] as const;
 
 export default async function LegalNav({ current }: LegalNavProps) {
