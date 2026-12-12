@@ -5,7 +5,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({
   // `null` = la clase no existe para este usuario.
   row: null as Record<string, unknown> | null,
+  bookingRows: [] as Record<string, unknown>[],
   updates: [] as Record<string, unknown>[],
+  deletes: 0,
+  updateResult: { data: [{ id: 'class-1' }], error: null } as { data: unknown; error: { code?: string; message: string } | null },
+  deleteResult: { data: [{ id: 'class-1' }], error: null } as { data: unknown; error: { code?: string; message: string } | null },
 }));
 
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
@@ -25,16 +29,30 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'teacher-1' } } }) },
     from: () => {
-      const state: { kind: 'select' | 'update'; payload?: Record<string, unknown> } = { kind: 'select' };
+      const state: {
+        kind: 'select' | 'update' | 'delete';
+        payload?: Record<string, unknown>;
+      } = { kind: 'select' };
       const builder: Record<string, unknown> = {
-        select: () => { state.kind = 'select'; return builder; },
+        select: () => builder,
         update: (payload: Record<string, unknown>) => { state.kind = 'update'; state.payload = payload; return builder; },
+        delete: () => { state.kind = 'delete'; return builder; },
         eq: () => builder,
         single: async () => ({ data: h.row, error: null }),
         maybeSingle: async () => ({ data: null, error: null }),
         then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
-          if (state.kind === 'update' && state.payload) h.updates.push(state.payload);
-          return Promise.resolve({ data: null, error: null }).then(resolve, reject);
+          let result: { data: unknown; error: unknown };
+          if (state.kind === 'update' && state.payload) {
+            h.updates.push(state.payload);
+            result = h.updateResult;
+          } else if (state.kind === 'delete') {
+            h.deletes += 1;
+            result = h.deleteResult;
+          } else {
+            // loadBookingStats() lee `bookings` con un select que termina en `.eq()`.
+            result = { data: h.bookingRows, error: null };
+          }
+          return Promise.resolve(result).then(resolve, reject);
         },
       };
       return builder;
@@ -42,11 +60,15 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
-const { updateClass } = await import('./actions');
+const { updateClass, deleteClass } = await import('./actions');
 
 beforeEach(() => {
   h.row = null;
+  h.bookingRows = [];
   h.updates.length = 0;
+  h.deletes = 0;
+  h.updateResult = { data: [{ id: 'class-1' }], error: null };
+  h.deleteResult = { data: [{ id: 'class-1' }], error: null };
 });
 
 describe('updateClass', () => {
@@ -106,5 +128,70 @@ describe('updateClass', () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe('VALIDATION');
     expect(h.updates).toHaveLength(0);
+  });
+
+  it('no muestra éxito al ocultar si el UPDATE no afectó ninguna fila', async () => {
+    // RLS/id inexistente: PostgREST no da error pero actualiza 0 filas.
+    h.updateResult = { data: [], error: null };
+
+    const res = await updateClass('class-1', { status: 'archived' });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe('VALIDATION');
+      expect(res.error.message).toContain('No encontramos esta clase');
+    }
+    expect(h.updates).toEqual([{ status: 'archived' }]);
+  });
+});
+
+describe('deleteClass', () => {
+  it('bloquea el borrado con historial de reservas y no llama al DELETE', async () => {
+    h.bookingRows = [
+      { status: 'cancelled', seats: 1, session_id: null, effective_date: '2026-11-01' },
+    ];
+
+    const res = await deleteClass('class-1');
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('HAS_BOOKINGS_HISTORY');
+      expect(res.message).toContain('Archívala para que deje de mostrarse');
+    }
+    expect(h.deletes).toBe(0);
+  });
+
+  it('traduce la FK 23503 a un error explícito de reservas', async () => {
+    // El pre-chequeo no ve reservas (p. ej. RLS), pero la FK RESTRICT sí las bloquea.
+    h.deleteResult = {
+      data: null,
+      error: { code: '23503', message: 'update or delete on table "classes" violates foreign key constraint "bookings_class_id_fkey"' },
+    };
+
+    const res = await deleteClass('class-1');
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('HAS_BOOKINGS_HISTORY');
+      expect(res.message).toContain('Archívala para que deje de mostrarse');
+    }
+  });
+
+  it('devuelve CLASS_NOT_FOUND si el DELETE no borró ninguna fila', async () => {
+    h.deleteResult = { data: [], error: null };
+
+    const res = await deleteClass('class-1');
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('CLASS_NOT_FOUND');
+  });
+
+  it('devuelve DELETE_FAILED en vez de lanzar ante un error inesperado', async () => {
+    h.deleteResult = { data: null, error: { code: '42P01', message: 'relation does not exist' } };
+
+    const res = await deleteClass('class-1');
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('DELETE_FAILED');
   });
 });

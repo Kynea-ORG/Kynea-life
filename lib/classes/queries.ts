@@ -460,6 +460,18 @@ export const fetchClassBySlug = safeCache(
   { revalidate: 300, tags: ['classes'] }
 );
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Resuelve una ficha de clase por su slug público. Los enlaces antiguos que
+ * usaban el id (UUID) siguen funcionando como respaldo.
+ */
+export async function fetchClassBySlugOrId(slugOrId: string): Promise<DanceClass | null> {
+  const bySlug = await fetchClassBySlug(slugOrId);
+  if (bySlug || !UUID_RE.test(slugOrId)) return bySlug;
+  return fetchClassById(slugOrId);
+}
+
 export async function fetchClassesByIds(ids: string[]): Promise<DanceClass[]> {
   if (!ids.length) return [];
   const supabase = getPublicClient();

@@ -1105,6 +1105,7 @@
       "rateLimit": "You have reached the daily class creation limit (max. 20 per day). Please try again tomorrow.",
       "completeRequired": "Complete the required fields before publishing.",
       "classNotFound": "Class not found",
+      "classNotFoundOrNotAllowed": "We could not find this class, or you do not have permission to change it.",
       "invalidStatus": "Invalid class status.",
       "createError": "Error creating class",
       "attachSchedulesError": "Error attaching schedules to class",
@@ -1143,7 +1144,8 @@
       "guardActiveBookings": "This class has active or pending bookings: cancel them before changing the booking mode.",
       "guardCapacityBelow": "You cannot lower the spots below the number already booked.",
       "deleteActiveBookings": "This class has active or pending bookings. Cancel the bookings first, then you can delete it.",
-      "deleteHasBookingsHistory": "This class has booking history and cannot be deleted. Archive it instead to hide it.",
+      "deleteHasBookingsHistory": "Cannot delete: this class has bookings. Archive it so it stops showing.",
+      "deleteError": "Could not delete the class. Please try again.",
       "copyAccessLinkError": "The class access link could not be copied"
     },
     "image": {

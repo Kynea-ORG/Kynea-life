@@ -2,7 +2,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
-import { fetchClassBySlug, fetchClassById } from '@/lib/classes/queries';
+import { fetchClassBySlugOrId } from '@/lib/classes/queries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, getProfileUrl, safeJsonLd } from '@/lib/utils';
@@ -14,7 +14,6 @@ import { localizePath } from '@/lib/i18n/paths';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import ClaseDetailClient from './ClaseDetailClient';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLASS_DETAIL_CLIENT_NAMESPACES = [
   'common',
   'header',
@@ -22,12 +21,6 @@ const CLASS_DETAIL_CLIENT_NAMESPACES = [
   'classDetail',
   'booking',
 ] as const;
-
-async function resolveClass(slug: string) {
-  let cls = await fetchClassBySlug(slug);
-  if (!cls && UUID_RE.test(slug)) cls = await fetchClassById(slug);
-  return cls;
-}
 
 export async function generateMetadata({
   params,
@@ -37,10 +30,10 @@ export async function generateMetadata({
   const { locale: rawLocale, slug } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   const [cls, t] = await Promise.all([
-    resolveClass(slug),
+    fetchClassBySlugOrId(slug),
     getTranslations({ locale, namespace: 'classDetail' }),
   ]);
-  if (!cls || cls.status !== 'published') return { title: t('meta.notFoundTitle') };
+  if (!cls || cls.status !== 'published') notFound();
 
   const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
   const title = t('meta.title', { title: cls.title, style: styleLabel, city: cls.city });
@@ -87,7 +80,7 @@ export default async function ClaseDetailPage({
   setRequestLocale(locale);
 
   const [cls, allMessages, globalFlags] = await Promise.all([
-    resolveClass(slug),
+    fetchClassBySlugOrId(slug),
     getMessages(),
     getGlobalFlagStatuses(),
   ]);

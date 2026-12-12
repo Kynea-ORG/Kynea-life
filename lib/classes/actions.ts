@@ -332,9 +332,15 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     .update(payload)
     .eq('id', classId);
   if (!isSuperuser) updateQuery = updateQuery.eq('teacher_id', user.id);
-  const { error } = await updateQuery;
+  // `.select()` devuelve las filas realmente actualizadas. Sin él PostgREST
+  // responde `{ error: null }` aunque RLS o un id inexistente dejen 0 filas, y
+  // la UI mostraría un éxito falso (así "Ocultar" podía no persistir nada).
+  const { data: updatedRows, error } = await updateQuery.select('id');
 
   if (error) return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
+  if (!updatedRows?.length) {
+    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFoundOrNotAllowed', undefined, locale) } };
+  }
 
   // Si se publicó una clase "por fecha" desde la lista, asegura sus fechas reservables de inmediato.
   if (payload.status === 'published' && (payload.booking_mode ?? publishedBookingMode) === 'session') {
@@ -351,7 +357,17 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   return { ok: true, classId };
 }
 
-export async function deleteClass(classId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export type DeleteClassErrorCode =
+  | 'HAS_ACTIVE_BOOKINGS'
+  | 'HAS_BOOKINGS_HISTORY'
+  | 'CLASS_NOT_FOUND'
+  | 'DELETE_FAILED';
+
+export type DeleteClassResult =
+  | { ok: true }
+  | { ok: false; code: DeleteClassErrorCode; message: string };
+
+export async function deleteClass(classId: string): Promise<DeleteClassResult> {
   const locale = await getActionLocale();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -362,10 +378,18 @@ export async function deleteClass(classId: string): Promise<{ ok: true } | { ok:
   // Borrar una clase borraría en cascada las reservas de los alumnos: se bloquea si las tiene.
   const stats = await loadBookingStats(supabase, classId);
   if (stats.active > 0) {
-    return { ok: false, message: tServerError('classes.deleteActiveBookings', undefined, locale) };
+    return {
+      ok: false,
+      code: 'HAS_ACTIVE_BOOKINGS',
+      message: tServerError('classes.deleteActiveBookings', undefined, locale),
+    };
   }
   if (stats.total > 0) {
-    return { ok: false, message: tServerError('classes.deleteHasBookingsHistory', undefined, locale) };
+    return {
+      ok: false,
+      code: 'HAS_BOOKINGS_HISTORY',
+      message: tServerError('classes.deleteHasBookingsHistory', undefined, locale),
+    };
   }
 
   let deleteQuery = supabase
@@ -373,13 +397,34 @@ export async function deleteClass(classId: string): Promise<{ ok: true } | { ok:
     .delete()
     .eq('id', classId);
   if (!isSuperuser) deleteQuery = deleteQuery.eq('teacher_id', user.id);
-  const { error } = await deleteQuery;
+  // Igual que en updateClass: sin `.select()` un DELETE bloqueado por RLS
+  // devuelve `{ error: null }` y la acción diría "eliminada" sin haber borrado nada.
+  const { data: deletedRows, error } = await deleteQuery.select('id');
 
   if (error) {
+    // 23503 = la FK RESTRICT de bookings.class_id impide borrar una clase con
+    // historial; la RLS sí deja ver esas reservas al dueño, pero este camino
+    // cubre también el caso en que el pre-chequeo no las vea.
     if (error.code === '23503' || error.message.includes('bookings_')) {
-      return { ok: false, message: tServerError('classes.deleteHasBookingsHistory', undefined, locale) };
+      return {
+        ok: false,
+        code: 'HAS_BOOKINGS_HISTORY',
+        message: tServerError('classes.deleteHasBookingsHistory', undefined, locale),
+      };
     }
-    throw new Error(error.message);
+    console.error('[deleteClass]', error.code, error.message);
+    return {
+      ok: false,
+      code: 'DELETE_FAILED',
+      message: tServerError('classes.deleteError', undefined, locale),
+    };
+  }
+  if (!deletedRows?.length) {
+    return {
+      ok: false,
+      code: 'CLASS_NOT_FOUND',
+      message: tServerError('classes.classNotFound', undefined, locale),
+    };
   }
 
   revalidateLocalizedPath('/dashboard/mis-clases');
