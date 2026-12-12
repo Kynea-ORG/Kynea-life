@@ -1502,6 +1502,17 @@
     "saveConfigError": "Error saving configuration.",
     "saveOverrideError": "Error saving override.",
     "loadTestersError": "Could not load beta testers.",
+    "flags": {
+      "bookings": {
+        "name": "Bookings on Kynea",
+        "description": "Enable and manage class bookings.",
+        "tags": {
+          "0": "Teachers and academies",
+          "1": "Booking management",
+          "2": "Open to students"
+        }
+      }
+    },
     "unsavedShort": "Unsaved"
   },
   "skeletons": {

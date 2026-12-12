@@ -1,20 +1,27 @@
-import { cancellationPolicyText } from '@/lib/bookings/rules';
 import { formatLongDate } from '@/lib/bookings/dates';
 import {
-  buildStudentToTeacherMessage,
-  buildTeacherToStudentMessage,
   resolveStudentChannels,
   resolveTeacherChannels,
 } from '@/lib/bookings/contact';
 import type { CancellationPolicy } from '@/lib/bookings/types';
 import { formatPriceShort } from '@/lib/utils';
+import { getEmailMessages, resolveEmailLocale, type EmailMessages } from './messages';
+import type { AppLocale } from '@/i18n/routing';
 
 // Plantillas de correo transaccional de reservas. HTML simple en tablas (compatible con
 // Gmail/Outlook) y una versión de texto plano. Todo texto que escribe un usuario se escapa.
+// Los textos viven en `lib/email/messages/{es,en,pt}.ts` y se eligen con `options.locale`
+// (payload.locale al despachar la cola); sin locale válido se usa español.
 
 export interface RenderedEmail { subject: string; html: string; text: string }
-interface RenderOptions { siteUrl: string }
+export interface RenderOptions { siteUrl: string; locale?: AppLocale | string }
 type Payload = Record<string, unknown>;
+
+interface RenderContext {
+  siteUrl: string;
+  locale: AppLocale;
+  m: EmailMessages;
+}
 
 const BRAND = '#8a11bc';
 const WA_GREEN = '#16a34a';
@@ -26,41 +33,43 @@ const safeHttpUrl = (v: unknown) => {
   return raw && /^https?:\/\//i.test(raw) ? raw : undefined;
 };
 
-function details(p: Payload) {
+function details(p: Payload, ctx: RenderContext) {
+  const { m, locale } = ctx;
   const date = str(p.date);
   const start = str(p.startTime);
   const end = str(p.endTime);
   const isOnline = str(p.modality) === 'Online';
-  const place = isOnline ? 'Clase online (coordinas el enlace con tu profesor)' : [str(p.venueName), str(p.address)].filter(Boolean).join(', ');
+  const place = isOnline ? m.common.onlinePlace : [str(p.venueName), str(p.address)].filter(Boolean).join(', ');
   const seats = Number(p.seats ?? 1);
   const price = Number(p.price ?? 0);
   const currency = str(p.currency) ?? 'PEN';
-  const priceFormatted = formatPriceShort('Pago único', price, currency);
-  const paymentNote = '(coordinas el pago directo con el profesor)';
+  const priceFormatted = formatPriceShort(m.common.priceType, price, currency, locale);
+  const paymentNote = m.common.paymentNote;
   return {
-    title: str(p.classTitle) ?? 'tu clase',
+    title: str(p.classTitle) ?? m.common.classFallback,
     isOnline,
     date,
-    when: date ? `${formatLongDate(date)}${start ? ` · ${start}${end ? ` – ${end}` : ''}` : ''}` : undefined,
+    when: date ? `${formatLongDate(date, m.dateLocale)}${start ? ` · ${start}${end ? ` – ${end}` : ''}` : ''}` : undefined,
     place: place || undefined,
     reference: isOnline ? undefined : str(p.reference),
     mapsUrl: isOnline ? undefined : safeHttpUrl(p.mapsUrl),
     seats,
-    seatsText: `${seats} cupo${seats !== 1 ? 's' : ''}`,
+    seatsText: m.common.seats(seats),
     price,
     priceFormatted,
-    priceText: price > 0 ? priceFormatted : 'Gratis',
-    pendingPriceText: price > 0 ? `${priceFormatted} ${paymentNote}` : 'Gratis',
+    priceText: price > 0 ? priceFormatted : m.common.free,
+    pendingPriceText: price > 0 ? `${priceFormatted} ${paymentNote}` : m.common.free,
     tips: [
-      ['Calzado', list(p.footwear).join(', ')],
-      ['Ropa', str(p.clothing) ?? ''],
-      ['Lleva contigo', list(p.toBring).join(', ')],
+      [m.common.tips.footwear, list(p.footwear).join(', ')],
+      [m.common.tips.clothing, str(p.clothing) ?? ''],
+      [m.common.tips.bring, list(p.toBring).join(', ')],
     ].filter(([, v]) => v) as [string, string][],
-    policy: cancellationPolicyText((str(p.cancellationPolicy) as CancellationPolicy) ?? 'moderada'),
+    policy: m.common.policy((str(p.cancellationPolicy) as CancellationPolicy) ?? 'moderada'),
   };
 }
 
 function layout(opts: {
+  lang: string;
   preheader: string;
   heading: string;
   intro: string;
@@ -76,7 +85,7 @@ function layout(opts: {
   const secondary = opts.secondaryCta
     ? ` <a href="${esc(opts.secondaryCta.url)}" style="display:inline-block;margin-left:8px;margin-top:8px;border:1px solid #d4d3cf;color:#0d0d0d;text-decoration:none;font-weight:700;font-size:14px;padding:12px 18px;border-radius:10px">${esc(opts.secondaryCta.label)}</a>`
     : '';
-  return `<!doctype html><html lang="es"><body style="margin:0;background:#f9f8f6;font-family:Arial,Helvetica,sans-serif">
+  return `<!doctype html><html lang="${esc(opts.lang)}"><body style="margin:0;background:#f9f8f6;font-family:Arial,Helvetica,sans-serif">
 <span style="display:none;max-height:0;overflow:hidden">${esc(opts.preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;background:#fff;border-radius:16px;overflow:hidden">
@@ -89,10 +98,10 @@ ${opts.extra ?? ''}
 </table></td></tr></table></body></html>`;
 }
 
-function tipsBlock(tips: [string, string][], teacher?: string): string {
+function tipsBlock(tips: [string, string][], m: EmailMessages, teacher?: string): string {
   if (!tips.length) return '';
   const items = tips.map(([k, v]) => `<li style="margin:4px 0"><b>${esc(k)}:</b> ${esc(v)}</li>`).join('');
-  return `<tr><td style="padding:4px 24px 8px"><div style="background:#f5e8fc;border-radius:12px;padding:14px 16px;font-size:14px;color:#2e2e2c"><b>${esc(teacher ? `${teacher.split(' ')[0]} te recomienda` : 'Recomendaciones del profesor')}</b><ul style="margin:8px 0 0;padding-left:18px">${items}</ul></div></td></tr>`;
+  return `<tr><td style="padding:4px 24px 8px"><div style="background:#f5e8fc;border-radius:12px;padding:14px 16px;font-size:14px;color:#2e2e2c"><b>${esc(m.common.tips.title(teacher))}</b><ul style="margin:8px 0 0;padding-left:18px">${items}</ul></div></td></tr>`;
 }
 
 function contactButtonsHtml(opts: {
@@ -106,64 +115,66 @@ function contactButtonsHtml(opts: {
   const buttons: string[] = [];
   if (opts.whatsappUrl) {
     buttons.push(
-      `<a href="${esc(opts.whatsappUrl)}" style="display:inline-block;background:${WA_GREEN};color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 14px;border-radius:8px;margin-right:8px;margin-top:6px">${esc(opts.whatsappLabel ?? 'Escribir por WhatsApp')}</a>`,
+      `<a href="${esc(opts.whatsappUrl)}" style="display:inline-block;background:${WA_GREEN};color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 14px;border-radius:8px;margin-right:8px;margin-top:6px">${esc(opts.whatsappLabel ?? 'WhatsApp')}</a>`,
     );
   }
   if (opts.instagramUrl) {
     buttons.push(
-      `<a href="${esc(opts.instagramUrl)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:6px">${esc(opts.instagramLabel ?? 'Escribir por Instagram')}</a>`,
+      `<a href="${esc(opts.instagramUrl)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:6px">${esc(opts.instagramLabel ?? 'Instagram')}</a>`,
     );
   }
   return `<tr><td style="padding:8px 24px 4px"><div style="background:#f8f7f5;border:1px solid #e5e4e0;border-radius:12px;padding:14px 16px"><p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#0d0d0d">${esc(opts.title)}</p>${buttons.join('')}</div></td></tr>`;
 }
 
-function studentEmail(p: Payload, o: RenderOptions, kind: 'confirmed' | 'reminder' | 'approved'): RenderedEmail {
-  const d = details(p);
+function studentEmail(p: Payload, ctx: RenderContext, kind: 'confirmed' | 'reminder' | 'approved'): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
   const days = Number(p.daysAway ?? NaN);
   const teacher = str(p.teacherName);
-  const url = `${o.siteUrl}/dashboard/mis-reservas`;
+  const url = `${ctx.siteUrl}/dashboard/mis-reservas`;
   const rows: [string, string][] = [
-    ...(d.when ? [['Cuándo', d.when] as [string, string]] : []),
-    ...(d.place ? [['Dónde', d.place + (d.reference ? ` (${d.reference})` : '')] as [string, string]] : []),
-    ['Reserva', `${d.seatsText} · ${d.priceText}`],
+    ...(d.when ? [[m.common.rows.when, d.when] as [string, string]] : []),
+    ...(d.place ? [[m.common.rows.where, d.place + (d.reference ? ` (${d.reference})` : '')] as [string, string]] : []),
+    [m.common.rows.booking, `${d.seatsText} · ${d.priceText}`],
   ];
   const subject = kind === 'confirmed'
-    ? `Tu cupo en ${d.title} está listo`
+    ? m.student.subjectConfirmed(d.title)
     : kind === 'approved'
-      ? `¡Reserva confirmada! ${d.title}`
-      : days === 0 ? `Hoy tienes ${d.title}` : `Mañana tienes ${d.title}`;
+      ? m.student.subjectApproved(d.title)
+      : m.student.subjectReminder(d.title, days);
   const heading = kind === 'confirmed'
-    ? '¡Tu cupo está listo!'
+    ? m.student.headingConfirmed
     : kind === 'approved'
-      ? '¡Tu reserva fue confirmada!'
-      : days === 0 ? '¡Hoy es tu clase!' : '¡Mañana es tu clase!';
+      ? m.student.headingApproved
+      : m.student.headingReminder(days);
   const intro = kind === 'confirmed'
-    ? `Reservaste ${d.title}${teacher ? ` con ${teacher}` : ''}. Aquí tienes todo lo que necesitas.`
+    ? m.student.introConfirmed(d.title, teacher)
     : kind === 'approved'
-      ? `${teacher ? `${teacher} confirmó` : 'Se confirmó'} tu cupo en ${d.title}. ¡Nos vemos en clase!`
-      : `Te recordamos que tienes ${d.title}${teacher ? ` con ${teacher}` : ''}. ¡Que lo disfrutes!`;
-  const footer = `${d.policy} Puedes cancelar desde «Mis reservas».`;
-  const extra = tipsBlock(d.tips, teacher)
-    + (d.mapsUrl ? `<tr><td style="padding:4px 24px"><a href="${esc(d.mapsUrl)}" style="color:${BRAND};font-weight:700;font-size:14px">Cómo llegar</a></td></tr>` : '');
+      ? m.student.introApproved(d.title, teacher)
+      : m.student.introReminder(d.title, teacher);
+  const footer = m.student.footer(d.policy);
+  const extra = tipsBlock(d.tips, m, teacher)
+    + (d.mapsUrl ? `<tr><td style="padding:4px 24px"><a href="${esc(d.mapsUrl)}" style="color:${BRAND};font-weight:700;font-size:14px">${esc(m.common.directions)}</a></td></tr>` : '');
   const text = [
     heading, '', intro, '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
-    ...(d.mapsUrl ? [`Cómo llegar: ${d.mapsUrl}`] : []),
-    ...(d.tips.length ? ['', 'Recomendaciones:', ...d.tips.map(([k, v]) => `- ${k}: ${v}`)] : []),
-    '', footer, `Mis reservas: ${url}`,
+    ...(d.mapsUrl ? [`${m.common.directionsText}${d.mapsUrl}`] : []),
+    ...(d.tips.length ? ['', m.common.recommendationsText, ...d.tips.map(([k, v]) => `- ${k}: ${v}`)] : []),
+    '', footer, `${m.student.reservationsLine}${url}`,
   ].join('\n');
-  return { subject, html: layout({ preheader: intro, heading, intro, rows, extra, ctaLabel: 'Ver mis reservas', ctaUrl: url, footer }), text };
+  return { subject, html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, extra, ctaLabel: m.student.cta, ctaUrl: url, footer }), text };
 }
 
-function studentPendingEmail(p: Payload, o: RenderOptions): RenderedEmail {
-  const d = details(p);
+function studentPendingEmail(p: Payload, ctx: RenderContext): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
   const teacher = str(p.teacherName);
-  const url = `${o.siteUrl}/dashboard/mis-reservas`;
-  const waMsg = buildStudentToTeacherMessage({
+  const url = `${ctx.siteUrl}/dashboard/mis-reservas`;
+  const waMsg = m.contactMessages.studentToTeacher({
     teacherName: teacher,
     classTitle: d.title,
-    date: d.date,
-    seats: d.seats,
+    formattedDate: d.date ? formatLongDate(d.date, m.dateLocale) : undefined,
+    seatsText: d.seatsText,
   });
   const channels = resolveTeacherChannels({
     contactMode: str(p.contactMode),
@@ -174,55 +185,56 @@ function studentPendingEmail(p: Payload, o: RenderOptions): RenderedEmail {
   });
 
   const rows: [string, string][] = [
-    ['Estado', 'Pendiente de confirmación'],
-    ...(d.when ? [['Cuándo', d.when] as [string, string]] : []),
-    ...(d.place ? [['Dónde', d.place + (d.reference ? ` (${d.reference})` : '')] as [string, string]] : []),
-    ['Reserva', `${d.seatsText} · ${d.pendingPriceText}`],
+    [m.common.rows.status, m.common.statusPending],
+    ...(d.when ? [[m.common.rows.when, d.when] as [string, string]] : []),
+    ...(d.place ? [[m.common.rows.where, d.place + (d.reference ? ` (${d.reference})` : '')] as [string, string]] : []),
+    [m.common.rows.booking, `${d.seatsText} · ${d.pendingPriceText}`],
   ];
-  const subject = `Solicitud recibida: ${d.title} (pendiente de confirmación)`;
-  const heading = '¡Solicitud enviada! Falta confirmar';
-  const intro = `Apartamos ${d.seatsText} en ${d.title}${teacher ? ` con ${teacher}` : ''}. Escríbele directamente para coordinar el pago y confirmar tu cupo sin esperar.`;
-  const footer = 'Mientras esté pendiente puedes cancelar gratis en cualquier momento desde «Mis reservas». Una vez confirmada aplicará la política de cancelación de la clase.';
+  const subject = m.studentPending.subject(d.title);
+  const heading = m.studentPending.heading;
+  const intro = m.studentPending.intro(d.title, d.seatsText, teacher);
+  const footer = m.studentPending.footer;
 
   const extra = contactButtonsHtml({
-    title: teacher ? `Escribe a ${teacher.split(' ')[0]} para confirmar tu cupo` : 'Escribe al profesor para confirmar tu cupo',
+    title: m.studentPending.contactTitle(teacher),
     whatsappUrl: channels.whatsappUrl,
-    whatsappLabel: 'Escribir por WhatsApp',
+    whatsappLabel: m.studentPending.whatsappCta,
     instagramUrl: channels.instagramUrl,
-    instagramLabel: channels.instagramHandle ? `Instagram (${channels.instagramHandle})` : 'Escribir por Instagram',
-  }) + tipsBlock(d.tips, teacher);
+    instagramLabel: channels.instagramHandle ? m.studentPending.instagramHandleCta(channels.instagramHandle) : m.studentPending.instagramCta,
+  }) + tipsBlock(d.tips, m, teacher);
 
   const contactLines = [
-    ...(channels.whatsappUrl ? [`WhatsApp del profesor: ${channels.whatsappUrl}`] : []),
-    ...(channels.instagramUrl ? [`Instagram del profesor: ${channels.instagramUrl}`] : []),
+    ...(channels.whatsappUrl ? [`${m.studentPending.teacherWhatsappLine}${channels.whatsappUrl}`] : []),
+    ...(channels.instagramUrl ? [`${m.studentPending.teacherInstagramLine}${channels.instagramUrl}`] : []),
   ];
   const text = [
     heading, '', intro, '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
-    ...(contactLines.length ? ['', 'Contacto del profesor:', ...contactLines] : []),
-    '', footer, `Mis reservas: ${url}`,
+    ...(contactLines.length ? ['', m.studentPending.contactHeader, ...contactLines] : []),
+    '', footer, `${m.studentPending.reservationsLine}${url}`,
   ].join('\n');
 
   return {
     subject,
-    html: layout({ preheader: intro, heading, intro, rows, extra, ctaLabel: 'Ver mis reservas', ctaUrl: url, footer }),
+    html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, extra, ctaLabel: m.student.cta, ctaUrl: url, footer }),
     text,
   };
 }
 
-function teacherEmail(p: Payload, o: RenderOptions): RenderedEmail {
-  const d = details(p);
-  const student = str(p.studentName) ?? 'Un alumno';
+function teacherEmail(p: Payload, ctx: RenderContext): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
+  const student = str(p.studentName) ?? m.common.studentFallback;
   const note = str(p.note);
   const isPending = str(p.status) === 'pending_confirmation';
   const actionToken = str(p.actionToken);
-  const actionUrl = actionToken ? `${o.siteUrl}/reservas/accion?t=${encodeURIComponent(actionToken)}` : undefined;
-  const panelUrl = `${o.siteUrl}/dashboard/reservas`;
+  const actionUrl = actionToken ? `${ctx.siteUrl}/reservas/accion?t=${encodeURIComponent(actionToken)}` : undefined;
+  const panelUrl = `${ctx.siteUrl}/dashboard/reservas`;
 
-  const waMsg = buildTeacherToStudentMessage({
+  const waMsg = m.contactMessages.teacherToStudent({
     studentName: student,
     classTitle: d.title,
-    date: d.date,
+    formattedDate: d.date ? formatLongDate(d.date, m.dateLocale) : undefined,
     confirmed: !isPending,
   });
   const studentChannels = resolveStudentChannels({
@@ -232,58 +244,56 @@ function teacherEmail(p: Payload, o: RenderOptions): RenderedEmail {
   });
 
   const heading = isPending
-    ? `${student} solicitó un cupo en tu clase`
-    : `${student} reservó en tu clase`;
+    ? m.teacher.headingPending(student)
+    : m.teacher.headingReserved(student);
   const intro = isPending
-    ? `${student} apartó ${d.seatsText} en ${d.title} (pendiente de confirmación). Coordina el pago y confirma su cupo en 1 clic.`
-    : `${student} apartó ${d.seatsText} en ${d.title}.`;
+    ? m.teacher.introPending(student, d.seatsText, d.title)
+    : m.teacher.introReserved(student, d.seatsText, d.title);
 
   const contactSummary = [
-    studentChannels.whatsappDisplay ? `WhatsApp: ${studentChannels.whatsappDisplay}` : null,
-    studentChannels.instagramHandle ? `Instagram: ${studentChannels.instagramHandle}` : null,
+    studentChannels.whatsappDisplay ? `${m.common.contact.whatsapp}: ${studentChannels.whatsappDisplay}` : null,
+    studentChannels.instagramHandle ? `${m.common.contact.instagram}: ${studentChannels.instagramHandle}` : null,
   ].filter(Boolean).join(' · ');
 
   const rows: [string, string][] = [
-    ...(isPending ? [['Estado', 'Pendiente de confirmación'] as [string, string]] : []),
-    ...(d.when ? [['Cuándo', d.when] as [string, string]] : []),
-    ['Reserva', `${d.seatsText} · ${isPending ? d.pendingPriceText : d.priceText}`],
-    ...(contactSummary ? [['Contacto', contactSummary] as [string, string]] : []),
-    ...(note ? [['Mensaje', note] as [string, string]] : []),
+    ...(isPending ? [[m.common.rows.status, m.common.statusPending] as [string, string]] : []),
+    ...(d.when ? [[m.common.rows.when, d.when] as [string, string]] : []),
+    [m.common.rows.booking, `${d.seatsText} · ${isPending ? d.pendingPriceText : d.priceText}`],
+    ...(contactSummary ? [[m.common.rows.contact, contactSummary] as [string, string]] : []),
+    ...(note ? [[m.common.rows.message, note] as [string, string]] : []),
   ];
 
   const extra = contactButtonsHtml({
-    title: `Contactar a ${student.split(' ')[0]}`,
+    title: m.teacher.contactTitle(student),
     whatsappUrl: studentChannels.whatsappUrl,
-    whatsappLabel: 'WhatsApp del alumno',
+    whatsappLabel: m.teacher.whatsappCta,
     instagramUrl: studentChannels.instagramUrl,
-    instagramLabel: studentChannels.instagramHandle ? `Instagram (${studentChannels.instagramHandle})` : 'Instagram del alumno',
+    instagramLabel: studentChannels.instagramHandle ? m.teacher.instagramHandleCta(studentChannels.instagramHandle) : m.teacher.instagramCta,
   });
 
-  const ctaLabel = isPending && actionUrl ? 'Confirmar o liberar cupo' : 'Ver reservas';
+  const ctaLabel = isPending && actionUrl ? m.teacher.ctaConfirm : m.teacher.ctaReservations;
   const ctaUrl = isPending && actionUrl ? actionUrl : panelUrl;
-  const secondaryCta = isPending && actionUrl ? { label: 'Abrir mi panel', url: panelUrl } : undefined;
-  const footer = isPending
-    ? 'Puedes confirmar o liberar este cupo en 1 clic desde el botón de arriba o desde «Reservas recibidas».'
-    : 'Entra a tu panel para ver su perfil y gestionar tus reservas.';
+  const secondaryCta = isPending && actionUrl ? { label: m.teacher.secondaryPanel, url: panelUrl } : undefined;
+  const footer = isPending ? m.teacher.footerPending : m.teacher.footerDefault;
 
   const text = [
     heading, '', intro, '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
-    ...(studentChannels.whatsappUrl ? [`WhatsApp del alumno: ${studentChannels.whatsappUrl}`] : []),
-    ...(studentChannels.instagramUrl ? [`Instagram del alumno: ${studentChannels.instagramUrl}`] : []),
+    ...(studentChannels.whatsappUrl ? [`${m.teacher.whatsappLine}${studentChannels.whatsappUrl}`] : []),
+    ...(studentChannels.instagramUrl ? [`${m.teacher.instagramLine}${studentChannels.instagramUrl}`] : []),
     '',
     footer,
-    ...(isPending && actionUrl ? [`Confirmar o liberar cupo: ${actionUrl}`] : []),
-    `Reservas: ${panelUrl}`,
+    ...(isPending && actionUrl ? [`${m.teacher.confirmActionLine}${actionUrl}`] : []),
+    `${m.teacher.reservationsLine}${panelUrl}`,
   ].join('\n');
 
   const subject = isPending
-    ? `Por confirmar: ${student} en ${d.title}`
-    : `Nueva reserva: ${student} en ${d.title}`;
+    ? m.teacher.subjectPending(student, d.title)
+    : m.teacher.subjectNew(student, d.title);
 
   return {
     subject,
-    html: layout({ preheader: intro, heading, intro, rows, extra, ctaLabel, ctaUrl, secondaryCta, footer }),
+    html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, extra, ctaLabel, ctaUrl, secondaryCta, footer }),
     text,
   };
 }
@@ -300,59 +310,61 @@ interface PendingReminderItem {
   actionToken?: string;
 }
 
-function teacherPendingReminderEmail(p: Payload, o: RenderOptions): RenderedEmail {
-  const d = details(p);
+function teacherPendingReminderEmail(p: Payload, ctx: RenderContext): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
   const kind = str(p.kind) === 'post_class' ? 'post_class' : 'pre_class';
   const hoursBefore = Number(p.reminderHoursBefore ?? 24);
   const rawItems = Array.isArray(p.items) ? (p.items as PendingReminderItem[]) : [];
   const count = rawItems.length;
-  const panelUrl = `${o.siteUrl}/dashboard/reservas`;
+  const panelUrl = `${ctx.siteUrl}/dashboard/reservas`;
+  const bookingCountText = m.common.bookingCount(count);
 
   const subject = kind === 'post_class'
-    ? `Último aviso: ${count} reserva${count !== 1 ? 's' : ''} sin confirmar en ${d.title}`
-    : `Tienes ${count} reserva${count !== 1 ? 's' : ''} por confirmar · ${d.title}`;
+    ? m.teacherReminder.subjectPost(d.title, bookingCountText)
+    : m.teacherReminder.subjectPre(d.title, bookingCountText);
   const heading = kind === 'post_class'
-    ? '¿Confirmamos estas reservas pendientes?'
-    : 'Confirma tus reservas antes de la clase';
+    ? m.teacherReminder.headingPost
+    : m.teacherReminder.headingPre;
   const intro = kind === 'post_class'
-    ? `Tu clase "${d.title}" ya pasó y aún tienes ${count} solicitud${count !== 1 ? 'es' : ''} pendiente${count !== 1 ? 's' : ''}. Confírmalas o libera el cupo antes de que se cierren automáticamente como "Sin confirmar" a las 48 horas.`
-    : `Faltan menos de ${hoursBefore} hora${hoursBefore !== 1 ? 's' : ''} para "${d.title}" y tienes ${count} solicitud${count !== 1 ? 'es' : ''} pendiente${count !== 1 ? 's' : ''}. Contáctalos para asegurar pago y asistencia, y confirma cada cupo en 1 clic.`;
+    ? m.teacherReminder.introPost(d.title, m.common.pendingCount(count))
+    : m.teacherReminder.introPre(hoursBefore, d.title, m.common.pendingCount(count));
 
   const rows: [string, string][] = [
-    ['Clase', d.title],
-    ...(d.when ? [['Cuándo', d.when] as [string, string]] : []),
-    ['Pendientes', `${count} reserva${count !== 1 ? 's' : ''}`],
+    [m.common.rows.class, d.title],
+    ...(d.when ? [[m.common.rows.when, d.when] as [string, string]] : []),
+    [m.common.rows.pending, bookingCountText],
   ];
 
   const cardsHtml = rawItems.map(item => {
-    const name = str(item.studentName) ?? 'Alumno';
+    const name = str(item.studentName) ?? m.teacherReminder.studentFallback;
     const seats = Number(item.seats ?? 1);
     const price = Number(item.price ?? 0);
     const currency = str(item.currency) ?? 'PEN';
-    const priceStr = price > 0 ? formatPriceShort('Pago único', price, currency) : 'Gratis';
+    const priceStr = price > 0 ? formatPriceShort(m.common.priceType, price, currency, ctx.locale) : m.common.free;
     const note = str(item.note);
-    const waMsg = buildTeacherToStudentMessage({ studentName: name, classTitle: d.title, date: d.date });
+    const waMsg = m.contactMessages.teacherToStudent({ studentName: name, classTitle: d.title, formattedDate: d.date ? formatLongDate(d.date, m.dateLocale) : undefined });
     const ch = resolveStudentChannels({
       whatsapp: str(item.studentWhatsapp),
       instagram: str(item.studentInstagram),
       message: waMsg,
     });
     const actionUrl = str(item.actionToken)
-      ? `${o.siteUrl}/reservas/accion?t=${encodeURIComponent(str(item.actionToken)!)}`
+      ? `${ctx.siteUrl}/reservas/accion?t=${encodeURIComponent(str(item.actionToken)!)}`
       : panelUrl;
 
     const links: string[] = [];
     if (ch.whatsappUrl) {
-      links.push(`<a href="${esc(ch.whatsappUrl)}" style="display:inline-block;background:${WA_GREEN};color:#fff;text-decoration:none;font-weight:700;font-size:12px;padding:7px 11px;border-radius:7px;margin-right:6px;margin-top:6px">WhatsApp</a>`);
+      links.push(`<a href="${esc(ch.whatsappUrl)}" style="display:inline-block;background:${WA_GREEN};color:#fff;text-decoration:none;font-weight:700;font-size:12px;padding:7px 11px;border-radius:7px;margin-right:6px;margin-top:6px">${esc(m.common.contact.whatsapp)}</a>`);
     }
     if (ch.instagramUrl) {
       links.push(`<a href="${esc(ch.instagramUrl)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;font-weight:700;font-size:12px;padding:7px 11px;border-radius:7px;margin-right:6px;margin-top:6px">Instagram${ch.instagramHandle ? ` (${esc(ch.instagramHandle)})` : ''}</a>`);
     }
-    links.push(`<a href="${esc(actionUrl)}" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:700;font-size:12px;padding:7px 12px;border-radius:7px;margin-top:6px">Confirmar / liberar</a>`);
+    links.push(`<a href="${esc(actionUrl)}" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:700;font-size:12px;padding:7px 12px;border-radius:7px;margin-top:6px">${esc(m.teacherReminder.confirmCta)}</a>`);
 
     return `<div style="border:1px solid #e5e4e0;border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#faf9f7">
-      <p style="margin:0;font-size:14px;font-weight:700;color:#0d0d0d">${esc(name)} <span style="font-weight:500;color:#6b6a67">· ${seats} cupo${seats !== 1 ? 's' : ''} · ${esc(priceStr)}</span></p>
-      ${note ? `<p style="margin:4px 0 0;font-size:12px;color:#4a4946">Mensaje: "${esc(note)}"</p>` : ''}
+      <p style="margin:0;font-size:14px;font-weight:700;color:#0d0d0d">${esc(name)} <span style="font-weight:500;color:#6b6a67">· ${esc(m.common.seats(seats))} · ${esc(priceStr)}</span></p>
+      ${note ? `<p style="margin:4px 0 0;font-size:12px;color:#4a4946">${esc(m.teacherReminder.messageLabel)}: "${esc(note)}"</p>` : ''}
       <div style="margin-top:6px">${links.join('')}</div>
     </div>`;
   }).join('');
@@ -360,79 +372,83 @@ function teacherPendingReminderEmail(p: Payload, o: RenderOptions): RenderedEmai
   const extra = cardsHtml ? `<tr><td style="padding:8px 24px 4px">${cardsHtml}</td></tr>` : '';
 
   const textItems = rawItems.map(item => {
-    const name = str(item.studentName) ?? 'Alumno';
+    const name = str(item.studentName) ?? m.teacherReminder.studentFallback;
     const seats = Number(item.seats ?? 1);
     const ch = resolveStudentChannels({ whatsapp: str(item.studentWhatsapp), instagram: str(item.studentInstagram) });
     const actionUrl = str(item.actionToken)
-      ? `${o.siteUrl}/reservas/accion?t=${encodeURIComponent(str(item.actionToken)!)}`
+      ? `${ctx.siteUrl}/reservas/accion?t=${encodeURIComponent(str(item.actionToken)!)}`
       : panelUrl;
     return [
-      `- ${name} (${seats} cupo${seats !== 1 ? 's' : ''})`,
-      ...(ch.whatsappUrl ? [`  WhatsApp: ${ch.whatsappUrl}`] : []),
-      ...(ch.instagramUrl ? [`  Instagram: ${ch.instagramUrl}`] : []),
-      `  Confirmar o liberar: ${actionUrl}`,
+      `- ${name} (${m.common.seats(seats)})`,
+      ...(ch.whatsappUrl ? [`${m.teacherReminder.whatsappLine}${ch.whatsappUrl}`] : []),
+      ...(ch.instagramUrl ? [`${m.teacherReminder.instagramLine}${ch.instagramUrl}`] : []),
+      `${m.teacherReminder.actionLine}${actionUrl}`,
     ].join('\n');
   });
 
   const footer = kind === 'post_class'
-    ? 'Si no tomas acción en las próximas horas, las solicitudes sin confirmar se cerrarán automáticamente.'
-    : 'Puedes gestionar todas tus reservas pendientes en un solo lugar desde tu panel.';
+    ? m.teacherReminder.footerPost
+    : m.teacherReminder.footerPre;
 
   const text = [
     heading, '', intro, '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
     ...(textItems.length ? ['', ...textItems] : []),
-    '', footer, `Panel de reservas: ${panelUrl}`,
+    '', footer, `${m.teacherReminder.panelLine}${panelUrl}`,
   ].join('\n');
 
   return {
     subject,
-    html: layout({ preheader: intro, heading, intro, rows, extra, ctaLabel: 'Ver todas en mi panel', ctaUrl: panelUrl, footer }),
+    html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, extra, ctaLabel: m.teacherReminder.cta, ctaUrl: panelUrl, footer }),
     text,
   };
 }
 
 const PRIVATE_REASONS = new Set(['session_cancelled']);
 
-function cancelledEmail(p: Payload, o: RenderOptions): RenderedEmail {
-  const d = details(p);
+function cancelledEmail(p: Payload, ctx: RenderContext): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
   const teacher = str(p.teacherName);
   const reasonRaw = str(p.reason);
   const reason = reasonRaw && !PRIVATE_REASONS.has(reasonRaw) ? reasonRaw : undefined;
-  const url = `${o.siteUrl}/clases`;
-  const heading = 'Se canceló tu reserva';
-  const intro = `Tu reserva en ${d.title}${teacher ? ` con ${teacher}` : ''} ya no está activa. Sentimos el cambio.`;
+  const url = `${ctx.siteUrl}/clases`;
+  const heading = m.cancelled.heading;
+  const intro = m.cancelled.intro(d.title, teacher);
   const rows: [string, string][] = [
-    ...(d.when ? [['Era para', d.when] as [string, string]] : []),
-    ...(reason ? [['Motivo', reason] as [string, string]] : []),
+    ...(d.when ? [[m.common.rows.wasFor, d.when] as [string, string]] : []),
+    ...(reason ? [[m.common.rows.reason, reason] as [string, string]] : []),
   ];
-  const footer = 'No hace falta que hagas nada más: no se te cobró nada en Kynea. Si quieres, busca otra clase o escríbele al profesor.';
-  const text = [heading, '', intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', footer, `Buscar otra clase: ${url}`].join('\n');
-  return { subject: `Se canceló tu reserva en ${d.title}`, html: layout({ preheader: intro, heading, intro, rows, ctaLabel: 'Buscar otra clase', ctaUrl: url, footer }), text };
+  const footer = m.cancelled.footer;
+  const text = [heading, '', intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', footer, `${m.cancelled.searchLine}${url}`].join('\n');
+  return { subject: m.cancelled.subject(d.title), html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, ctaLabel: m.cancelled.cta, ctaUrl: url, footer }), text };
 }
 
-function cancelledByStudentEmail(p: Payload, o: RenderOptions): RenderedEmail {
-  const d = details(p);
-  const student = str(p.studentName) ?? 'Un alumno';
-  const url = `${o.siteUrl}/dashboard/reservas`;
-  const heading = `${student} canceló su reserva`;
-  const intro = `${student} canceló ${d.seatsText} en ${d.title}. Ese cupo quedó libre otra vez.`;
-  const rows: [string, string][] = d.when ? [['Era para', d.when]] : [];
-  const footer = 'Tus otros alumnos de esa fecha siguen activos.';
-  const text = [heading, '', intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', footer, `Reservas: ${url}`].join('\n');
-  return { subject: `${student} canceló su reserva en ${d.title}`, html: layout({ preheader: intro, heading, intro, rows, ctaLabel: 'Ver reservas', ctaUrl: url, footer }), text };
+function cancelledByStudentEmail(p: Payload, ctx: RenderContext): RenderedEmail {
+  const { m } = ctx;
+  const d = details(p, ctx);
+  const student = str(p.studentName) ?? m.common.studentFallback;
+  const url = `${ctx.siteUrl}/dashboard/reservas`;
+  const heading = m.cancelledByStudent.heading(student);
+  const intro = m.cancelledByStudent.intro(student, d.seatsText, d.title);
+  const rows: [string, string][] = d.when ? [[m.common.rows.wasFor, d.when]] : [];
+  const footer = m.cancelledByStudent.footer;
+  const text = [heading, '', intro, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', footer, `${m.cancelledByStudent.reservationsLine}${url}`].join('\n');
+  return { subject: m.cancelledByStudent.subject(student, d.title), html: layout({ lang: ctx.locale, preheader: intro, heading, intro, rows, ctaLabel: m.cancelledByStudent.cta, ctaUrl: url, footer }), text };
 }
 
 export function renderEmail(template: string, payload: Payload, options: RenderOptions): RenderedEmail {
+  const locale = resolveEmailLocale(options.locale);
+  const ctx: RenderContext = { siteUrl: options.siteUrl, locale, m: getEmailMessages(locale) };
   switch (template) {
-    case 'booking_confirmed': return studentEmail(payload, options, 'confirmed');
-    case 'booking_pending': return studentPendingEmail(payload, options);
-    case 'booking_approved': return studentEmail(payload, options, 'approved');
-    case 'booking_reminder': return studentEmail(payload, options, 'reminder');
-    case 'booking_received': return teacherEmail(payload, options);
-    case 'teacher_pending_reminder': return teacherPendingReminderEmail(payload, options);
-    case 'booking_cancelled': return cancelledEmail(payload, options);
-    case 'booking_cancelled_by_student': return cancelledByStudentEmail(payload, options);
+    case 'booking_confirmed': return studentEmail(payload, ctx, 'confirmed');
+    case 'booking_pending': return studentPendingEmail(payload, ctx);
+    case 'booking_approved': return studentEmail(payload, ctx, 'approved');
+    case 'booking_reminder': return studentEmail(payload, ctx, 'reminder');
+    case 'booking_received': return teacherEmail(payload, ctx);
+    case 'teacher_pending_reminder': return teacherPendingReminderEmail(payload, ctx);
+    case 'booking_cancelled': return cancelledEmail(payload, ctx);
+    case 'booking_cancelled_by_student': return cancelledByStudentEmail(payload, ctx);
     default: throw new Error(`Plantilla de correo desconocida: ${template}`);
   }
 }

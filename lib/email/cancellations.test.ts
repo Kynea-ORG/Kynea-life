@@ -27,7 +27,12 @@ describe('enqueueCancellationEmails', () => {
     await enqueueCancellationEmails(makeAdmin({ bookings: row() }), ['b1'], 'teacher1');
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue.mock.calls[0][1]).toMatchObject({ to: 'student1@mail.com', template: 'booking_cancelled', dedupeKey: 'booking_cancelled:b1' });
-    expect(enqueue.mock.calls[0][1].payload).toMatchObject({ reason: 'Fecha cancelada por el profesor', teacherName: 'Carlos' });
+    expect(enqueue.mock.calls[0][1].payload).toMatchObject({ reason: 'Fecha cancelada por el profesor', teacherName: 'Carlos', locale: 'es' });
+  });
+
+  it('propaga el locale de la acción al payload encolado', async () => {
+    await enqueueCancellationEmails(makeAdmin({ bookings: row() }), ['b1'], 'teacher1', 'en');
+    expect(enqueue.mock.calls[0][1].payload).toMatchObject({ locale: 'en' });
   });
 
   it('si cancela el alumno, avisa al profesor', async () => {

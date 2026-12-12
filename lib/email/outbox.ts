@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pickInitialSchedule } from '@/lib/bookings/dates';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { buildGoogleMapsUrl } from '@/lib/utils';
 
 // Cola de correos transaccionales (tabla email_outbox, migración 70).
@@ -79,7 +80,7 @@ interface BookingEmailRow {
 const hhmm = (t?: string | null) => (t ? t.slice(0, 5) : undefined);
 
 /** Datos que necesita la plantilla del correo de una reserva (cuándo, dónde y qué llevar). */
-export function buildBookingEmailPayload(row: BookingEmailRow) {
+export function buildBookingEmailPayload(row: BookingEmailRow, locale: AppLocale = DEFAULT_LOCALE) {
   const c = row.class;
   const fallbackSlot = row.session ? undefined : pickInitialSchedule(c.class_schedules, c.start_date);
   const isOnline = c.modality === 'Online';
@@ -93,6 +94,7 @@ export function buildBookingEmailPayload(row: BookingEmailRow) {
       }) ?? c.venue?.maps_url ?? undefined;
 
   return {
+    locale,
     bookingId: row.id,
     classId: c.id,
     classTitle: c.title,

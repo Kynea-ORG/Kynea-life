@@ -146,6 +146,8 @@ describe('reserveBooking', () => {
     const toTeacher = mockEnqueue.mock.calls.find(c => c[1].template === 'booking_received')![1];
     expect(toStudent.to).toBe('alumna@mail.com');
     expect(toTeacher.to).toBe('profe@mail.com');
+    expect(toStudent.payload).toMatchObject({ locale: 'es' });
+    expect(toTeacher.payload).toMatchObject({ locale: 'es' });
   });
 
   it('en clase de pago (pending_confirmation) encola booking_pending y crea token 1-tap para el profesor', async () => {
@@ -217,7 +219,7 @@ describe('confirmBooking / cancelBooking / setBookingAttendance / cancelClassSes
     mockRpc.mockResolvedValue({ data: true, error: null });
     const r = await confirmBooking('b1');
     expect(mockRpc).toHaveBeenCalledWith('confirm_booking', { p_booking_id: 'b1' });
-    expect(mockApprovedEmail).toHaveBeenCalledWith(expect.anything(), 'b1');
+    expect(mockApprovedEmail).toHaveBeenCalledWith(expect.anything(), 'b1', 'es');
     expect(r).toEqual({ ok: true });
   });
 
@@ -238,7 +240,7 @@ describe('confirmBooking / cancelBooking / setBookingAttendance / cancelClassSes
   it('al cancelar una reserva avisa por correo a la otra parte', async () => {
     mockRpc.mockResolvedValue({ data: null, error: null });
     await cancelBooking('b1');
-    expect(mockCancelEmails).toHaveBeenCalledWith(expect.anything(), ['b1'], 'u1');
+    expect(mockCancelEmails).toHaveBeenCalledWith(expect.anything(), ['b1'], 'u1', 'es');
   });
 
   it('no manda correos si la cancelación falla', async () => {
@@ -309,7 +311,7 @@ describe('confirmBooking / cancelBooking / setBookingAttendance / cancelClassSes
     mockRpc.mockResolvedValue({ data: ['b1', 'b2', 'b3'], error: null });
     const r = await cancelClassSession('s1', 'lluvia');
     expect(mockRpc).toHaveBeenCalledWith('cancel_class_session', { p_session_id: 's1', p_reason: 'lluvia' });
-    expect(mockCancelEmails).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2', 'b3'], 'u1');
+    expect(mockCancelEmails).toHaveBeenCalledWith(expect.anything(), ['b1', 'b2', 'b3'], 'u1', 'es');
     expect(r).toEqual({ ok: true, data: { cancelled: 3 } });
   });
 

@@ -160,6 +160,14 @@ export default function BetaFlagsClient({
   roleModesMigrationPending?: boolean;
 }) {
   const t = useTranslations('dashboard.beta');
+  // Las cadenas del registry son el fallback: si falta una traducción, la consola sigue mostrando
+  // exactamente el texto del catálogo en vez de una clave.
+  const flagName = (flag: Pick<AdminFeatureFlagItem, 'key' | 'name'>) =>
+    t(`flags.${flag.key}.name`, { defaultValue: flag.name });
+  const flagDescription = (flag: Pick<AdminFeatureFlagItem, 'key' | 'description'>) =>
+    t(`flags.${flag.key}.description`, { defaultValue: flag.description });
+  const flagTag = (flag: Pick<AdminFeatureFlagItem, 'key'>, index: number, fallback: string) =>
+    t(`flags.${flag.key}.tags.${index}`, { defaultValue: fallback });
   const [activeTab, setActiveTab] = useState<'features' | 'testers'>('features');
 
   // Estado guardado (fuente de verdad sincronizada con servidor)
@@ -925,7 +933,7 @@ export default function BetaFlagsClient({
                     }`}
                   >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} aria-hidden="true" />
-                    <span>{f.name}</span>
+                    <span>{flagName(f)}</span>
                   </button>
                 );
               })}
@@ -945,7 +953,7 @@ export default function BetaFlagsClient({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-extrabold text-neutral-900">{currentFlag.name}</h2>
+                      <h2 className="text-lg font-extrabold text-neutral-900">{flagName(currentFlag)}</h2>
                       <code className="text-xs font-mono bg-neutral-100 text-neutral-700 px-2 py-0.5 rounded-md">
                         {currentFlag.key}
                       </code>
@@ -955,15 +963,15 @@ export default function BetaFlagsClient({
                         {t(`status.${currentFlag.status}`)}
                       </span>
                     </div>
-                    <p className="text-sm text-neutral-600 mt-1">{currentFlag.description}</p>
+                    <p className="text-sm text-neutral-600 mt-1">{flagDescription(currentFlag)}</p>
                     {currentFlag.tags.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        {currentFlag.tags.map((tag) => (
+                        {currentFlag.tags.map((tag, index) => (
                           <span
                             key={tag}
                             className="bg-neutral-100 text-neutral-700 text-xs font-medium rounded-full px-2.5 py-0.5"
                           >
-                            {tag}
+                            {flagTag(currentFlag, index, tag)}
                           </span>
                         ))}
                       </div>
@@ -1180,7 +1188,7 @@ export default function BetaFlagsClient({
                             {t('perUserAccess')}
                           </h3>
                           <p className="text-xs text-neutral-500 truncate mt-0.5">
-                            {currentFlag.name} · {t('usersCount', { count: savedUsersPage.total })}
+                            {flagName(currentFlag)} · {t('usersCount', { count: savedUsersPage.total })}
                           </p>
                         </div>
                         <button
@@ -1438,7 +1446,7 @@ export default function BetaFlagsClient({
                                     type="button"
                                     role="switch"
                                     aria-checked={u.effectiveEnabled}
-                                    aria-label={t('toggleFlagAria', { flag: currentFlag.name, user: u.name ?? u.email ?? t('noName') })}
+                                    aria-label={t('toggleFlagAria', { flag: flagName(currentFlag), user: u.name ?? u.email ?? t('noName') })}
                                     disabled={disabledSwitch}
                                     onClick={() => handleToggleUser(u)}
                                     className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${

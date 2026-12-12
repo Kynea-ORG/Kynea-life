@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { buildBookingEmailPayload, enqueueEmail } from './outbox';
 import { BOOKING_EMAIL_SELECT } from './reminders';
 
@@ -13,14 +14,19 @@ type CancelledRow = Parameters<typeof buildBookingEmailPayload>[0] & {
  * si canceló el profesor (o se canceló la fecha), se avisa al alumno; si canceló un admin ajeno,
  * se avisa a ambos. Mejor esfuerzo con aislamiento por fila: nunca lanza.
  */
-export async function enqueueCancellationEmails(admin: SupabaseClient, bookingIds: string[], actorId: string): Promise<void> {
+export async function enqueueCancellationEmails(
+  admin: SupabaseClient,
+  bookingIds: string[],
+  actorId: string,
+  locale: AppLocale = DEFAULT_LOCALE,
+): Promise<void> {
   if (bookingIds.length === 0) return;
   for (const id of bookingIds) {
     try {
       const { data } = await admin.from('bookings').select(BOOKING_EMAIL_SELECT).eq('id', id).single();
       if (!data) continue;
       const row = data as unknown as CancelledRow;
-      const payload = { ...buildBookingEmailPayload(row), teacherName: row.class.teacher?.name ?? undefined, reason: row.cancel_reason ?? undefined };
+      const payload = { ...buildBookingEmailPayload(row, locale), teacherName: row.class.teacher?.name ?? undefined, reason: row.cancel_reason ?? undefined };
 
       if (actorId === row.user_id) {
         if (!row.class.teacher_id) continue;

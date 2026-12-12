@@ -121,6 +121,51 @@ describe('renderEmail', () => {
     expect(e.html).toContain('https://instagram.com/valedance');
   });
 
+  it('renderiza confirmación, solicitud pendiente y cancelación en inglés', () => {
+    const confirmed = renderEmail('booking_confirmed', payload, { ...opts, locale: 'en' });
+    expect(confirmed.subject).toContain('Your spot in');
+    expect(confirmed.html).toContain('lang="en"');
+    expect(confirmed.text).toContain('My bookings:');
+    expect(confirmed.text).not.toContain('Tu cupo');
+
+    const pending = renderEmail('booking_pending', payload, { ...opts, locale: 'en' });
+    expect(pending.subject).toContain('Request received');
+    expect(pending.text).toContain('Pending confirmation');
+    expect(pending.text).not.toContain('coordinas el pago');
+
+    const cancelled = renderEmail('booking_cancelled', payload, { ...opts, locale: 'en' });
+    expect(cancelled.subject).toContain('was cancelled');
+    expect(cancelled.text).toContain('Find another class:');
+    expect(cancelled.text).toContain('https://kynea.dance/clases');
+  });
+
+  it('renderiza confirmación, solicitud pendiente y cancelación en portugués', () => {
+    const confirmed = renderEmail('booking_confirmed', payload, { ...opts, locale: 'pt' });
+    expect(confirmed.subject).toContain('Sua vaga em');
+    expect(confirmed.html).toContain('lang="pt"');
+    expect(confirmed.text).toContain('Minhas reservas:');
+    expect(confirmed.text).not.toContain('Tu cupo');
+
+    const pending = renderEmail('booking_pending', payload, { ...opts, locale: 'pt' });
+    expect(pending.subject).toContain('Solicitação recebida');
+    expect(pending.text).toContain('Aguardando confirmação');
+    expect(pending.text).not.toContain('coordinas el pago');
+
+    const cancelled = renderEmail('booking_cancelled', payload, { ...opts, locale: 'pt' });
+    expect(cancelled.subject).toContain('foi cancelada');
+    expect(cancelled.text).toContain('Buscar outra aula:');
+  });
+
+  it('cae en español si el locale falta o no es válido', () => {
+    const missing = renderEmail('booking_confirmed', payload, opts);
+    expect(missing.subject).toContain('Tu cupo');
+    expect(missing.html).toContain('lang="es"');
+
+    const invalid = renderEmail('booking_confirmed', payload, { ...opts, locale: 'fr' });
+    expect(invalid.subject).toContain('Tu cupo');
+    expect(invalid.html).toContain('lang="es"');
+  });
+
   it('teacher_pending_reminder: agrupa alumnos pendientes con botones 1-tap en aviso pre y post clase', () => {
     const pre = renderEmail('teacher_pending_reminder', {
       ...payload,

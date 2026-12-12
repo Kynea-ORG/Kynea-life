@@ -62,7 +62,13 @@ export async function dispatchOutbox(admin: SupabaseClient, limit = 25): Promise
     const attempts = Math.max(row.attempts, 1);
     let result: SendResult;
     try {
-      result = await sendEmail({ to: row.to_email, ...renderEmail(row.template, row.payload, { siteUrl }) });
+      result = await sendEmail({
+        to: row.to_email,
+        ...renderEmail(row.template, row.payload, {
+          siteUrl,
+          locale: typeof row.payload.locale === 'string' ? row.payload.locale : undefined,
+        }),
+      });
     } catch (err) {
       await admin.from('email_outbox').update({ status: 'failed', attempts, claimed_at: null, last_error: err instanceof Error ? err.message : String(err) }).eq('id', row.id);
       totals.failed += 1;

@@ -85,6 +85,19 @@ describe('dispatchOutbox', () => {
     expect(updates[0].patch).toMatchObject({ status: 'pending', attempts: 2, claimed_at: null });
   });
 
+  it('renderiza con payload.locale y mantiene en español las filas antiguas sin locale', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    const oldRow = row({ id: 'old' });
+    const enRow = row({ id: 'en', payload: { ...row().payload, locale: 'en' } });
+    await dispatchOutbox(makeAdmin([oldRow, enRow]).admin);
+
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(bodies[0].subject).toMatch(/Tu cupo/);
+    expect(bodies[0].html).toContain('lang="es"');
+    expect(bodies[1].subject).toMatch(/Your spot/);
+    expect(bodies[1].html).toContain('lang="en"');
+  });
+
   it('reclama los correos de forma atómica con el límite pedido (sin duplicar envíos)', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
     const { admin, rpc } = makeAdmin([]);
