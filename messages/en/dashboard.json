@@ -1221,6 +1221,8 @@
       "INVALID_SEATS": "The number of spots is not valid.",
       "INVALID_SESSIONS": "The selected dates are not valid (maximum 20 dates per booking).",
       "CLASS_NOT_BOOKABLE": "This class does not accept bookings right now.",
+      "TEACHER_BOOKINGS_DISABLED": "This teacher or academy no longer has bookings enabled.",
+      "BOOKINGS_DISABLED": "Bookings are not enabled for your account.",
       "OWN_CLASS": "You cannot book your own class.",
       "PAST_DATE": "This date has already passed.",
       "FUTURE_DATE": "You cannot mark an absence for a class that has not finished yet.",
@@ -1515,7 +1517,24 @@
         }
       }
     },
-    "unsavedShort": "Unsaved"
+    "unsavedShort": "Unsaved",
+    "revoking": "Revoking…",
+    "previewingRevoke": "Checking impact…",
+    "revokeDialogTitle": "Revoke bookings access",
+    "revokeDialogUserSummary": "Bookings access will be removed from {user}. This will affect {classes, plural, one {# class} other {# classes}} with bookings enabled and cancel {bookings, plural, one {# active booking} other {# active bookings}}.",
+    "revokeDialogRoleTitle": "Disable bookings for {role}",
+    "revokeDialogRoleSummary": "Bookings access will be revoked for {users, plural, one {# account} other {# accounts}} in {role}. In total, {classes, plural, one {# class} other {# classes}} will be updated and {bookings, plural, one {# active booking} other {# active bookings}} will be cancelled.",
+    "revokeDialogDetails": "Active bookings will be cancelled with an email sent to each student and classes will switch to contact-only. Past bookings and attendance are untouched. Re-enabling access later will not restore cancelled bookings.",
+    "revokeDialogBlockedTitle": "Bulk revocation not viable",
+    "revokeDialogBlockedBody": "This change affects {users} accounts and {bookings} active bookings (batch limit: {maxUsers} accounts and {maxBookings} bookings). Revoke access individually from «Manage users».",
+    "revokeDialogCancel": "Cancel",
+    "revokeDialogClose": "Got it",
+    "revokeDialogConfirm": "Revoke access",
+    "revokeDialogRoleConfirm": "Confirm and revoke",
+    "revokeSuccess": "Access revoked: {classes, plural, one {# class updated} other {# classes updated}} and {bookings, plural, one {# booking cancelled} other {# bookings cancelled}}.",
+    "revokeRoleSuccess": "Access revoked for {role}: {users, plural, one {# account} other {# accounts}}, {classes, plural, one {# class} other {# classes}} and {bookings, plural, one {# booking cancelled} other {# bookings cancelled}}.",
+    "revokeError": "Could not revoke bookings access.",
+    "revokePreviewError": "Could not calculate revocation impact."
   },
   "skeletons": {
     "adminBeta": "Loading beta features…",

@@ -7,6 +7,8 @@ export type BookingErrorCode =
   | 'INVALID_SEATS'
   | 'INVALID_SESSIONS'
   | 'CLASS_NOT_BOOKABLE'
+  | 'TEACHER_BOOKINGS_DISABLED'
+  | 'BOOKINGS_DISABLED'
   | 'OWN_CLASS'
   | 'PAST_DATE'
   | 'FUTURE_DATE'
@@ -29,6 +31,8 @@ export const BOOKING_ERROR_MESSAGES: Record<BookingErrorCode, string> = {
   INVALID_SEATS: 'La cantidad de cupos no es válida.',
   INVALID_SESSIONS: 'La selección de fechas no es válida (máximo 20 fechas por reserva).',
   CLASS_NOT_BOOKABLE: 'Esta clase no acepta reservas en este momento.',
+  TEACHER_BOOKINGS_DISABLED: 'Este profesor o academia ya no tiene reservas habilitadas.',
+  BOOKINGS_DISABLED: 'Las reservas no están habilitadas para tu cuenta.',
   OWN_CLASS: 'No puedes reservar tu propia clase.',
   PAST_DATE: 'Esta fecha ya pasó.',
   FUTURE_DATE: 'Todavía no puedes marcar ausencia en una clase que aún no termina.',

@@ -33,4 +33,15 @@ describe('parseBookingError', () => {
     expect(parseBookingError({ message: 'CANCEL_WINDOW_CLOSED' }).code).toBe('CANCEL_WINDOW_CLOSED');
     expect(parseBookingError({ message: 'INVALID_SESSIONS' }).code).toBe('INVALID_SESSIONS');
   });
+
+  it('distingue TEACHER_BOOKINGS_DISABLED de BOOKINGS_DISABLED sin colisión de subcadena', () => {
+    expect(parseBookingError({ message: 'TEACHER_BOOKINGS_DISABLED' })).toEqual({
+      code: 'TEACHER_BOOKINGS_DISABLED',
+      message: BOOKING_ERROR_MESSAGES.TEACHER_BOOKINGS_DISABLED,
+    });
+    expect(parseBookingError({ message: 'BOOKINGS_DISABLED' })).toEqual({
+      code: 'BOOKINGS_DISABLED',
+      message: BOOKING_ERROR_MESSAGES.BOOKINGS_DISABLED,
+    });
+  });
 });

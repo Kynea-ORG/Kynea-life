@@ -1221,6 +1221,8 @@
       "INVALID_SEATS": "La cantidad de cupos no es válida.",
       "INVALID_SESSIONS": "La selección de fechas no es válida (máximo 20 fechas por reserva).",
       "CLASS_NOT_BOOKABLE": "Esta clase no acepta reservas en este momento.",
+      "TEACHER_BOOKINGS_DISABLED": "Este profesor o academia ya no tiene reservas habilitadas.",
+      "BOOKINGS_DISABLED": "Las reservas no están habilitadas para tu cuenta.",
       "OWN_CLASS": "No puedes reservar tu propia clase.",
       "PAST_DATE": "Esta fecha ya pasó.",
       "FUTURE_DATE": "Todavía no puedes marcar ausencia en una clase que aún no termina.",
@@ -1515,7 +1517,24 @@
         }
       }
     },
-    "unsavedShort": "Sin guardar"
+    "unsavedShort": "Sin guardar",
+    "revoking": "Revocando…",
+    "previewingRevoke": "Calculando impacto…",
+    "revokeDialogTitle": "Revocar acceso a reservas",
+    "revokeDialogUserSummary": "Se quitará el acceso a reservas a {user}. Esta acción afectará a {classes, plural, one {# clase} other {# clases}} con reservas activas y cancelará {bookings, plural, one {# reserva vigente} other {# reservas vigentes}}.",
+    "revokeDialogRoleTitle": "Desactivar reservas para {role}",
+    "revokeDialogRoleSummary": "Se revocará el acceso a reservas para {users, plural, one {# cuenta} other {# cuentas}} de {role}. En total se actualizarán {classes, plural, one {# clase} other {# clases}} y se cancelarán {bookings, plural, one {# reserva vigente} other {# reservas vigentes}}.",
+    "revokeDialogDetails": "Las reservas vigentes se cancelarán con aviso por correo a cada alumno y las clases pasarán a solo contacto. Las reservas pasadas y la asistencia no se modifican. Reactivar el acceso después no restaura reservas canceladas.",
+    "revokeDialogBlockedTitle": "Revocación masiva no viable",
+    "revokeDialogBlockedBody": "Este cambio afecta a {users} cuentas y {bookings} reservas vigentes (máximo por lote: {maxUsers} cuentas y {maxBookings} reservas). Revoca el acceso de forma individual desde «Gestionar usuarios».",
+    "revokeDialogCancel": "Cancelar",
+    "revokeDialogClose": "Entendido",
+    "revokeDialogConfirm": "Revocar acceso",
+    "revokeDialogRoleConfirm": "Confirmar y revocar",
+    "revokeSuccess": "Acceso revocado: {classes, plural, one {# clase actualizada} other {# clases actualizadas}} y {bookings, plural, one {# reserva cancelada} other {# reservas canceladas}}.",
+    "revokeRoleSuccess": "Acceso revocado para {role}: {users, plural, one {# cuenta} other {# cuentas}}, {classes, plural, one {# clase} other {# clases}} y {bookings, plural, one {# reserva cancelada} other {# reservas canceladas}}.",
+    "revokeError": "No se pudo revocar el acceso a reservas.",
+    "revokePreviewError": "No se pudo calcular el impacto de la revocación."
   },
   "skeletons": {
     "adminBeta": "Cargando funciones beta…",

@@ -212,6 +212,17 @@ describe('reserveBooking', () => {
     expect(r).toMatchObject({ ok: false, error: { code: 'INVALID_SESSIONS' } });
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
+
+  it('traduce TEACHER_BOOKINGS_DISABLED en reserva simple y multi-sesión sin encolar correos', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'TEACHER_BOOKINGS_DISABLED' } });
+    const single = await reserveBooking({ classId: 'c1' });
+    expect(single).toMatchObject({ ok: false, error: { code: 'TEACHER_BOOKINGS_DISABLED' } });
+
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'TEACHER_BOOKINGS_DISABLED' } });
+    const multi = await reserveBooking({ classId: 'c1', sessionIds: ['s1', 's2'] });
+    expect(multi).toMatchObject({ ok: false, error: { code: 'TEACHER_BOOKINGS_DISABLED' } });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
 });
 
 describe('confirmBooking / cancelBooking / setBookingAttendance / cancelClassSession', () => {

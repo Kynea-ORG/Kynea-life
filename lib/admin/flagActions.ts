@@ -1,8 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { dispatchOutbox } from '@/lib/email/send';
 import { fetchIsAdmin } from '@/lib/admin/queries';
 import {
   isFeatureFlagKey,
@@ -17,7 +20,12 @@ import {
   type AdminBetaTestersPage,
   type AdminFlagRoleFilter,
   type AdminFlagUsersPage,
+  type BookingsCreatorRole,
+  type BookingsRevocationPreview,
+  type BookingsRevocationResult,
   type BulkFlagUserTarget,
+  type RoleBookingsRevocationPreview,
+  type RoleBookingsRevocationResult,
 } from './flagTypes';
 import { mapAdminBetaTesterRows, mapAdminFlagUserRows } from './flagQueries';
 
@@ -37,6 +45,48 @@ function revalidateFeatureFlags() {
   revalidatePath('/dashboard/admin/beta');
   revalidateLocalizedPath('/dashboard', 'layout');
   revalidateLocalizedPath('/dashboard/admin/beta');
+}
+
+function revalidateBookingsAfterRevocation() {
+  revalidateFeatureFlags();
+  safeRevalidateTag('classes', 'max');
+  revalidateLocalizedPath('/dashboard/reservas');
+  revalidateLocalizedPath('/dashboard/mis-reservas');
+  revalidateLocalizedPath('/dashboard/alumno/reservas');
+  revalidateLocalizedPath('/dashboard/admin/resumen');
+}
+
+function dispatchOutboxAfterRevocation(count: number) {
+  if (count <= 0) return;
+  const limit = Math.min(100, Math.max(25, count));
+  after(async () => {
+    try {
+      await dispatchOutbox(createAdminClient(), limit);
+    } catch (err) {
+      console.error('[revokeBookingsAccess] dispatchOutbox', err);
+    }
+  });
+}
+
+function isBookingsCreatorRole(value: string): value is BookingsCreatorRole {
+  return value === 'profesor' || value === 'academia';
+}
+
+function firstRpcRow<T>(data: unknown): T | null {
+  if (Array.isArray(data)) {
+    return (data[0] as T | undefined) ?? null;
+  }
+  return data && typeof data === 'object' ? (data as T) : null;
+}
+
+function formatRevocationRpcError(message: string): string {
+  if (message.includes('BULK_REVOKE_LIMIT_EXCEEDED')) {
+    return 'El cambio masivo supera el límite por lote. Revoca el acceso de forma individual.';
+  }
+  if (message.includes('ROLE_HAS_ACTIVE_BOOKINGS')) {
+    return 'Hay clases con reservas activas en este rol. Usa la revocación transaccional para desactivarlo.';
+  }
+  return message;
 }
 
 export async function updateFeatureFlagConfig(input: {
@@ -292,4 +342,194 @@ export async function listUsersForBulkFlagAction(input: {
   }
 
   return { ok: true, data: users };
+}
+
+export async function previewBookingsRevocation(input: {
+  userId: string;
+}): Promise<{ ok: true; data: BookingsRevocationPreview } | { ok: false; error: string }> {
+  const supabase = await requireAdminClient();
+
+  const cleanUserId = input.userId?.trim();
+  if (!cleanUserId) {
+    return { ok: false, error: 'Falta el usuario.' };
+  }
+
+  const { data, error } = await supabase.rpc('preview_revoke_bookings_access', {
+    p_user_id: cleanUserId,
+  });
+
+  if (error) {
+    return { ok: false, error: formatRevocationRpcError(error.message) };
+  }
+
+  const row = firstRpcRow<{
+    user_id: string;
+    user_role: string | null;
+    has_access: boolean | null;
+    classes_count: number | string | null;
+    bookings_count: number | string | null;
+  }>(data);
+
+  if (!row) {
+    return { ok: false, error: 'No se pudo obtener la previsualización de revocación.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      userId: row.user_id,
+      userRole: row.user_role ?? null,
+      hasAccess: row.has_access === true,
+      classesCount: Number(row.classes_count ?? 0),
+      bookingsCount: Number(row.bookings_count ?? 0),
+    },
+  };
+}
+
+export async function revokeBookingsAccess(input: {
+  userId: string;
+  removeBetaTester?: boolean;
+}): Promise<{ ok: true; data: BookingsRevocationResult } | { ok: false; error: string }> {
+  const supabase = await requireAdminClient();
+
+  const cleanUserId = input.userId?.trim();
+  if (!cleanUserId) {
+    return { ok: false, error: 'Falta el usuario.' };
+  }
+
+  const { data, error } = await supabase.rpc('revoke_bookings_access', {
+    p_user_id: cleanUserId,
+    p_remove_beta_tester: Boolean(input.removeBetaTester),
+  });
+
+  if (error) {
+    return { ok: false, error: formatRevocationRpcError(error.message) };
+  }
+
+  const row = firstRpcRow<{
+    audit_id: string;
+    user_id: string;
+    classes_disabled: number | string | null;
+    bookings_cancelled: number | string | null;
+    emails_enqueued: number | string | null;
+    access_action: string | null;
+    override_enabled: boolean | null;
+    is_beta_tester: boolean | null;
+    effective_enabled: boolean | null;
+  }>(data);
+
+  if (!row) {
+    return { ok: false, error: 'No se recibió confirmación de la revocación.' };
+  }
+
+  const result: BookingsRevocationResult = {
+    auditId: row.audit_id,
+    userId: row.user_id,
+    classesDisabled: Number(row.classes_disabled ?? 0),
+    bookingsCancelled: Number(row.bookings_cancelled ?? 0),
+    emailsEnqueued: Number(row.emails_enqueued ?? 0),
+    accessAction: row.access_action ?? 'already_disabled',
+    overrideEnabled: row.override_enabled ?? null,
+    isBetaTester: row.is_beta_tester === true,
+    effectiveEnabled: row.effective_enabled === true,
+  };
+
+  dispatchOutboxAfterRevocation(result.emailsEnqueued);
+  revalidateBookingsAfterRevocation();
+
+  return { ok: true, data: result };
+}
+
+export async function previewRoleBookingsRevocation(input: {
+  role: BookingsCreatorRole;
+}): Promise<{ ok: true; data: RoleBookingsRevocationPreview } | { ok: false; error: string }> {
+  const supabase = await requireAdminClient();
+
+  if (!isBookingsCreatorRole(input.role)) {
+    return { ok: false, error: 'Rol inválido para revocación masiva.' };
+  }
+
+  const { data, error } = await supabase.rpc('preview_revoke_role_bookings_access', {
+    p_role: input.role,
+  });
+
+  if (error) {
+    return { ok: false, error: formatRevocationRpcError(error.message) };
+  }
+
+  const row = firstRpcRow<{
+    role: string;
+    affected_users: number | string | null;
+    classes_count: number | string | null;
+    bookings_count: number | string | null;
+    bulk_allowed: boolean | null;
+    max_users: number | string | null;
+    max_bookings: number | string | null;
+  }>(data);
+
+  if (!row) {
+    return { ok: false, error: 'No se pudo calcular el impacto por rol.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      role: input.role,
+      affectedUsers: Number(row.affected_users ?? 0),
+      classesCount: Number(row.classes_count ?? 0),
+      bookingsCount: Number(row.bookings_count ?? 0),
+      bulkAllowed: row.bulk_allowed === true,
+      maxUsers: Number(row.max_users ?? 200),
+      maxBookings: Number(row.max_bookings ?? 2000),
+    },
+  };
+}
+
+export async function revokeRoleBookingsAccess(input: {
+  role: BookingsCreatorRole;
+  setRoleModeNone?: boolean;
+  adminsAutoEnabled?: boolean;
+  betaTestersAutoEnabled?: boolean;
+}): Promise<{ ok: true; data: RoleBookingsRevocationResult } | { ok: false; error: string }> {
+  const supabase = await requireAdminClient();
+
+  if (!isBookingsCreatorRole(input.role)) {
+    return { ok: false, error: 'Rol inválido para revocación masiva.' };
+  }
+
+  const { data, error } = await supabase.rpc('admin_revoke_role_bookings_access', {
+    p_role: input.role,
+    p_set_role_mode_none: input.setRoleModeNone ?? true,
+    p_admins_auto_enabled: input.adminsAutoEnabled ?? null,
+    p_beta_testers_auto_enabled: input.betaTestersAutoEnabled ?? null,
+  });
+
+  if (error) {
+    return { ok: false, error: formatRevocationRpcError(error.message) };
+  }
+
+  const row = firstRpcRow<{
+    role: string;
+    users_revoked: number | string | null;
+    classes_disabled: number | string | null;
+    bookings_cancelled: number | string | null;
+    emails_enqueued: number | string | null;
+  }>(data);
+
+  if (!row) {
+    return { ok: false, error: 'No se recibió confirmación de la revocación por rol.' };
+  }
+
+  const result: RoleBookingsRevocationResult = {
+    role: input.role,
+    usersRevoked: Number(row.users_revoked ?? 0),
+    classesDisabled: Number(row.classes_disabled ?? 0),
+    bookingsCancelled: Number(row.bookings_cancelled ?? 0),
+    emailsEnqueued: Number(row.emails_enqueued ?? 0),
+  };
+
+  dispatchOutboxAfterRevocation(result.emailsEnqueued);
+  revalidateBookingsAfterRevocation();
+
+  return { ok: true, data: result };
 }
