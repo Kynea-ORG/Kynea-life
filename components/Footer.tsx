@@ -69,6 +69,7 @@ export default function Footer({
     { label: t('footer.links.terms'), href: '/terminos' },
     { label: t('footer.links.publishingRules'), href: '/terminos-publicacion' },
     { label: t('footer.links.privacy'), href: '/privacidad' },
+    { label: t('footer.links.cookies'), href: '/cookies' },
   ];
 
   return (

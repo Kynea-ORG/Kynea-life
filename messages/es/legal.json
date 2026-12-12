@@ -3,7 +3,22 @@
     "ariaLabel": "Documentos legales",
     "terminos": "Términos y Condiciones",
     "terminosPublicacion": "Reglas de Publicación",
-    "privacidad": "Política de Privacidad"
+    "privacidad": "Política de Privacidad",
+    "cookies": "Política de Cookies"
+  },
+  "consent": {
+    "ariaLabel": "Cookies publicitarias",
+    "message": "Kynea muestra publicidad de Google, que usa cookies para elegir los anuncios. Puedes aceptarlas o rechazarlas; la plataforma funciona igual. Más información en nuestra",
+    "policyLabel": "Política de Cookies",
+    "accept": "Aceptar",
+    "reject": "Rechazar"
+  },
+  "cookieChoice": {
+    "granted": "Aceptaste las cookies publicitarias.",
+    "denied": "Rechazaste las cookies publicitarias.",
+    "none": "Todavía no elegiste.",
+    "accept": "Aceptar",
+    "reject": "Rechazar"
   },
   "common": {
     "tocTitle": "Índice de contenido",
@@ -211,7 +226,7 @@
       },
       "cookies": {
         "title": "13. Cookies y tecnologías de seguimiento",
-        "p1": "Utilizamos cookies esenciales para mantener tu sesión, recordar tu preferencia de idioma (NEXT_LOCALE) y herramientas de analítica para mejorar la experiencia de uso."
+        "p1": "Utilizamos cookies esenciales para mantener tu sesión, recordar tu preferencia de idioma (NEXT_LOCALE) y herramientas de analítica para mejorar la experiencia de uso. Si aceptas las cookies publicitarias, también usamos Google AdSense para mostrar anuncios en la página de inicio, el blog y el listado de clases; puedes cambiar tu elección en la Política de Cookies."
       },
       "mayores-edad": {
         "title": "14. Mayores de edad",

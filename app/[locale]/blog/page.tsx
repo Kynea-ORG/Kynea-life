@@ -4,7 +4,14 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ArrowRight, Clock, Globe, Rss } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import AdSlot from '@/components/ads/AdSlot';
+import BannerSlider, { type BannerSlide } from '@/components/BannerSlider';
 import SmartImage from '@/components/SmartImage';
+import { hasAdSpace } from '@/lib/ads/config';
+import { getServerAdsConfig } from '@/lib/ads/server-config';
+import { interleaveSponsored, premiumAdsFor } from '@/lib/ads/premium';
+import { fetchPublishedClasses } from '@/lib/classes/queries';
+import { classUrl, getTodayLima } from '@/lib/classes/helpers';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
 import { buildAlternates, buildLocalizedUrl, buildOpenGraph } from '@/lib/i18n/metadata';
@@ -96,6 +103,7 @@ export default async function BlogIndexPage({
   const { locale: rawLocale } = await params;
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   setRequestLocale(locale);
+  const adsConfig = getServerAdsConfig();
 
   const query = await searchParams;
   const rawCategory = (query.categoria as string | undefined) || undefined;
@@ -107,11 +115,32 @@ export default async function BlogIndexPage({
   // con enlace directo al archivo en español (/blog).
   const hasNativeArticles = locale === 'es';
 
-  const [posts, categories, t] = await Promise.all([
+  const [posts, categories, t, classes] = await Promise.all([
     hasNativeArticles ? fetchPublishedPosts(category) : Promise.resolve([]),
     hasNativeArticles ? fetchBlogCategories() : Promise.resolve([]),
     getTranslations({ locale, namespace: 'blog' }),
+    fetchPublishedClasses().catch(() => []),
   ]);
+
+  // Slider de clases: las primeras con portada. Slider Premium: anuncios vendidos a marcas.
+  const classSlides: BannerSlide[] = classes
+    .filter(c => c.coverImage)
+    .slice(0, 6)
+    .map(c => ({
+      id: c.id,
+      href: classUrl(c),
+      title: c.title,
+      subtitle: [c.style, c.district || c.city, c.teacher?.name].filter(Boolean).join(' · '),
+      badge: 'Clase destacada',
+      image: c.coverImage,
+      imagePosition: c.coverImagePosition,
+    }));
+  const premiumSlides: BannerSlide[] = premiumAdsFor('blog_slider', getTodayLima(), adsConfig.preview).map(a => ({
+    id: a.id, href: a.href, title: a.title, subtitle: a.description, badge: a.brand, image: a.image || undefined, sponsored: true, tag: 'Publicidad',
+  }));
+  // Un anuncio Premium cada 2 clases dentro del mismo slider.
+  const heroSlides = interleaveSponsored(classSlides, premiumSlides, 2);
+  const hasSidebar = hasAdSpace('blog_index_sidebar', adsConfig);
 
   const featured = pickFeaturedPost(posts);
   const rest = posts.filter(p => p.id !== featured?.id);
@@ -161,19 +190,26 @@ export default async function BlogIndexPage({
       )}
       <Header />
 
-      <div className="border-b border-neutral-100 bg-neutral-50">
-        <div className="max-w-[1200px] mx-auto px-6 pt-14 pb-10 sm:pt-20 sm:pb-14">
-          <span className="text-[12px] font-bold uppercase tracking-widest text-primary">{t('hero.eyebrow')}</span>
-          <h1 className="text-[34px] sm:text-[48px] font-black text-neutral-900 tracking-tight leading-[1.08] mt-3 max-w-[18ch]">
-            {t('hero.title')}
-          </h1>
-          <p className="text-neutral-600 text-[15px] sm:text-[17px] mt-4 max-w-[56ch] leading-relaxed">
-            {t('hero.subtitle')}
-          </p>
-        </div>
+      {/* Un solo slider arriba: las clases destacadas y, mezcladas entre ellas, las páginas de
+          publicidad Premium (con su etiqueta "Publicidad"). El h1 queda solo para lectores de
+          pantalla y buscadores. */}
+      <div className="max-w-[1200px] mx-auto px-6 pt-8">
+        <h1 className="sr-only">{t('hero.title')}</h1>
+        <BannerSlider slides={heroSlides} ariaLabel={t('hero.eyebrow')} priority />
       </div>
 
-      <div className="max-w-[1200px] mx-auto px-6">
+      <div className="relative max-w-[1200px] mx-auto px-6">
+        {/* Carril publicitario: fuera del contenido, en el margen derecho de la página (como un
+            display de Google de 160×600). Solo cabe en pantallas anchas; por debajo de 1560px el
+            anuncio entre el destacado y la grilla ocupa su lugar. */}
+        {hasNativeArticles && hasSidebar && (
+          <aside className="absolute left-full top-0 ml-4 hidden h-full w-[160px] min-[1560px]:block">
+            <div className="sticky top-[88px] pt-8">
+              <AdSlot placement="blog_index_sidebar" />
+            </div>
+          </aside>
+        )}
+        <div className="min-w-0">
         {!hasNativeArticles ? (
           <div className="max-w-xl mx-auto text-center py-20 sm:py-28">
             <div className="w-14 h-14 rounded-2xl bg-primary-bg flex items-center justify-center mx-auto mb-5">
@@ -286,6 +322,8 @@ export default async function BlogIndexPage({
                   </div>
                 </TrackedPostLink>
 
+                <AdSlot placement="blog_index" className={hasSidebar ? 'mb-14 min-[1560px]:hidden' : 'mb-14'} />
+
                 {rest.length > 0 && (
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
                     {rest.map(post => (
@@ -333,6 +371,7 @@ export default async function BlogIndexPage({
             )}
           </>
         )}
+        </div>
       </div>
 
       <Footer />
