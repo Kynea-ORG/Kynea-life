@@ -232,6 +232,8 @@
     "currentStatus": "Current status",
     "studentMessage": "Student message",
     "contactOneClick": "Contact {student} in one click",
+    "confirmCta": "Confirm booking",
+    "releaseCta": "Release spot",
     "releaseConfirm": "Are you sure you want to release this spot? The request from {student} will be cancelled and they will receive an email.",
     "yesRelease": "Yes, release spot",
     "cancel": "Back",

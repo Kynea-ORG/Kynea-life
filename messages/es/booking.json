@@ -232,6 +232,8 @@
     "currentStatus": "Estado actual",
     "studentMessage": "Mensaje del alumno",
     "contactOneClick": "Contactar a {student} en 1 clic",
+    "confirmCta": "Confirmar reserva",
+    "releaseCta": "Liberar cupo",
     "releaseConfirm": "¿Seguro que quieres liberar este cupo? Se cancelará la solicitud de {student} y recibirá un correo de aviso.",
     "yesRelease": "Sí, liberar cupo",
     "cancel": "Volver",
