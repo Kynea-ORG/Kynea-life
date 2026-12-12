@@ -404,7 +404,7 @@ function teacherPendingReminderEmail(p: Payload, ctx: RenderContext): RenderedEm
   };
 }
 
-const PRIVATE_REASONS = new Set(['session_cancelled']);
+const PRIVATE_REASONS = new Set(['session_cancelled', 'access_revoked']);
 
 function cancelledEmail(p: Payload, ctx: RenderContext): RenderedEmail {
   const { m } = ctx;

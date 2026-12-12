@@ -7,6 +7,8 @@ const {
   mockFetchIsAdmin,
   mockRevalidatePath,
   mockSafeRevalidateTag,
+  mockDispatchOutbox,
+  mockCreateAdminClient,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockRpc: vi.fn(),
@@ -14,6 +16,8 @@ const {
   mockFetchIsAdmin: vi.fn(),
   mockRevalidatePath: vi.fn(),
   mockSafeRevalidateTag: vi.fn(),
+  mockDispatchOutbox: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -23,6 +27,9 @@ vi.mock('@/lib/supabase/server', () => ({
     from: mockFrom,
   })),
 }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mockCreateAdminClient }));
+vi.mock('@/lib/email/send', () => ({ dispatchOutbox: mockDispatchOutbox }));
+vi.mock('next/server', () => ({ after: (fn: () => unknown) => { void fn(); } }));
 vi.mock('@/lib/admin/queries', () => ({ fetchIsAdmin: mockFetchIsAdmin }));
 vi.mock('next/cache', () => ({ revalidatePath: mockRevalidatePath }));
 vi.mock('@/lib/cache', () => ({ safeRevalidateTag: mockSafeRevalidateTag, revalidateLocalizedPath: vi.fn() }));
@@ -34,6 +41,10 @@ import {
   searchBetaTesters,
   setBetaTester,
   listUsersForBulkFlagAction,
+  previewBookingsRevocation,
+  revokeBookingsAccess,
+  previewRoleBookingsRevocation,
+  revokeRoleBookingsAccess,
 } from './flagActions';
 
 beforeEach(() => {
@@ -41,6 +52,8 @@ beforeEach(() => {
   mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
   mockFetchIsAdmin.mockResolvedValue(true);
   mockRpc.mockResolvedValue({ data: [], error: null });
+  mockCreateAdminClient.mockReturnValue({ admin: true });
+  mockDispatchOutbox.mockResolvedValue({ sent: 0, failed: 0, skipped: 0 });
 });
 
 describe('lib/admin/flagActions', () => {
@@ -244,5 +257,143 @@ describe('lib/admin/flagActions', () => {
         { id: 'u2', role: 'academia', isAdmin: true, isBetaTester: false, overrideEnabled: false },
       ],
     });
+  });
+
+  it('previewBookingsRevocation y revokeBookingsAccess (una clase / varias clases / academia) ejecutan RPC transaccional y despachan outbox', async () => {
+    mockFetchIsAdmin.mockResolvedValueOnce(false);
+    await expect(previewBookingsRevocation({ userId: 't1' })).rejects.toThrow('No autorizado');
+
+    // Escenario: profesor con 1 clase y 2 reservas vigentes
+    mockRpc.mockResolvedValueOnce({
+      data: [{ user_id: 't1', user_role: 'profesor', has_access: true, classes_count: 1, bookings_count: 2 }],
+      error: null,
+    });
+    const previewOne = await previewBookingsRevocation({ userId: 't1' });
+    expect(previewOne).toEqual({
+      ok: true,
+      data: { userId: 't1', userRole: 'profesor', hasAccess: true, classesCount: 1, bookingsCount: 2 },
+    });
+
+    // Escenario: academia con varias clases (3 clases, 5 reservas) y baja de beta_tester
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          audit_id: 'aud-1',
+          user_id: 'ac-1',
+          classes_disabled: 3,
+          bookings_cancelled: 5,
+          emails_enqueued: 5,
+          access_action: 'beta_tester_removed',
+          override_enabled: null,
+          is_beta_tester: false,
+          effective_enabled: false,
+        },
+      ],
+      error: null,
+    });
+
+    const revoked = await revokeBookingsAccess({ userId: 'ac-1', removeBetaTester: true });
+    expect(mockRpc).toHaveBeenCalledWith('revoke_bookings_access', {
+      p_user_id: 'ac-1',
+      p_remove_beta_tester: true,
+    });
+    expect(revoked).toEqual({
+      ok: true,
+      data: {
+        auditId: 'aud-1',
+        userId: 'ac-1',
+        classesDisabled: 3,
+        bookingsCancelled: 5,
+        emailsEnqueued: 5,
+        accessAction: 'beta_tester_removed',
+        overrideEnabled: null,
+        isBetaTester: false,
+        effectiveEnabled: false,
+      },
+    });
+    expect(mockDispatchOutbox).toHaveBeenCalledWith({ admin: true }, 25);
+    expect(mockSafeRevalidateTag).toHaveBeenCalledWith('feature_flags', 'max');
+    expect(mockSafeRevalidateTag).toHaveBeenCalledWith('classes', 'max');
+  });
+
+  it('revokeBookingsAccess no despacha correos ni revalida si la transacción hace rollback', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'HAS_ACTIVE_BOOKINGS' } });
+    const res = await revokeBookingsAccess({ userId: 't1' });
+    expect(res).toEqual({ ok: false, error: 'HAS_ACTIVE_BOOKINGS' });
+    expect(mockDispatchOutbox).not.toHaveBeenCalled();
+    expect(mockSafeRevalidateTag).not.toHaveBeenCalled();
+  });
+
+  it('previewRoleBookingsRevocation y revokeRoleBookingsAccess cubren cambio masivo viable y límite excedido', async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          role: 'academia',
+          affected_users: 4,
+          classes_count: 9,
+          bookings_count: 18,
+          bulk_allowed: true,
+          max_users: 200,
+          max_bookings: 2000,
+        },
+      ],
+      error: null,
+    });
+    const preview = await previewRoleBookingsRevocation({ role: 'academia' });
+    expect(preview).toEqual({
+      ok: true,
+      data: {
+        role: 'academia',
+        affectedUsers: 4,
+        classesCount: 9,
+        bookingsCount: 18,
+        bulkAllowed: true,
+        maxUsers: 200,
+        maxBookings: 2000,
+      },
+    });
+
+    mockRpc.mockResolvedValueOnce({
+      data: [
+        {
+          role: 'academia',
+          users_revoked: 4,
+          classes_disabled: 9,
+          bookings_cancelled: 18,
+          emails_enqueued: 18,
+        },
+      ],
+      error: null,
+    });
+    const bulkOk = await revokeRoleBookingsAccess({
+      role: 'academia',
+      setRoleModeNone: true,
+      adminsAutoEnabled: true,
+      betaTestersAutoEnabled: true,
+    });
+    expect(mockRpc).toHaveBeenCalledWith('admin_revoke_role_bookings_access', {
+      p_role: 'academia',
+      p_set_role_mode_none: true,
+      p_admins_auto_enabled: true,
+      p_beta_testers_auto_enabled: true,
+    });
+    expect(bulkOk).toEqual({
+      ok: true,
+      data: {
+        role: 'academia',
+        usersRevoked: 4,
+        classesDisabled: 9,
+        bookingsCancelled: 18,
+        emailsEnqueued: 18,
+      },
+    });
+    expect(mockDispatchOutbox).toHaveBeenCalledTimes(1);
+
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'BULK_REVOKE_LIMIT_EXCEEDED' } });
+    const bulkBlocked = await revokeRoleBookingsAccess({ role: 'profesor' });
+    expect(bulkBlocked.ok).toBe(false);
+    if (!bulkBlocked.ok) {
+      expect(bulkBlocked.error).toMatch(/individual/i);
+    }
   });
 });

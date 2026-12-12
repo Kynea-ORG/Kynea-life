@@ -71,3 +71,43 @@ export interface BulkFlagUserTarget {
   isBetaTester: boolean;
   overrideEnabled: boolean | null;
 }
+
+export type BookingsCreatorRole = 'profesor' | 'academia';
+
+export interface BookingsRevocationPreview {
+  userId: string;
+  userRole: string | null;
+  hasAccess: boolean;
+  classesCount: number;
+  bookingsCount: number;
+}
+
+export interface BookingsRevocationResult {
+  auditId: string;
+  userId: string;
+  classesDisabled: number;
+  bookingsCancelled: number;
+  emailsEnqueued: number;
+  accessAction: string;
+  overrideEnabled: boolean | null;
+  isBetaTester: boolean;
+  effectiveEnabled: boolean;
+}
+
+export interface RoleBookingsRevocationPreview {
+  role: BookingsCreatorRole;
+  affectedUsers: number;
+  classesCount: number;
+  bookingsCount: number;
+  bulkAllowed: boolean;
+  maxUsers: number;
+  maxBookings: number;
+}
+
+export interface RoleBookingsRevocationResult {
+  role: BookingsCreatorRole;
+  usersRevoked: number;
+  classesDisabled: number;
+  bookingsCancelled: number;
+  emailsEnqueued: number;
+}

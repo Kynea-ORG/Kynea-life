@@ -14,6 +14,7 @@ import {
   Check,
   Save,
   Undo2,
+  AlertTriangle,
 } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import {
@@ -30,6 +31,10 @@ import {
 } from '@/lib/flags/registry';
 import {
   listUsersForBulkFlagAction,
+  previewBookingsRevocation,
+  previewRoleBookingsRevocation,
+  revokeBookingsAccess,
+  revokeRoleBookingsAccess,
   searchBetaTesters,
   searchUsersForFlag,
   setBetaTester,
@@ -43,6 +48,9 @@ import type {
   AdminFlagRoleFilter,
   AdminFlagUserRow,
   AdminFlagUsersPage,
+  BookingsCreatorRole,
+  BookingsRevocationPreview,
+  RoleBookingsRevocationPreview,
 } from '@/lib/admin/flagTypes';
 
 const STATUS_BADGE: Record<
@@ -140,6 +148,29 @@ function getSelectedRoles(roleModes: RoleAccessModes): FeatureFlagRole[] {
   return ALL_FEATURE_FLAG_ROLES.filter((role) => roleModes[role] === 'selected');
 }
 
+function isCreatorRole(role: string | null | undefined): role is BookingsCreatorRole {
+  return role === 'profesor' || role === 'academia';
+}
+
+type RevokeDialogState =
+  | {
+      kind: 'user';
+      user: {
+        id: string;
+        name: string | null;
+        email: string | null;
+        role: BookingsCreatorRole;
+      };
+      removeBetaTester: boolean;
+      preview: BookingsRevocationPreview;
+    }
+  | {
+      kind: 'role';
+      role: BookingsCreatorRole;
+      setRoleModeNone: boolean;
+      preview: RoleBookingsRevocationPreview;
+    };
+
 export default function BetaFlagsClient({
   initialFlags,
   initialSelectedKey,
@@ -230,14 +261,26 @@ export default function BetaFlagsClient({
   const [testerError, setTesterError] = useState<string | null>(null);
   const [usersModalOpen, setUsersModalOpen] = useState(false);
 
+  // Estado de previsualización / confirmación / revocación transaccional (KYN-10)
+  const [revokeDialog, setRevokeDialog] = useState<RevokeDialogState | null>(null);
+  const [previewingUserIds, setPreviewingUserIds] = useState<Record<string, boolean>>({});
+  const [revokingUserIds, setRevokingUserIds] = useState<Record<string, boolean>>({});
+  const [previewingRole, setPreviewingRole] = useState<BookingsCreatorRole | null>(null);
+  const [revokingRole, setRevokingRole] = useState<BookingsCreatorRole | null>(null);
+
   useEffect(() => {
-    if (!usersModalOpen) return;
+    if (!usersModalOpen && !revokeDialog) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setUsersModalOpen(false);
+      if (e.key !== 'Escape') return;
+      if (revokeDialog) {
+        setRevokeDialog(null);
+      } else if (usersModalOpen) {
+        setUsersModalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [usersModalOpen]);
+  }, [usersModalOpen, revokeDialog]);
 
   // Vista combinada (guardado + borradores locales)
   const effectiveFlags = useMemo<AdminFeatureFlagItem[]>(() => {
@@ -346,7 +389,343 @@ export default function BetaFlagsClient({
     });
   };
 
+  const savedBookingsFlag = savedFlags.find((f) => f.key === 'bookings');
+
+  const openUserRevokeFlow = async (
+    user: { id: string; name: string | null; email: string | null; role: BookingsCreatorRole },
+    removeBetaTester: boolean,
+  ) => {
+    if (previewingUserIds[user.id] || revokingUserIds[user.id] || isSavingAll) return;
+
+    setPreviewingUserIds((prev) => ({ ...prev, [user.id]: true }));
+    setError(null);
+    setTesterError(null);
+    setSaveMessage(null);
+
+    try {
+      const res = await previewBookingsRevocation({ userId: user.id });
+      if (!res.ok) {
+        if (removeBetaTester) setTesterError(res.error);
+        else setError(res.error);
+        return;
+      }
+
+      if (
+        removeBetaTester &&
+        !res.data.hasAccess &&
+        res.data.classesCount === 0 &&
+        res.data.bookingsCount === 0
+      ) {
+        setDraftBetaTester(user.id, false);
+        return;
+      }
+
+      setRevokeDialog({
+        kind: 'user',
+        user,
+        removeBetaTester,
+        preview: res.data,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('revokePreviewError');
+      if (removeBetaTester) setTesterError(msg);
+      else setError(msg);
+    } finally {
+      setPreviewingUserIds((prev) => {
+        const next = { ...prev };
+        delete next[user.id];
+        return next;
+      });
+    }
+  };
+
+  const openRoleRevokeFlow = async (role: BookingsCreatorRole, setRoleModeNone: boolean) => {
+    if (previewingRole || revokingRole || isSavingAll || migrationPending) return;
+
+    setPreviewingRole(role);
+    setError(null);
+    setSaveMessage(null);
+
+    try {
+      const res = await previewRoleBookingsRevocation({ role });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setRevokeDialog({
+        kind: 'role',
+        role,
+        setRoleModeNone,
+        preview: res.data,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('revokePreviewError'));
+    } finally {
+      setPreviewingRole(null);
+    }
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!revokeDialog) return;
+
+    if (revokeDialog.kind === 'user') {
+      const { user, removeBetaTester } = revokeDialog;
+      setRevokeDialog(null);
+      setRevokingUserIds((prev) => ({ ...prev, [user.id]: true }));
+      setError(null);
+      setTesterError(null);
+      setSaveMessage(null);
+
+      try {
+        const res = await revokeBookingsAccess({ userId: user.id, removeBetaTester });
+        if (!res.ok) {
+          if (removeBetaTester) setTesterError(res.error);
+          else setError(res.error);
+          return;
+        }
+
+        const data = res.data;
+        const prevOverride = knownUserOverrides.bookings?.[user.id] ?? null;
+        const deltaActive = (data.overrideEnabled === true ? 1 : 0) - (prevOverride === true ? 1 : 0);
+        const deltaBlocked = (data.overrideEnabled === false ? 1 : 0) - (prevOverride === false ? 1 : 0);
+
+        setSavedFlags((prev) =>
+          prev.map((flag) =>
+            flag.key === 'bookings'
+              ? {
+                  ...flag,
+                  activeOverridesCount: Math.max(0, flag.activeOverridesCount + deltaActive),
+                  blockedOverridesCount: Math.max(0, flag.blockedOverridesCount + deltaBlocked),
+                }
+              : flag,
+          ),
+        );
+
+        setKnownUserOverrides((prev) => ({
+          ...prev,
+          bookings: {
+            ...(prev.bookings ?? {}),
+            [user.id]: data.overrideEnabled,
+          },
+        }));
+
+        setDraftUserOverrides((prev) => {
+          const currentMap = prev.bookings ? { ...prev.bookings } : null;
+          if (!currentMap || !(user.id in currentMap)) return prev;
+          delete currentMap[user.id];
+          const next = { ...prev };
+          if (Object.keys(currentMap).length === 0) {
+            delete next.bookings;
+          } else {
+            next.bookings = currentMap;
+          }
+          return next;
+        });
+
+        setSavedUsersPage((prev) => ({
+          ...prev,
+          users: prev.users.map((row) =>
+            row.id === user.id
+              ? {
+                  ...row,
+                  isBetaTester: data.isBetaTester,
+                  overrideEnabled: data.overrideEnabled,
+                  overrideNote: data.overrideEnabled === false ? 'access_revoked' : null,
+                  effectiveEnabled: data.effectiveEnabled,
+                }
+              : row,
+          ),
+        }));
+
+        if (removeBetaTester) {
+          const prevTester = knownBetaTesters[user.id] ?? false;
+          const deltaTester = (data.isBetaTester ? 1 : 0) - (prevTester ? 1 : 0);
+          setSavedBetaTestersCount((c) => Math.max(0, c + deltaTester));
+          setKnownBetaTesters((prev) => ({ ...prev, [user.id]: data.isBetaTester }));
+          setSavedBetaTestersPage((prev) => ({
+            ...prev,
+            users: prev.users.map((row) =>
+              row.id === user.id ? { ...row, isBetaTester: data.isBetaTester, betaNote: null } : row,
+            ),
+          }));
+          setDraftBetaTesters((prev) => {
+            if (!(user.id in prev)) return prev;
+            const next = { ...prev };
+            delete next[user.id];
+            return next;
+          });
+        }
+
+        setSaveMessage(
+          t('revokeSuccess', {
+            classes: data.classesDisabled,
+            bookings: data.bookingsCancelled,
+          }),
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : t('revokeError');
+        if (removeBetaTester) setTesterError(msg);
+        else setError(msg);
+      } finally {
+        setRevokingUserIds((prev) => {
+          const next = { ...prev };
+          delete next[user.id];
+          return next;
+        });
+      }
+      return;
+    }
+
+    // Revocación masiva por rol ('profesor' | 'academia')
+    const { role, setRoleModeNone, preview } = revokeDialog;
+    if (!preview.bulkAllowed) {
+      setRevokeDialog(null);
+      return;
+    }
+
+    setRevokeDialog(null);
+    setRevokingRole(role);
+    setError(null);
+    setSaveMessage(null);
+
+    try {
+      const res = await revokeRoleBookingsAccess({
+        role,
+        setRoleModeNone,
+        adminsAutoEnabled: currentFlag?.adminsAutoEnabled,
+        betaTestersAutoEnabled: currentFlag?.betaTestersAutoEnabled,
+      });
+
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+
+      const data = res.data;
+      if (setRoleModeNone) {
+        const nextSavedFlags = savedFlags.map((flag) => {
+          if (flag.key !== 'bookings') return flag;
+          const nextRoleModes: RoleAccessModes = {
+            ...flag.roleModes,
+            [role]: 'none',
+          };
+          return {
+            ...flag,
+            roleModes: nextRoleModes,
+            status: deriveStatusFromRoleModes(nextRoleModes),
+            allowedRoles: getActiveRolesFromRoleModes(nextRoleModes),
+          };
+        });
+        setSavedFlags(nextSavedFlags);
+
+        const updatedSavedBookings = nextSavedFlags.find((f) => f.key === 'bookings');
+        setDraftFlagConfigs((prev) => {
+          const draft = prev.bookings;
+          if (!draft) return prev;
+          const nextDraft: FlagConfigDraft = {
+            ...draft,
+            roleModes: {
+              ...draft.roleModes,
+              [role]: 'none',
+            },
+          };
+          const next = { ...prev };
+          if (updatedSavedBookings && isSameFlagConfig(updatedSavedBookings, nextDraft)) {
+            delete next.bookings;
+          } else {
+            next.bookings = nextDraft;
+          }
+          return next;
+        });
+
+        if (updatedSavedBookings && getSelectedRoles(updatedSavedBookings.roleModes).length === 0) {
+          setUsersModalOpen(false);
+        }
+      }
+
+      setDraftUserOverrides((prev) => {
+        const currentMap = prev.bookings ? { ...prev.bookings } : null;
+        if (!currentMap) return prev;
+        const roleUserIds = new Set(
+          savedUsersPage.users.filter((u) => u.role === role).map((u) => u.id),
+        );
+        let changed = false;
+        for (const uid of roleUserIds) {
+          if (uid in currentMap) {
+            delete currentMap[uid];
+            changed = true;
+          }
+        }
+        if (!changed) return prev;
+        const next = { ...prev };
+        if (Object.keys(currentMap).length === 0) delete next.bookings;
+        else next.bookings = currentMap;
+        return next;
+      });
+
+      setSavedUsersPage((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => {
+          if (u.role !== role) return u;
+          const nextOverride = setRoleModeNone
+            ? u.overrideEnabled === true
+              ? null
+              : u.overrideEnabled
+            : u.overrideEnabled === true
+              ? null
+              : u.isAdmin || u.isBetaTester
+                ? false
+                : u.overrideEnabled;
+          return {
+            ...u,
+            overrideEnabled: nextOverride,
+            effectiveEnabled: false,
+          };
+        }),
+      }));
+
+      setKnownUserOverrides((prev) => {
+        const currentKnown = { ...(prev.bookings ?? {}) };
+        for (const u of savedUsersPage.users) {
+          if (u.role !== role) continue;
+          if (setRoleModeNone) {
+            if (currentKnown[u.id] === true) currentKnown[u.id] = null;
+          } else if (u.overrideEnabled === true) {
+            currentKnown[u.id] = null;
+          } else if (u.isAdmin || u.isBetaTester) {
+            currentKnown[u.id] = false;
+          }
+        }
+        return { ...prev, bookings: currentKnown };
+      });
+
+      setSaveMessage(
+        t('revokeRoleSuccess', {
+          role: t(`rolesPlural.${role}`),
+          users: data.usersRevoked,
+          classes: data.classesDisabled,
+          bookings: data.bookingsCancelled,
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('revokeError'));
+    } finally {
+      setRevokingRole(null);
+    }
+  };
+
   const handleSetRoleMode = (role: FeatureFlagRole, mode: RoleAccessMode) => {
+    if (
+      currentFlag?.key === 'bookings' &&
+      isCreatorRole(role) &&
+      mode === 'none' &&
+      savedBookingsFlag &&
+      savedBookingsFlag.roleModes[role] !== 'none'
+    ) {
+      void openRoleRevokeFlow(role, true);
+      return;
+    }
+
     updateDraftFlagConfig((flag) => ({
       roleModes: {
         ...flag.roleModes,
@@ -385,8 +764,44 @@ export default function BetaFlagsClient({
   const handleToggleUser = (user: AdminFlagUserRow) => {
     if (!currentFlag) return;
     const desired = !user.effectiveEnabled;
+    const savedRow = savedUsersPage.users.find((row) => row.id === user.id);
+
+    if (
+      currentFlag.key === 'bookings' &&
+      !desired &&
+      isCreatorRole(user.role) &&
+      savedRow?.effectiveEnabled === true
+    ) {
+      void openUserRevokeFlow(
+        { id: user.id, name: user.name, email: user.email, role: user.role },
+        false,
+      );
+      return;
+    }
+
     const nextOverride = resolveNextOverride(currentFlag, user, desired);
     setDraftUserOverride(user.id, nextOverride);
+  };
+
+  const handleResetUserOverride = (user: AdminFlagUserRow) => {
+    if (!currentFlag) return;
+    const savedRow = savedUsersPage.users.find((row) => row.id === user.id);
+    const nextEffective = recomputeEffective(currentFlag, user, null);
+
+    if (
+      currentFlag.key === 'bookings' &&
+      !nextEffective &&
+      isCreatorRole(user.role) &&
+      savedRow?.effectiveEnabled === true
+    ) {
+      void openUserRevokeFlow(
+        { id: user.id, name: user.name, email: user.email, role: user.role },
+        false,
+      );
+      return;
+    }
+
+    setDraftUserOverride(user.id, null);
   };
 
   const setDraftBetaTester = (userId: string, nextEnabled: boolean) => {
@@ -407,7 +822,23 @@ export default function BetaFlagsClient({
   };
 
   const handleToggleBetaTester = (tester: AdminBetaTesterRow) => {
-    setDraftBetaTester(tester.id, !tester.isBetaTester);
+    const nextEnabled = !tester.isBetaTester;
+    if (
+      !nextEnabled &&
+      isCreatorRole(tester.role) &&
+      knownBetaTesters[tester.id] === true &&
+      savedBookingsFlag &&
+      savedBookingsFlag.roleModes[tester.role] === 'selected' &&
+      savedBookingsFlag.betaTestersAutoEnabled &&
+      !(savedBookingsFlag.adminsAutoEnabled && tester.isAdmin)
+    ) {
+      void openUserRevokeFlow(
+        { id: tester.id, name: tester.name, email: tester.email, role: tester.role },
+        true,
+      );
+      return;
+    }
+    setDraftBetaTester(tester.id, nextEnabled);
   };
 
   // ── Guardado y descarte global en lote ─────────────────────────────────────
@@ -707,6 +1138,10 @@ export default function BetaFlagsClient({
 
   const handleBulkToggleRole = async (desired: boolean) => {
     if (!currentFlag || bulkLoading || isSavingAll || migrationPending) return;
+    if (currentFlag.key === 'bookings' && !desired && isCreatorRole(roleFilter)) {
+      void openRoleRevokeFlow(roleFilter, false);
+      return;
+    }
     setBulkLoading(true);
     setError(null);
     setSaveMessage(null);
@@ -987,17 +1422,27 @@ export default function BetaFlagsClient({
                   <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-neutral-50/40 overflow-hidden">
                     {ALL_FEATURE_FLAG_ROLES.map((role) => {
                       const mode = currentFlag.roleModes[role];
+                      const isRoleBusy = previewingRole === role || revokingRole === role;
                       return (
                         <div
                           key={role}
                           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/80"
                         >
-                          <span className="text-sm font-medium text-neutral-900">
-                            {t(`roles.${role}`)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium text-neutral-900">
+                              {t(`roles.${role}`)}
+                            </span>
+                            {isRoleBusy && (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-text">
+                                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                                {revokingRole === role ? t('revoking') : t('previewingRevoke')}
+                              </span>
+                            )}
+                          </div>
                           <div
                             role="radiogroup"
                             aria-label={t('roleAccessAria', { role: t(`roles.${role}`) })}
+                            aria-busy={isRoleBusy}
                             className="inline-flex items-center rounded-xl bg-neutral-100 p-1 gap-0.5"
                           >
                             {ROLE_MODE_OPTIONS.map((opt) => {
@@ -1008,7 +1453,13 @@ export default function BetaFlagsClient({
                                   type="button"
                                   role="radio"
                                   aria-checked={selected}
-                                  disabled={migrationPending || roleModesMigrationPending || isSavingAll}
+                                  disabled={
+                                    migrationPending ||
+                                    roleModesMigrationPending ||
+                                    isSavingAll ||
+                                    isRoleBusy ||
+                                    Boolean(revokingRole)
+                                  }
                                   onClick={() => handleSetRoleMode(role, opt.value)}
                                   className={`px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-60 ${
                                     selected
@@ -1202,6 +1653,20 @@ export default function BetaFlagsClient({
                       </div>
 
                       {/* Fila 1: buscador compacto */}
+                      {error && (
+                        <p role="alert" className="text-xs text-red bg-red-bg border border-red rounded-xl px-3 py-2">
+                          {error}
+                        </p>
+                      )}
+                      {saveMessage && !hasUnsavedChanges && (
+                        <p
+                          role="status"
+                          className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center gap-1.5"
+                        >
+                          <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{saveMessage}</span>
+                        </p>
+                      )}
                       <form onSubmit={handleSearchSubmit} role="search">
                         <div className="h-10 flex items-center gap-2 border border-neutral-200 rounded-xl px-3 bg-white focus-within:border-neutral-900 transition-colors">
                           <Search className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden="true" />
@@ -1332,8 +1797,15 @@ export default function BetaFlagsClient({
                             const userRoleMode: RoleAccessMode = userRole
                               ? currentFlag.roleModes[userRole]
                               : 'none';
+                            const isPreviewingUser = Boolean(previewingUserIds[u.id]);
+                            const isRevokingUser = Boolean(revokingUserIds[u.id]);
+                            const isBusyUser = isPreviewingUser || isRevokingUser;
                             const disabledSwitch =
-                              userRoleMode === 'none' || migrationPending || isSavingAll;
+                              userRoleMode === 'none' ||
+                              migrationPending ||
+                              isSavingAll ||
+                              isBusyUser ||
+                              Boolean(revokingRole);
 
                             const inheritsViaBetaTester =
                               userRoleMode === 'selected' &&
@@ -1429,14 +1901,20 @@ export default function BetaFlagsClient({
                                 </div>
 
                                 <div className="flex items-center gap-1.5 shrink-0">
+                                  {isBusyUser && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-text">
+                                      <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                                      {isRevokingUser ? t('revoking') : t('previewingRevoke')}
+                                    </span>
+                                  )}
                                   {u.overrideEnabled !== null && (
                                     <button
                                       type="button"
-                                      onClick={() => setDraftUserOverride(u.id, null)}
-                                      disabled={isSavingAll}
+                                      onClick={() => handleResetUserOverride(u)}
+                                      disabled={isSavingAll || isBusyUser || Boolean(revokingRole)}
                                       title={t('resetInheritance')}
                                       aria-label={t('resetOverrideAria', { user: u.name ?? u.email ?? t('noName') })}
-                                      className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 transition-colors"
+                                      className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 transition-colors disabled:opacity-50"
                                     >
                                       <RotateCcw className="w-3.5 h-3.5" />
                                     </button>
@@ -1446,6 +1924,7 @@ export default function BetaFlagsClient({
                                     type="button"
                                     role="switch"
                                     aria-checked={u.effectiveEnabled}
+                                    aria-busy={isBusyUser}
                                     aria-label={t('toggleFlagAria', { flag: flagName(currentFlag), user: u.name ?? u.email ?? t('noName') })}
                                     disabled={disabledSwitch}
                                     onClick={() => handleToggleUser(u)}
@@ -1646,6 +2125,9 @@ export default function BetaFlagsClient({
               <ul className="divide-y divide-neutral-100">
                 {effectiveBetaTesters.map((u) => {
                   const hasRowDraft = u.id in draftBetaTesters;
+                  const isPreviewingTester = Boolean(previewingUserIds[u.id]);
+                  const isRevokingTester = Boolean(revokingUserIds[u.id]);
+                  const isBusyTester = isPreviewingTester || isRevokingTester;
                   return (
                     <li
                       key={u.id}
@@ -1705,23 +2187,32 @@ export default function BetaFlagsClient({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={u.isBetaTester}
-                        aria-label={t('markBetaAria', { user: u.name ?? u.email ?? t('noName') })}
-                        disabled={betaTestersMigrationPending || isSavingAll}
-                        onClick={() => handleToggleBetaTester(u)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
-                          u.isBetaTester ? 'bg-primary' : 'bg-neutral-300'
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                            u.isBetaTester ? 'translate-x-5' : 'translate-x-0'
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isBusyTester && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-text">
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                            {isRevokingTester ? t('revoking') : t('previewingRevoke')}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={u.isBetaTester}
+                          aria-busy={isBusyTester}
+                          aria-label={t('markBetaAria', { user: u.name ?? u.email ?? t('noName') })}
+                          disabled={betaTestersMigrationPending || isSavingAll || isBusyTester}
+                          onClick={() => handleToggleBetaTester(u)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                            u.isBetaTester ? 'bg-primary' : 'bg-neutral-300'
                           }`}
-                        />
-                      </button>
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                              u.isBetaTester ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </li>
                   );
                 })}
@@ -1753,6 +2244,101 @@ export default function BetaFlagsClient({
             </div>
           )}
         </section>
+      )}
+
+      {/* Diálogo de confirmación / bloqueo para revocación transaccional de reservas (KYN-10) */}
+      {revokeDialog && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="revoke-bookings-dialog-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRevokeDialog(null);
+          }}
+          className="fixed inset-0 z-[60] bg-neutral-950/60 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl w-full max-w-md p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-bg text-red flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3
+                  id="revoke-bookings-dialog-title"
+                  className="text-base font-bold text-neutral-900 leading-snug"
+                >
+                  {revokeDialog.kind === 'user'
+                    ? t('revokeDialogTitle')
+                    : revokeDialog.preview.bulkAllowed
+                      ? t('revokeDialogRoleTitle', {
+                          role: t(`rolesPlural.${revokeDialog.role}`),
+                        })
+                      : t('revokeDialogBlockedTitle')}
+                </h3>
+                <p className="text-sm text-neutral-700 mt-1.5 leading-relaxed">
+                  {revokeDialog.kind === 'user'
+                    ? t('revokeDialogUserSummary', {
+                        user:
+                          revokeDialog.user.name ||
+                          revokeDialog.user.email ||
+                          t('noName'),
+                        classes: revokeDialog.preview.classesCount,
+                        bookings: revokeDialog.preview.bookingsCount,
+                      })
+                    : revokeDialog.preview.bulkAllowed
+                      ? t('revokeDialogRoleSummary', {
+                          role: t(`rolesPlural.${revokeDialog.role}`),
+                          users: revokeDialog.preview.affectedUsers,
+                          classes: revokeDialog.preview.classesCount,
+                          bookings: revokeDialog.preview.bookingsCount,
+                        })
+                      : t('revokeDialogBlockedBody', {
+                          users: revokeDialog.preview.affectedUsers,
+                          bookings: revokeDialog.preview.bookingsCount,
+                          maxUsers: revokeDialog.preview.maxUsers,
+                          maxBookings: revokeDialog.preview.maxBookings,
+                        })}
+                </p>
+                {(revokeDialog.kind === 'user' || revokeDialog.preview.bulkAllowed) && (
+                  <p className="text-xs text-neutral-500 mt-2 leading-relaxed">
+                    {t('revokeDialogDetails')}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+              {revokeDialog.kind === 'role' && !revokeDialog.preview.bulkAllowed ? (
+                <button
+                  type="button"
+                  onClick={() => setRevokeDialog(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-900 text-white hover:bg-neutral-800 transition-colors"
+                >
+                  {t('revokeDialogClose')}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setRevokeDialog(null)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors"
+                  >
+                    {t('revokeDialogCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmRevoke()}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-red text-white hover:opacity-90 transition-opacity"
+                  >
+                    {revokeDialog.kind === 'user'
+                      ? t('revokeDialogConfirm')
+                      : t('revokeDialogRoleConfirm')}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Barra sticky de guardado explícito (Guardar / Deshacer) */}

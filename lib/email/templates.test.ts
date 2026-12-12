@@ -68,8 +68,12 @@ describe('renderEmail', () => {
   });
 
   it('no muestra motivos técnicos internos', () => {
-    const e = renderEmail('booking_cancelled', { ...payload, reason: 'session_cancelled' }, opts);
-    expect(e.html).not.toContain('session_cancelled');
+    const e1 = renderEmail('booking_cancelled', { ...payload, reason: 'session_cancelled' }, opts);
+    expect(e1.html).not.toContain('session_cancelled');
+
+    const e2 = renderEmail('booking_cancelled', { ...payload, reason: 'access_revoked' }, opts);
+    expect(e2.html).not.toContain('access_revoked');
+    expect(e2.text).not.toContain('access_revoked');
   });
 
   it('cancelación al profesor: dice quién canceló y que el cupo quedó libre', () => {
