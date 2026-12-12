@@ -156,6 +156,17 @@ export function buildClassColumns(
 ): ClassUpdatePayload {
   const toBring      = formData.get('toBring') as string;
   const maxSpots     = formData.get('maxSpots') as string | null;
+  const bookingModeRaw = formData.get('bookingMode') as string | null;
+  const bookingMode: 'none' | 'class' | 'session' =
+    bookingModeRaw === 'class' || bookingModeRaw === 'session' ? bookingModeRaw : 'none';
+  const policyRaw = formData.get('cancellationPolicy') as string | null;
+  const cancellationPolicy: 'flexible' | 'moderada' | 'estricta' =
+    policyRaw === 'flexible' || policyRaw === 'estricta' ? policyRaw : 'moderada';
+  const reminderRaw = Number(formData.get('reminderHoursBefore'));
+  const VALID_REMINDER_HOURS = [1, 2, 4, 12, 24, 48] as const;
+  const reminderHoursBefore = (VALID_REMINDER_HOURS as readonly number[]).includes(reminderRaw)
+    ? reminderRaw
+    : 24;
   const footwear     = formData.get('footwear') as string | null;
   const prerequisites = formData.get('prerequisites') as string | null;
 
@@ -179,10 +190,14 @@ export function buildClassColumns(
     offer_price:       formData.get('offerPrice') ? parseFloat(formData.get('offerPrice') as string) : null,
     currency:          (formData.get('currency') as string) || 'PEN',
     max_spots:         maxSpots ? parseInt(maxSpots) : null,
-    available_spots:   maxSpots ? parseInt(maxSpots) : null,
+    // Con reservas activas available_spots lo mantiene la base de datos (triggers de classes y
+    // bookings, migración 84): reiniciarlo en cada edición borraría las reservas ya hechas.
+    ...(bookingMode === 'none' && { available_spots: maxSpots ? parseInt(maxSpots) : null }),
+    booking_mode:      bookingMode,
+    cancellation_policy: cancellationPolicy,
+    reminder_hours_before: reminderHoursBefore,
     modality:          formData.get('modality') as Modality,
     platform:          (formData.get('platform') as string) || null,
-    access_link:       (formData.get('accessLink') as string) || null,
     footwear:          footwear ? JSON.parse(footwear) : [],
     requirements:      prerequisites ? JSON.parse(prerequisites) : [],
     clothing:          (formData.get('clothing') as string) || null,
@@ -194,8 +209,8 @@ export function buildClassColumns(
 }
 
 /** Formats today's date in YYYY-MM-DD format under the America/Lima timezone (UTC-5). */
-export function getTodayLima(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+export function getTodayLima(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(now);
 }
 
 /** Returns true if the class has a defined endDate that is strictly before today (in Lima timezone). */

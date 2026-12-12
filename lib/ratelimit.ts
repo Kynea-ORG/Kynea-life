@@ -92,6 +92,20 @@ export const searchAiRateLimiter = redis
   : null;
 
 /**
+ * Reservas de clases (reserve_booking). 10 intentos por minuto por usuario: frena a quien
+ * intente acaparar cupos o probar la API en bucle.
+ */
+export const bookingRateLimiter = redis
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(10, '60 s'),
+      prefix: `${envPrefix}:rl:booking`,
+      analytics: false,
+      ephemeralCache: new Map(),
+    })
+  : null;
+
+/**
  * Límite por sesión autenticada para /resultados (defensa en profundidad).
  * El límite por IP del proxy se puede evadir rotando x-forwarded-for; este
  * límite va por usuario (o por IP en visitantes anónimos) para que un usuario
