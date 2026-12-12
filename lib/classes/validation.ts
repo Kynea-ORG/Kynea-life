@@ -291,3 +291,40 @@ export function dbRowToValidationInput(row: DbClassRow, schedules: DbClassSchedu
     }),
   };
 }
+
+/**
+ * Publish validation input for an edit request: what the form actually sends,
+ * falling back to the stored row for whichever fields the request omits.
+ * The wizard posts the whole form, but a partial edit (or an outdated client)
+ * must still be validated against the state that will really be persisted.
+ */
+export function formDataToMergedValidationInput(fd: FormData, row: DbClassRow): ClassValidationInput {
+  const form = formDataToValidationInput(fd);
+  const stored = dbRowToValidationInput(row, row.class_schedules ?? []);
+  const pick = <K extends keyof ClassValidationInput>(key: K, formField: string): ClassValidationInput[K] =>
+    fd.has(formField) ? form[key] : stored[key];
+
+  return {
+    ...stored,
+    ...form,
+    status: pick('status', 'status'),
+    type: pick('type', 'type'),
+    title: pick('title', 'title'),
+    style: pick('style', 'style'),
+    level: pick('level', 'level'),
+    fullDesc: pick('fullDesc', 'fullDesc'),
+    recurrence: pick('recurrence', 'recurrence'),
+    startDate: pick('startDate', 'startDate'),
+    endDate: pick('endDate', 'endDate'),
+    priceType: pick('priceType', 'priceType'),
+    price: pick('price', 'price'),
+    offerPrice: pick('offerPrice', 'offerPrice'),
+    modality: pick('modality', 'modality'),
+    city: pick('city', 'city'),
+    district: pick('district', 'district'),
+    address: pick('address', 'address'),
+    accessLink: pick('accessLink', 'accessLink'),
+    coverImage: pick('coverImage', 'coverImage'),
+    slots: fd.has('timeSlots') ? form.slots : stored.slots,
+  };
+}

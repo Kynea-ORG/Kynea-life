@@ -1067,6 +1067,7 @@
       "rateLimit": "Has alcanzado el límite de creación de clases por hoy (máx. 20 por día). Por favor intenta mañana.",
       "completeRequired": "Completa los campos obligatorios antes de publicar.",
       "classNotFound": "Clase no encontrada",
+      "invalidStatus": "Estado de clase inválido.",
       "createError": "Error al crear clase",
       "attachSchedulesError": "Error al asociar horarios a la clase",
       "verifyPublishError": "Error al verificar publicación",

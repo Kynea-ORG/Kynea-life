@@ -1067,6 +1067,7 @@
       "rateLimit": "You have reached the daily class creation limit (max. 20 per day). Please try again tomorrow.",
       "completeRequired": "Complete the required fields before publishing.",
       "classNotFound": "Class not found",
+      "invalidStatus": "Invalid class status.",
       "createError": "Error creating class",
       "attachSchedulesError": "Error attaching schedules to class",
       "verifyPublishError": "Error verifying publication",
