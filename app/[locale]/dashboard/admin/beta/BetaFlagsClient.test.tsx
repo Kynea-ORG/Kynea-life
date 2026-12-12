@@ -35,6 +35,10 @@ const {
   mockRevokeAccess,
   mockPreviewRoleRevoke,
   mockRevokeRoleAccess,
+  mockFetchFlagSnapshot,
+  mockFetchUserSnapshot,
+  mockFetchTesterSnapshot,
+  mockRefresh,
 } = vi.hoisted(() => ({
   mockUpdateConfig: vi.fn(),
   mockSetUserFlag: vi.fn(),
@@ -46,6 +50,14 @@ const {
   mockRevokeAccess: vi.fn(),
   mockPreviewRoleRevoke: vi.fn(),
   mockRevokeRoleAccess: vi.fn(),
+  mockFetchFlagSnapshot: vi.fn(),
+  mockFetchUserSnapshot: vi.fn(),
+  mockFetchTesterSnapshot: vi.fn(),
+  mockRefresh: vi.fn(),
+}));
+
+vi.mock('@/i18n/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: mockRefresh }),
 }));
 
 vi.mock('@/lib/admin/flagActions', () => ({
@@ -59,6 +71,12 @@ vi.mock('@/lib/admin/flagActions', () => ({
   revokeBookingsAccess: mockRevokeAccess,
   previewRoleBookingsRevocation: mockPreviewRoleRevoke,
   revokeRoleBookingsAccess: mockRevokeRoleAccess,
+}));
+
+vi.mock('@/lib/admin/flagConcurrency', () => ({
+  fetchFlagRowSnapshot: mockFetchFlagSnapshot,
+  fetchUserOverrideSnapshot: mockFetchUserSnapshot,
+  fetchBetaTesterSnapshot: mockFetchTesterSnapshot,
 }));
 
 import BetaFlagsClient from './BetaFlagsClient';
@@ -82,7 +100,7 @@ const INITIAL_FLAG: AdminFeatureFlagItem = {
   betaTestersAutoEnabled: true,
   activeOverridesCount: 0,
   blockedOverridesCount: 0,
-  updatedAt: null,
+  updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
 const INITIAL_USERS: AdminFlagUsersPage = {
@@ -104,6 +122,42 @@ const INITIAL_USERS: AdminFlagUsersPage = {
       id: 'u1',
       name: 'Camila Profe',
       email: 'camila@kynea.dance',
+      role: 'profesor',
+      photoUrl: null,
+      isAdmin: false,
+      isBetaTester: false,
+      overrideEnabled: null,
+      overrideNote: null,
+      overrideUpdatedAt: null,
+      effectiveEnabled: false,
+    },
+  ],
+  total: 2,
+  page: 1,
+  totalPages: 1,
+};
+
+// Dos profesores sin herencia (admin/beta) para probar saves directos y errores
+// sin que el flujo transaccional de KYN-10 intercepte el switch.
+const USERS_WITHOUT_INHERITANCE: AdminFlagUsersPage = {
+  users: [
+    {
+      id: 'u1',
+      name: 'Camila Profe',
+      email: 'camila@kynea.dance',
+      role: 'profesor',
+      photoUrl: null,
+      isAdmin: false,
+      isBetaTester: false,
+      overrideEnabled: null,
+      overrideNote: null,
+      overrideUpdatedAt: null,
+      effectiveEnabled: false,
+    },
+    {
+      id: 'u3',
+      name: 'Diego Profe',
+      email: 'diego@kynea.dance',
       role: 'profesor',
       photoUrl: null,
       isAdmin: false,
@@ -149,13 +203,96 @@ const INITIAL_TESTERS: AdminBetaTestersPage = {
   totalPages: 1,
 };
 
+// "Servidor" en memoria para que el preflight de concurrencia vea lo que las
+// acciones realmente persisten (o lo que otro admin cambió).
+const serverState = {
+  flags: {} as Record<string, {
+    roleModes: { profesor: string; academia: string; alumno: string };
+    adminsAutoEnabled: boolean;
+    betaTestersAutoEnabled: boolean;
+    updatedAt: string | null;
+  }>,
+  overrides: {} as Record<string, {
+    hasOverride: boolean;
+    enabled: boolean | null;
+    updatedAt: string | null;
+  }>,
+  testers: {} as Record<string, boolean>,
+};
+
+let clock = 0;
+const nextTimestamp = () => new Date(Date.UTC(2026, 11, 1, 0, 0, clock++)).toISOString();
+
+const overrideKey = (key: string, userId: string) => `${key}:${userId}`;
+
+const seedServerState = () => {
+  clock = 0;
+  serverState.flags = {
+    bookings: {
+      roleModes: { ...INITIAL_FLAG.roleModes },
+      adminsAutoEnabled: INITIAL_FLAG.adminsAutoEnabled,
+      betaTestersAutoEnabled: INITIAL_FLAG.betaTestersAutoEnabled,
+      updatedAt: INITIAL_FLAG.updatedAt,
+    },
+  };
+  serverState.overrides = {};
+  for (const user of INITIAL_USERS.users) {
+    serverState.overrides[overrideKey('bookings', user.id)] = {
+      hasOverride: user.overrideEnabled !== null,
+      enabled: user.overrideEnabled,
+      updatedAt: user.overrideEnabled === null ? null : nextTimestamp(),
+    };
+  }
+  serverState.testers = Object.fromEntries(
+    INITIAL_TESTERS.users.map((user) => [user.id, user.isBetaTester]),
+  );
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mockUpdateConfig.mockResolvedValue({ ok: true });
-  mockSetUserFlag.mockResolvedValue({ ok: true });
+  seedServerState();
+
+  mockUpdateConfig.mockImplementation(async (input) => {
+    serverState.flags[input.key] = {
+      roleModes: { ...input.roleModes },
+      adminsAutoEnabled: input.adminsAutoEnabled,
+      betaTestersAutoEnabled: input.betaTestersAutoEnabled,
+      updatedAt: nextTimestamp(),
+    };
+    return { ok: true };
+  });
+  mockSetUserFlag.mockImplementation(async ({ key, userId, enabled }) => {
+    serverState.overrides[overrideKey(key, userId)] = {
+      hasOverride: enabled !== null,
+      enabled,
+      updatedAt: enabled === null ? null : nextTimestamp(),
+    };
+    return { ok: true };
+  });
   mockSearchUsers.mockResolvedValue({ ok: true, data: INITIAL_USERS });
   mockSearchBetaTesters.mockResolvedValue({ ok: true, data: INITIAL_TESTERS });
-  mockSetBetaTester.mockResolvedValue({ ok: true });
+  mockSetBetaTester.mockImplementation(async ({ userId, enabled }) => {
+    serverState.testers[userId] = enabled;
+    return { ok: true };
+  });
+  mockFetchFlagSnapshot.mockImplementation(async (key: string) => ({
+    ok: true,
+    data: { ...serverState.flags[key] },
+  }));
+  mockFetchUserSnapshot.mockImplementation(async (key: string, userId: string) => ({
+    ok: true,
+    data: {
+      ...(serverState.overrides[overrideKey(key, userId)] ?? {
+        hasOverride: false,
+        enabled: null,
+        updatedAt: null,
+      }),
+    },
+  }));
+  mockFetchTesterSnapshot.mockImplementation(async (userId: string) => ({
+    ok: true,
+    data: { isBetaTester: Boolean(serverState.testers[userId]) },
+  }));
   mockListBulkUsers.mockResolvedValue({
     ok: true,
     data: [
@@ -207,7 +344,7 @@ beforeEach(() => {
 });
 
 describe('BetaFlagsClient', () => {
-  it('muestra "Acceso por rol" con 3 selectores y deshabilita "Gestionar usuarios" si ningún rol está en Solo elegidos', () => {
+  it('muestra "Acceso por rol" con 3 selectores y deshabilita "Gestionar usuarios" si ningún rol está en Solo elegidos', async () => {
     render(
       <BetaFlagsClient
         initialFlags={[INITIAL_FLAG]}
@@ -226,9 +363,15 @@ describe('BetaFlagsClient', () => {
     expect(acadGroup.getByRole('radio', { name: 'Solo elegidos' }).getAttribute('aria-checked')).toBe('true');
     expect(alumGroup.getByRole('radio', { name: 'Todos' }).getAttribute('aria-checked')).toBe('true');
 
-    // Al pasar Profesor y Academia a Todos (ya no queda ningún rol en Solo elegidos), el modal se deshabilita
+    // Cada switch guarda al instante; hay que esperar a que termine el anterior.
     fireEvent.click(profGroup.getByRole('radio', { name: 'Todos' }));
+    await waitFor(() => {
+      expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+    });
     fireEvent.click(acadGroup.getByRole('radio', { name: 'Todos' }));
+    await waitFor(() => {
+      expect(mockUpdateConfig).toHaveBeenCalledTimes(2);
+    });
 
     expect(screen.getByText('Global')).toBeTruthy();
     expect(screen.getByText('Solo disponible para roles en Solo elegidos')).toBeTruthy();
@@ -254,9 +397,17 @@ describe('BetaFlagsClient', () => {
     expect(within(dialog).getByRole('tab', { name: 'Academias' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Listo' }));
 
-    // Al pasar Alumno a Solo elegidos, aparecen los 3 roles separados en una sola fila
+    // Al pasar Alumno a Solo elegidos (save directo), aparecen los 3 roles.
     const alumGroup = within(screen.getByRole('radiogroup', { name: 'Acceso para Alumno' }));
     fireEvent.click(alumGroup.getByRole('radio', { name: 'Solo elegidos' }));
+    await waitFor(() => {
+      expect(mockUpdateConfig).toHaveBeenCalledWith({
+        key: 'bookings',
+        roleModes: { profesor: 'selected', academia: 'selected', alumno: 'selected' },
+        adminsAutoEnabled: true,
+        betaTestersAutoEnabled: true,
+      });
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
     dialog = screen.getByRole('dialog');
@@ -270,7 +421,7 @@ describe('BetaFlagsClient', () => {
     });
   });
 
-  it('Seleccionar todos y Quitar todos aplican cambios masivos en borrador abarcando todas las páginas y se guardan con Guardar', async () => {
+  it('KYN-11: cada switch guarda con su propia acción y no toca las demás filas', async () => {
     render(
       <BetaFlagsClient
         initialFlags={[INITIAL_FLAG]}
@@ -281,40 +432,140 @@ describe('BetaFlagsClient', () => {
       />,
     );
 
+    // 1) Modo de rol: solo updateFeatureFlagConfig.
+    const alumGroup = within(screen.getByRole('radiogroup', { name: 'Acceso para Alumno' }));
+    fireEvent.click(alumGroup.getByRole('radio', { name: 'Ninguno' }));
+    await waitFor(() => {
+      expect(mockUpdateConfig).toHaveBeenCalledWith({
+        key: 'bookings',
+        roleModes: { profesor: 'selected', academia: 'selected', alumno: 'none' },
+        adminsAutoEnabled: true,
+        betaTestersAutoEnabled: true,
+      });
+    });
+    expect(mockSetUserFlag).not.toHaveBeenCalled();
+    expect(mockSetBetaTester).not.toHaveBeenCalled();
+
+    // 2) Override de usuario: solo setUserFeatureFlag para esa fila.
+    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('switch', { name: /Camila Profe/i }));
+    await waitFor(() => {
+      expect(mockSetUserFlag).toHaveBeenCalledWith({
+        key: 'bookings',
+        userId: 'u1',
+        enabled: true,
+        note: null,
+      });
+    });
+    expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+    expect(mockSetBetaTester).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Listo' }));
+
+    // 3) Pertenencia beta: solo setBetaTester para esa fila.
+    fireEvent.click(screen.getByRole('tab', { name: /Beta testers/i }));
+    fireEvent.click(screen.getByRole('switch', { name: /Camila Profe/i }));
+    await waitFor(() => {
+      expect(mockSetBetaTester).toHaveBeenCalledWith({
+        userId: 'u1',
+        enabled: true,
+        note: null,
+      });
+    });
+    expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+    expect(mockSetUserFlag).toHaveBeenCalledTimes(1);
+  });
+
+  it('KYN-11: si un switch falla, hace rollback y muestra el error solo en esa fila', async () => {
+    mockSetUserFlag.mockImplementationOnce(async () => ({
+      ok: false,
+      error: 'Error remoto',
+    }));
+
+    render(
+      <BetaFlagsClient
+        initialFlags={[INITIAL_FLAG]}
+        initialSelectedKey="bookings"
+        initialUsersPage={USERS_WITHOUT_INHERITANCE}
+        initialBetaTestersPage={INITIAL_TESTERS}
+        initialBetaTestersCount={1}
+      />,
+    );
+
     fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
     const dialog = screen.getByRole('dialog');
 
-    // Seleccionar todos marca u1 y u3 del rol activo (profesor); u2 ya hereda como beta tester
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Seleccionar todos' }));
+    const camila = within(dialog).getByRole('switch', { name: /Camila Profe/i }) as HTMLButtonElement;
+    fireEvent.click(camila);
 
     await waitFor(() => {
-      expect(mockListBulkUsers).toHaveBeenCalledWith({ key: 'bookings', role: 'profesor' });
+      expect(within(dialog).getByRole('alert').textContent).toContain('Error remoto');
+      expect(camila.getAttribute('aria-checked')).toBe('false');
     });
 
-    // Camila (u1) pasa a activa en borrador, y además u3 (página 2) entra al borrador => 2 cambios
-    expect(within(dialog).getByRole('switch', { name: /Camila Profe/i }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('2 cambios sin guardar')).toBeTruthy();
+    // El resto de la tabla sigue operativo: Diego se guarda sin tocar el error de Camila.
+    const diego = within(dialog).getByRole('switch', { name: /Diego Profe/i }) as HTMLButtonElement;
+    fireEvent.click(diego);
 
-    // Ahora apaga puntualmente a Camila (vuelve a su baseline null -> queda solo u3 en borrador)
-    fireEvent.click(within(dialog).getByRole('switch', { name: /Camila Profe/i }));
-    expect(screen.getByText('1 cambio sin guardar')).toBeTruthy();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Listo' }));
-    expect(mockSetUserFlag).not.toHaveBeenCalled();
-
-    // Al pulsar Guardar persiste u3
-    fireEvent.click(screen.getByRole('button', { name: /^Guardar$/i }));
     await waitFor(() => {
-      expect(mockSetUserFlag).toHaveBeenCalledWith({
+      expect(diego.getAttribute('aria-checked')).toBe('true');
+      expect(mockSetUserFlag).toHaveBeenLastCalledWith({
         key: 'bookings',
         userId: 'u3',
         enabled: true,
         note: null,
       });
     });
+    expect(camila.getAttribute('aria-checked')).toBe('false');
+    expect(within(dialog).getByRole('alert').textContent).toContain('Error remoto');
   });
 
-  it('acumula cambios en borrador (roleModes + switches + modal) y Deshacer los descarta', () => {
+  it('KYN-11: conflicto de versión en un override avisa, recarga esa fila y no pisa el cambio ajeno', async () => {
+    mockSearchUsers.mockResolvedValue({ ok: true, data: USERS_WITHOUT_INHERITANCE });
+    // Otro admin ya activó el override de Camila después de que cargáramos la página.
+    serverState.overrides[overrideKey('bookings', 'u1')] = {
+      hasOverride: true,
+      enabled: true,
+      updatedAt: nextTimestamp(),
+    };
+
+    render(
+      <BetaFlagsClient
+        initialFlags={[INITIAL_FLAG]}
+        initialSelectedKey="bookings"
+        initialUsersPage={USERS_WITHOUT_INHERITANCE}
+        initialBetaTestersPage={INITIAL_TESTERS}
+        initialBetaTestersCount={1}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('switch', { name: /Camila Profe/i }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert').textContent).toContain('Otra persona cambió');
+      expect(mockSearchUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'bookings', page: 1 }),
+      );
+    });
+    expect(mockSetUserFlag).not.toHaveBeenCalled();
+    expect(serverState.overrides[overrideKey('bookings', 'u1')].enabled).toBe(true);
+
+    // Las demás filas siguen operativas después del conflicto.
+    fireEvent.click(within(dialog).getByRole('switch', { name: /Diego Profe/i }));
+    await waitFor(() => {
+      expect(serverState.overrides[overrideKey('bookings', 'u3')].enabled).toBe(true);
+    });
+    expect(serverState.overrides[overrideKey('bookings', 'u1')].enabled).toBe(true);
+  });
+
+  it('KYN-11: conflicto de versión en un campo del flag recarga con router.refresh y no reescribe', async () => {
+    // Otro admin cambió Alumno a "Solo elegidos" después de cargar la consola.
+    serverState.flags.bookings.roleModes.alumno = 'selected';
+    serverState.flags.bookings.updatedAt = '2026-12-02T00:00:00.000Z';
+
     render(
       <BetaFlagsClient
         initialFlags={[INITIAL_FLAG]}
@@ -328,19 +579,28 @@ describe('BetaFlagsClient', () => {
     const alumGroup = within(screen.getByRole('radiogroup', { name: 'Acceso para Alumno' }));
     fireEvent.click(alumGroup.getByRole('radio', { name: 'Ninguno' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('switch', { name: /Camila Profe/i }));
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    expect(screen.getByText('2 cambios sin guardar')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
-
-    expect(screen.queryByRole('region', { name: 'Cambios pendientes' })).toBeNull();
-    expect(alumGroup.getByRole('radio', { name: 'Todos' }).getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => {
+      expect(mockRefresh).toHaveBeenCalled();
+      expect(screen.getAllByText(/Otra persona cambió/).length).toBeGreaterThan(0);
+    });
     expect(mockUpdateConfig).not.toHaveBeenCalled();
-    expect(mockSetUserFlag).not.toHaveBeenCalled();
+    expect(alumGroup.getByRole('radio', { name: 'Todos' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('KYN-11: ya no existe el borrador global ni el botón Guardar', () => {
+    render(
+      <BetaFlagsClient
+        initialFlags={[INITIAL_FLAG]}
+        initialSelectedKey="bookings"
+        initialUsersPage={INITIAL_USERS}
+        initialBetaTestersPage={INITIAL_TESTERS}
+        initialBetaTestersCount={1}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /^Guardar$/i })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Cambios pendientes' })).toBeNull();
+    expect(screen.queryByText(/cambios sin guardar/i)).toBeNull();
   });
 
   it('traduce nombre, descripción y tags del flag en inglés', () => {
@@ -381,32 +641,6 @@ describe('BetaFlagsClient', () => {
     expect(screen.getByText('Professores e academias')).toBeTruthy();
     expect(screen.getByText('Gestão de reservas')).toBeTruthy();
     expect(screen.queryByText('Reservas en Kynea')).toBeNull();
-  });
-
-  it('si falla Guardar, muestra alerta y conserva el borrador pendiente', async () => {
-    mockSetUserFlag.mockResolvedValueOnce({ ok: false, error: 'Error remoto' });
-    render(
-      <BetaFlagsClient
-        initialFlags={[INITIAL_FLAG]}
-        initialSelectedKey="bookings"
-        initialUsersPage={INITIAL_USERS}
-        initialBetaTestersPage={INITIAL_TESTERS}
-        initialBetaTestersCount={1}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios' }));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('switch', { name: /Camila Profe/i }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Listo' }));
-
-    expect(screen.getByText('1 con acceso')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Guardar$/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('Error remoto');
-      expect(screen.getByText('1 cambio sin guardar')).toBeTruthy();
-    });
   });
 
   it('KYN-10: revocar a una academia pide previsualización, deshabilita en "Revocando…" y solo apaga al terminar bien', async () => {
@@ -471,8 +705,16 @@ describe('BetaFlagsClient', () => {
       expect(within(dialog).getByRole('status').textContent).toContain('3 clases actualizadas');
     });
 
-    // Reactivación posterior: no dispara previsualización ni revocación, solo borrador para volver a habilitar
+    // Reactivación posterior: no dispara previsualización ni revocación; se guarda directo.
     fireEvent.click(mateoSwitch);
+    await waitFor(() => {
+      expect(mockSetUserFlag).toHaveBeenCalledWith({
+        key: 'bookings',
+        userId: 'u2',
+        enabled: null,
+        note: null,
+      });
+    });
     expect(mockPreviewRevoke).toHaveBeenCalledTimes(1);
     expect(mateoSwitch.getAttribute('aria-checked')).toBe('true');
   });
