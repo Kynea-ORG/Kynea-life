@@ -1,6 +1,7 @@
 'use client';
-import { useSyncExternalStore } from 'react';
-import { CONSENT_EVENT, readConsent, type ConsentChoice } from './consent';
+import { useContext, useSyncExternalStore } from 'react';
+import { AdsConsentContext } from './ads/client-context';
+import { CONSENT_EVENT, readConsent, readConsentCookie, type ConsentChoice } from './consent';
 
 function subscribe(cb: () => void) {
   window.addEventListener(CONSENT_EVENT, cb);
@@ -8,10 +9,16 @@ function subscribe(cb: () => void) {
   return () => { window.removeEventListener(CONSENT_EVENT, cb); window.removeEventListener('storage', cb); };
 }
 
+function getSnapshot(): ConsentChoice | null {
+  // localStorage es la fuente principal; la cookie mantiene el SSR alineado.
+  return readConsent() ?? readConsentCookie();
+}
+
 /**
  * Elección del visitante sobre cookies publicitarias.
- * `undefined` = en SSR (antes de hidratar), `null` = aún no eligió en cliente.
+ * En SSR devuelve la cookie leída por el layout (`null` = aún no eligió).
  */
 export function useAdConsent(): ConsentChoice | null | undefined {
-  return useSyncExternalStore(subscribe, () => readConsent(), () => undefined);
+  const initial = useContext(AdsConsentContext);
+  return useSyncExternalStore(subscribe, getSnapshot, () => initial);
 }

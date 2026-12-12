@@ -45,7 +45,7 @@ export default function ClasesContent({
       academias={academias}
       locationOptions={locationOptions}
       fallbackLocation={fallbackLocation}
-      inFeedSlot={<AdSlot placement="clases_inline" />}
+      inFeedSlot={<AdSlot placement="clases_inline" className="my-4 md:my-2" />}
     />
   );
 }

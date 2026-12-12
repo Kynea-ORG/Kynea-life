@@ -12,6 +12,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import AdSlot from '@/components/ads/AdSlot';
 import { hasAdSpace } from '@/lib/ads/config';
+import { useAdsConfig } from '@/lib/ads/client-context';
 import ClassCard from '@/components/ClassCard';
 import { TopAnnouncementRibbon, BottomSignupRibbon } from '@/components/HomeRibbons';
 import { translateStyleName } from '@/lib/i18n/catalog';
@@ -164,6 +165,7 @@ const MobileCitySearchOverlay = dynamic(
 export default function HomeClient({ recommendedClasses, featuredCategories, initialTeachers, initialAcademias = [], danceStyles, danceStylesWithClasses, stats, userRole, aiSuggestions, womenTeachersClassCount, blogHighlight }: Props) {
   const t = useTranslations('home');
   const locale = useLocale();
+  const adsConfig = useAdsConfig();
   const aiPlaceholders = useMemo(() => t.raw('search.aiPlaceholders') as string[], [t]);
   const classicPlaceholders = useMemo(() => t.raw('search.classicPlaceholders') as string[], [t]);
   const fallbackQuickPrompts = useMemo(() => t.raw('search.aiFallbackPrompts') as string[], [t]);
@@ -1260,9 +1262,9 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
       )}
 
       {/* Espacio publicitario (AdSense) debajo de la última sección, antes del footer. */}
-      {hasAdSpace('home_bottom') && (
-        <div className="max-w-[1200px] mx-auto px-6 py-8">
-          <AdSlot placement="home_bottom" />
+      {hasAdSpace('home_bottom', adsConfig) && (
+        <div className="max-w-[1200px] mx-auto px-6">
+          <AdSlot placement="home_bottom" className="py-8" />
         </div>
       )}
 

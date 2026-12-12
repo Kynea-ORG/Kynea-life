@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import { adsConfig, type AdPlacement } from '@/lib/ads/config';
+import type { AdPlacement } from '@/lib/ads/config';
+import { useAdsConfig } from '@/lib/ads/client-context';
 import { useAdConsent } from '@/lib/useAdConsent';
 
 declare global {
@@ -17,6 +18,7 @@ const MIN_HEIGHT: Record<AdPlacement, number> = {
  * desactivados, si este espacio aún no tiene ID de bloque o si el visitante no aceptó las cookies.
  */
 export default function AdSlot({ placement, className = '' }: { placement: AdPlacement; className?: string }) {
+  const adsConfig = useAdsConfig();
   const consent = useAdConsent();
   const slot = adsConfig.slots[placement];
   const containerRef = useRef<HTMLElement | null>(null);
@@ -24,7 +26,11 @@ export default function AdSlot({ placement, className = '' }: { placement: AdPla
   const show = adsConfig.enabled && !!slot && consent === 'granted';
 
   useEffect(() => {
-    if (!show || pushed.current) return;
+    if (!show) {
+      pushed.current = false;
+      return;
+    }
+    if (pushed.current) return;
     const el = containerRef.current;
     if (!el) return;
 
@@ -78,7 +84,7 @@ export default function AdSlot({ placement, className = '' }: { placement: AdPla
           data-ad-client={adsConfig.client ?? undefined}
           data-ad-slot={slot ?? undefined}
           data-ad-format="auto"
-          data-full-width-responsive="true"
+          data-full-width-responsive={placement === 'blog_index_sidebar' ? 'false' : 'true'}
         />
       </div>
     </aside>

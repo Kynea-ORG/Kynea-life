@@ -3,7 +3,22 @@
     "ariaLabel": "Legal documents",
     "terminos": "Terms & Conditions",
     "terminosPublicacion": "Publishing Rules",
-    "privacidad": "Privacy Policy"
+    "privacidad": "Privacy Policy",
+    "cookies": "Cookie Policy"
+  },
+  "consent": {
+    "ariaLabel": "Advertising cookies",
+    "message": "Kynea shows Google advertising, which uses cookies to choose ads. You can accept or reject them; the platform works the same. More information in our",
+    "policyLabel": "Cookie Policy",
+    "accept": "Accept",
+    "reject": "Reject"
+  },
+  "cookieChoice": {
+    "granted": "You accepted advertising cookies.",
+    "denied": "You rejected advertising cookies.",
+    "none": "You haven't chosen yet.",
+    "accept": "Accept",
+    "reject": "Reject"
   },
   "common": {
     "tocTitle": "Table of contents",
@@ -211,7 +226,7 @@
       },
       "cookies": {
         "title": "13. Cookies and tracking technologies",
-        "p1": "We use essential cookies to keep you signed in, remember your language preference (NEXT_LOCALE), and analytics tools to improve the user experience. If you accept advertising cookies, we also use Google AdSense to show ads on the blog and the class listing; you can change your choice in the Cookie Policy."
+        "p1": "We use essential cookies to keep you signed in, remember your language preference (NEXT_LOCALE), and analytics tools to improve the user experience. If you accept advertising cookies, we also use Google AdSense to show ads on the home page, the blog, and the class listing; you can change your choice in the Cookie Policy."
       },
       "mayores-edad": {
         "title": "14. Age requirements",
