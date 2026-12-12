@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BOOKING_AUTO_CLOSE_HOURS, limaToDate, pickInitialSchedule } from '@/lib/bookings/dates';
+import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { createBookingActionToken } from '@/lib/bookings/tokens';
 import { buildBookingEmailPayload, enqueueEmail } from './outbox';
 import { BOOKING_EMAIL_SELECT } from './reminders';
@@ -10,7 +11,11 @@ const VALID_REMINDER_HOURS = new Set([1, 2, 4, 12, 24, 48]);
  * Encola el correo `booking_approved` al alumno cuando el profesor confirma su solicitud.
  * Mejor esfuerzo: nunca lanza.
  */
-export async function enqueueBookingApprovedEmail(admin: SupabaseClient, bookingId: string): Promise<boolean> {
+export async function enqueueBookingApprovedEmail(
+  admin: SupabaseClient,
+  bookingId: string,
+  locale: AppLocale = DEFAULT_LOCALE,
+): Promise<boolean> {
   try {
     const { data: row } = await admin
       .from('bookings')
@@ -28,7 +33,7 @@ export async function enqueueBookingApprovedEmail(admin: SupabaseClient, booking
     if (!to) return false;
 
     const payload = {
-      ...buildBookingEmailPayload(typed),
+      ...buildBookingEmailPayload(typed, locale),
       teacherName: typed.class.teacher?.name ?? undefined,
     };
     return await enqueueEmail(admin, {
@@ -291,6 +296,7 @@ export async function processPendingConfirmations(
         to,
         template: 'teacher_pending_reminder',
         payload: {
+          locale: DEFAULT_LOCALE,
           kind: g.kind,
           classTitle: g.classTitle,
           modality: g.modality,

@@ -40,12 +40,12 @@ export async function submitBookingTokenAction(
   }
 
   if (result.outcome === 'confirmed') {
-    await enqueueBookingApprovedEmail(admin, result.bookingId);
+    await enqueueBookingApprovedEmail(admin, result.bookingId, locale);
     after(async () => {
       try { await dispatchOutbox(createAdminClient(), 10); } catch (err) { console.error('[tokenAction dispatch]', err); }
     });
   } else if (result.outcome === 'released') {
-    await enqueueCancellationEmails(admin, [result.bookingId], result.teacherId);
+    await enqueueCancellationEmails(admin, [result.bookingId], result.teacherId, locale);
     after(async () => {
       try { await dispatchOutbox(createAdminClient(), 10); } catch (err) { console.error('[tokenAction dispatch]', err); }
     });

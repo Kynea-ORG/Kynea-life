@@ -1502,6 +1502,17 @@
     "saveConfigError": "Error al guardar configuración.",
     "saveOverrideError": "Error al guardar override.",
     "loadTestersError": "No se pudo cargar beta testers.",
+    "flags": {
+      "bookings": {
+        "name": "Reservas en Kynea",
+        "description": "Activar y gestionar reservas en clases.",
+        "tags": {
+          "0": "Profesores y academias",
+          "1": "Gestión de reservas",
+          "2": "Abierto a alumnos"
+        }
+      }
+    },
     "unsavedShort": "Sin guardar"
   },
   "skeletons": {

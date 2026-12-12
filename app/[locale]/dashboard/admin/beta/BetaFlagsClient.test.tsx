@@ -3,10 +3,23 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import esDashboard from '@/messages/es/dashboard.json';
+import enDashboard from '@/messages/en/dashboard.json';
+import ptDashboard from '@/messages/pt/dashboard.json';
 
 const render = (ui: React.ReactElement) =>
   rtlRender(
     <NextIntlClientProvider locale="es" messages={{ dashboard: esDashboard }}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+
+const renderIn = (
+  locale: 'en' | 'pt',
+  messages: typeof enDashboard,
+  ui: React.ReactElement,
+) =>
+  rtlRender(
+    <NextIntlClientProvider locale={locale} messages={{ dashboard: messages }}>
       {ui}
     </NextIntlClientProvider>,
   );
@@ -276,6 +289,46 @@ describe('BetaFlagsClient', () => {
     expect(profGroup.getByRole('radio', { name: 'Solo elegidos' }).getAttribute('aria-checked')).toBe('true');
     expect(mockUpdateConfig).not.toHaveBeenCalled();
     expect(mockSetUserFlag).not.toHaveBeenCalled();
+  });
+
+  it('traduce nombre, descripción y tags del flag en inglés', () => {
+    renderIn(
+      'en',
+      enDashboard,
+      <BetaFlagsClient
+        initialFlags={[INITIAL_FLAG]}
+        initialSelectedKey="bookings"
+        initialUsersPage={INITIAL_USERS}
+        initialBetaTestersPage={INITIAL_TESTERS}
+        initialBetaTestersCount={1}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Bookings on Kynea' })).toBeTruthy();
+    expect(screen.getByText('Enable and manage class bookings.')).toBeTruthy();
+    expect(screen.getByText('Teachers and academies')).toBeTruthy();
+    expect(screen.getByText('Booking management')).toBeTruthy();
+    expect(screen.queryByText('Reservas en Kynea')).toBeNull();
+  });
+
+  it('traduce nombre, descripción y tags del flag en portugués', () => {
+    renderIn(
+      'pt',
+      ptDashboard,
+      <BetaFlagsClient
+        initialFlags={[INITIAL_FLAG]}
+        initialSelectedKey="bookings"
+        initialUsersPage={INITIAL_USERS}
+        initialBetaTestersPage={INITIAL_TESTERS}
+        initialBetaTestersCount={1}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Reservas na Kynea' })).toBeTruthy();
+    expect(screen.getByText('Ative e gerencie reservas em aulas.')).toBeTruthy();
+    expect(screen.getByText('Professores e academias')).toBeTruthy();
+    expect(screen.getByText('Gestão de reservas')).toBeTruthy();
+    expect(screen.queryByText('Reservas en Kynea')).toBeNull();
   });
 
   it('si falla Guardar, muestra alerta y conserva el borrador pendiente', async () => {

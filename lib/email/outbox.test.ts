@@ -71,6 +71,12 @@ describe('buildBookingEmailPayload', () => {
     expect(p).toMatchObject({ date: '2026-12-02', startTime: '19:00', endTime: '20:30' });
   });
 
+  it('propaga el locale al payload y usa español por defecto', () => {
+    expect(buildBookingEmailPayload(row).locale).toBe('es');
+    expect(buildBookingEmailPayload(row, 'en').locale).toBe('en');
+    expect(buildBookingEmailPayload(row, 'pt').locale).toBe('pt');
+  });
+
   it('tolera una clase online sin sede y omite mapsUrl', () => {
     const p = buildBookingEmailPayload({ ...row, class: { ...row.class, modality: 'Online', venue: null } });
     expect(p.venueName).toBeUndefined();

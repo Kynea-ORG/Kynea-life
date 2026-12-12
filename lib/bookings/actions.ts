@@ -14,6 +14,7 @@ import { extractSocialHandle } from '@/lib/utils';
 import { assertFeatureFlag } from '@/lib/flags/server';
 import { tServerError } from '@/lib/i18n/actionErrors';
 import { getActionLocale } from '@/lib/i18n/actionLocale';
+import type { AppLocale } from '@/i18n/routing';
 import { parseBookingError } from './errors';
 import { fetchClassSessions } from './queries';
 import { createBookingActionToken } from './tokens';
@@ -62,6 +63,7 @@ function revalidateBookings() {
 async function enqueueBookingEmails(
   bookingIds: string[],
   student: { id: string; email?: string | null },
+  locale: AppLocale,
 ): Promise<BookingStatus | undefined> {
   if (bookingIds.length === 0) return undefined;
   let detectedStatus: BookingStatus | undefined;
@@ -97,7 +99,7 @@ async function enqueueBookingEmails(
           detectedStatus = isPending ? 'pending_confirmation' : 'confirmed';
         }
         const teacherName = typed.class.teacher?.name ?? undefined;
-        const payload = { ...buildBookingEmailPayload(typed), teacherName };
+        const payload = { ...buildBookingEmailPayload(typed, locale), teacherName };
 
         await enqueueEmail(admin, {
           to: student.email ?? '',
@@ -166,6 +168,7 @@ export async function reserveBooking(input: {
   const supabase = await createClient();
   const user = await requireUser(supabase);
   await assertFeatureFlag('bookings');
+  const locale = await getActionLocale();
 
   const { success } = await checkRateLimit(bookingRateLimiter, user.id);
   if (!success) return { ok: false, error: await bookingError('RATE_LIMITED') };
@@ -188,7 +191,7 @@ export async function reserveBooking(input: {
     const bookingIds = Array.isArray(data) ? (data as string[]) : [];
     if (error || bookingIds.length === 0) return { ok: false, error: await bookingError(error) };
 
-    const status = await enqueueBookingEmails(bookingIds, user);
+    const status = await enqueueBookingEmails(bookingIds, user, locale);
     revalidateBookings();
     return { ok: true, data: { bookingId: bookingIds[0], bookingIds, ...(status ? { status } : {}) } };
   }
@@ -205,7 +208,7 @@ export async function reserveBooking(input: {
   if (error || !data) return { ok: false, error: await bookingError(error) };
 
   const bookingId = data as string;
-  const status = await enqueueBookingEmails([bookingId], user);
+  const status = await enqueueBookingEmails([bookingId], user, locale);
   revalidateBookings();
   return { ok: true, data: { bookingId, ...(status ? { status } : {}) } };
 }
@@ -214,6 +217,7 @@ export async function confirmBooking(bookingId: string): Promise<BookingActionRe
   const supabase = await createClient();
   await requireUser(supabase);
   await assertFeatureFlag('bookings');
+  const locale = await getActionLocale();
 
   const { data, error } = await supabase.rpc('confirm_booking', { p_booking_id: bookingId });
   if (error) return { ok: false, error: await bookingError(error) };
@@ -221,7 +225,7 @@ export async function confirmBooking(bookingId: string): Promise<BookingActionRe
   // Solo encola correo de aprobación si realmente transicionó desde pending_confirmation.
   if (data === true) {
     try {
-      await enqueueBookingApprovedEmail(createAdminClient(), bookingId);
+      await enqueueBookingApprovedEmail(createAdminClient(), bookingId, locale);
       dispatchAfterResponse(10);
     } catch (err) {
       console.error('[confirmBooking] correo de aprobación', err);
@@ -234,12 +238,13 @@ export async function confirmBooking(bookingId: string): Promise<BookingActionRe
 export async function cancelBooking(bookingId: string, reason?: string): Promise<BookingActionResult> {
   const supabase = await createClient();
   const user = await requireUser(supabase);
+  const locale = await getActionLocale();
 
   const { error } = await supabase.rpc('cancel_booking', { p_booking_id: bookingId, p_reason: reason ?? null });
   if (error) return { ok: false, error: await bookingError(error) };
 
   try {
-    await enqueueCancellationEmails(createAdminClient(), [bookingId], user.id);
+    await enqueueCancellationEmails(createAdminClient(), [bookingId], user.id, locale);
     dispatchAfterResponse(25);
   } catch (err) {
     console.error('[cancelBooking] correos de cancelación', err);
@@ -311,6 +316,7 @@ export async function cancelClassSession(
   const supabase = await createClient();
   const user = await requireUser(supabase);
   await assertFeatureFlag('bookings');
+  const locale = await getActionLocale();
 
   // La RPC cancela atómicamente y devuelve los booking_id efectivamente cancelados (migración 74).
   const { data, error } = await supabase.rpc('cancel_class_session', { p_session_id: sessionId, p_reason: reason ?? null });
@@ -319,7 +325,7 @@ export async function cancelClassSession(
   const affected = Array.isArray(data) ? (data as string[]) : [];
   if (affected.length > 0) {
     try {
-      await enqueueCancellationEmails(createAdminClient(), affected, user.id);
+      await enqueueCancellationEmails(createAdminClient(), affected, user.id, locale);
       dispatchAfterResponse(Math.max(25, affected.length));
     } catch (err) {
       console.error('[cancelClassSession] correos de cancelación', err);
