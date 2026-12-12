@@ -8,6 +8,7 @@ import { InstagramIcon, TikTokIcon, YouTubeIcon } from '@/components/icons/Socia
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ContactModal from '@/components/ContactModal';
+import BookingCta from '@/components/booking/BookingCta';
 import MapPreview from '@/components/MapPreview';
 import { buildWhatsAppMessage, buildExpiredWhatsAppMessage, buildGoogleMapsUrl, buildInstagramUrl, buildTikTokUrl, buildYouTubeUrl, formatSocialHandle, getProfileUrl, resolveExternalWhatsAppUrl, resolveExternalInstagramUrl } from '@/lib/utils';
 import { formatLocalizedFriendlyDate, formatLocalizedPrice, formatLocalizedTimeSlots, translateClassType, translateLevel, translateModality, translateStyleName } from '@/lib/i18n/catalog';
@@ -39,7 +40,17 @@ function triggerContactIncrement(classId: string) {
 }
 
 /** Desktop (≥ lg): rediseño actual. En mobile se muestra ClaseDetailMobileLegacy. */
-export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
+export function ClaseDetailDesktop({
+  cls,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+  resolvedBookingsAccess,
+}: {
+  cls: DanceClass;
+  bookingsOpenForStudents?: boolean;
+  bookingsDisabled?: boolean;
+  resolvedBookingsAccess?: boolean;
+}) {
   const router = useRouter();
   const locale = useLocale();
   const messages = useMessages();
@@ -60,7 +71,8 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const [showContact, setShowContact] = useState(false);
   const [contactType, setContactType] = useState<'whatsapp' | 'instagram'>('whatsapp');
   const { saved, toggleSave } = useSavedClass({ cls, requireAuth: true });
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, user } = useAuth();
+  const isOwnClass = Boolean(user?.id && cls.teacher.id && user.id === cls.teacher.id);
   const [activeImg, setActiveImg] = useState(0);
   const [justContacted, setJustContacted] = useState<'whatsapp' | 'instagram' | null>(null);
   const [copied, setCopied] = useState(false);
@@ -166,6 +178,12 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   const images = [cls.coverImage, ...(cls.gallery || [])].filter(Boolean);
   const spotsLeft = cls.availableSpots;
   const isFullyBooked = spotsLeft === 0;
+  const canShowBookingCta = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : isLoggedIn && Boolean(resolvedBookingsAccess);
+  const disableContactForFull = !isExpired && isFullyBooked && !(cls.bookingMode === 'class' && canShowBookingCta);
   const mapsHref = buildGoogleMapsUrl({ placeId: cls.placeId, lat: cls.lat, lng: cls.lng, address: cls.address });
   const hasCoords = cls.lat != null && cls.lng != null;
 
@@ -787,33 +805,42 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
                     </>
                   ) : (
                     <>
+                      <BookingCta
+                        cls={cls}
+                        isLoggedIn={isLoggedIn}
+                        isOwnClass={isOwnClass}
+                        variant="sidebar"
+                        bookingsOpenForStudents={bookingsOpenForStudents}
+                        bookingsDisabled={bookingsDisabled}
+                        resolvedBookingsAccess={resolvedBookingsAccess}
+                      />
                       {showWa && (
                         <button
                           onClick={handleWhatsAppClick}
-                          disabled={!isExpired && isFullyBooked}
+                          disabled={disableContactForFull}
                           className={`w-full flex items-center justify-center gap-2 font-bold py-3.5 rounded-btn transition-[background-color,border-color] active:scale-[0.97] text-[15px] border-2 ${
-                            !isExpired && isFullyBooked
+                            disableContactForFull
                               ? 'bg-neutral-100 border-neutral-100 text-neutral-400 cursor-not-allowed'
                               : 'bg-whatsapp border-whatsapp hover:bg-whatsapp-dark hover:border-whatsapp-dark text-white'
                           }`}
                         >
                           {justContacted === 'whatsapp' ? <Check className="w-4 h-4 animate-fade-in" /> : <MessageCircle className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}
+                          {disableContactForFull ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}
                         </button>
                       )}
 
                       {showIg && (
                         <button
                           onClick={handleInstagramClick}
-                          disabled={!isExpired && isFullyBooked}
+                          disabled={disableContactForFull}
                           className={`w-full flex items-center justify-center gap-2 font-bold py-3.5 rounded-btn transition-[background-color,border-color] active:scale-[0.97] text-[15px] border-2 ${
-                            !isExpired && isFullyBooked
+                            disableContactForFull
                               ? 'bg-neutral-100 border-neutral-100 text-neutral-400 cursor-not-allowed'
                               : 'bg-instagram border-instagram hover:bg-instagram-dark hover:border-instagram-dark text-white'
                           }`}
                         >
                           {justContacted === 'instagram' ? <Check className="w-4 h-4 animate-fade-in" /> : <InstagramIcon className="w-4 h-4" />}
-                          {!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}
+                          {disableContactForFull ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}
                         </button>
                       )}
                     </>
@@ -914,28 +941,37 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
             </>
           ) : (
             <>
+              <BookingCta
+                cls={cls}
+                isLoggedIn={isLoggedIn}
+                isOwnClass={isOwnClass}
+                variant="bar"
+                bookingsOpenForStudents={bookingsOpenForStudents}
+                bookingsDisabled={bookingsDisabled}
+                resolvedBookingsAccess={resolvedBookingsAccess}
+              />
               {showWa && (
                 <button
                   onClick={handleWhatsAppClick}
-                  disabled={!isExpired && isFullyBooked}
+                  disabled={disableContactForFull}
                   className={`flex-1 flex items-center justify-center gap-2 font-bold py-3 px-3 rounded-btn text-[14px] transition-colors active:scale-[0.97] ${
-                    !isExpired && isFullyBooked ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed' : 'bg-whatsapp hover:bg-whatsapp-dark text-white'
+                    disableContactForFull ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed' : 'bg-whatsapp hover:bg-whatsapp-dark text-white'
                   }`}
                 >
                   {justContacted === 'whatsapp' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}</span>
+                  <span className="truncate">{disableContactForFull ? t('status.noSpots') : justContacted === 'whatsapp' ? t('status.opening') : 'WhatsApp'}</span>
                 </button>
               )}
               {showIg && (
                 <button
                   onClick={handleInstagramClick}
-                  disabled={!isExpired && isFullyBooked}
+                  disabled={disableContactForFull}
                   className={`flex-1 flex items-center justify-center gap-2 font-bold py-3 px-3 rounded-btn text-[14px] transition-colors active:scale-[0.97] ${
-                    !isExpired && isFullyBooked ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed' : 'bg-instagram hover:bg-instagram-dark text-white'
+                    disableContactForFull ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed' : 'bg-instagram hover:bg-instagram-dark text-white'
                   }`}
                 >
                   {justContacted === 'instagram' ? <Check className="w-4 h-4 shrink-0 animate-fade-in" /> : <InstagramIcon className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{!isExpired && isFullyBooked ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}</span>
+                  <span className="truncate">{disableContactForFull ? t('status.noSpots') : justContacted === 'instagram' ? t('status.opening') : 'Instagram'}</span>
                 </button>
               )}
             </>
@@ -964,11 +1000,75 @@ export function ClaseDetailDesktop({ cls }: { cls: DanceClass }) {
   );
 }
 
-export default function ClaseDetailClient({ cls }: { cls: DanceClass }) {
+export default function ClaseDetailClient({
+  cls,
+  bookingsOpenForStudents = true,
+  bookingsDisabled = false,
+}: {
+  cls: DanceClass;
+  bookingsOpenForStudents?: boolean;
+  bookingsDisabled?: boolean;
+}) {
+  const { isLoggedIn, user } = useAuth();
+  const [checkedUserId, setCheckedUserId] = useState<string | null>(null);
+  const [checkedAccess, setCheckedAccess] = useState(false);
+
+  const needsClientCheck =
+    !bookingsDisabled &&
+    !bookingsOpenForStudents &&
+    isLoggedIn &&
+    Boolean(user?.id) &&
+    Boolean(cls.bookingMode && cls.bookingMode !== 'none');
+
+  useEffect(() => {
+    if (!needsClientCheck || !user?.id) return;
+    let cancelled = false;
+    const uid = user.id;
+    createClient()
+      .rpc('has_feature_flag', { p_flag_key: 'bookings' })
+      .then(
+        ({ data, error }) => {
+          if (!cancelled) {
+            setCheckedUserId(uid);
+            setCheckedAccess(!error && data === true);
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setCheckedUserId(uid);
+            setCheckedAccess(false);
+          }
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [needsClientCheck, user?.id]);
+
+  const resolvedBookingsAccess = bookingsDisabled
+    ? false
+    : bookingsOpenForStudents
+      ? true
+      : !isLoggedIn || !user?.id
+        ? false
+        : checkedUserId === user.id
+          ? checkedAccess
+          : false;
+
   return (
     <>
-      <ClaseDetailMobileLegacy cls={cls} />
-      <ClaseDetailDesktop cls={cls} />
+      <ClaseDetailMobileLegacy
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+        resolvedBookingsAccess={resolvedBookingsAccess}
+      />
+      <ClaseDetailDesktop
+        cls={cls}
+        bookingsOpenForStudents={bookingsOpenForStudents}
+        bookingsDisabled={bookingsDisabled}
+        resolvedBookingsAccess={resolvedBookingsAccess}
+      />
     </>
   );
 }

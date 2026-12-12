@@ -29,6 +29,7 @@ import YearMonthPicker from './YearMonthPicker';
 import AssignableProfileSelect from './AssignableProfileSelect';
 import { limaToday, parseSeriesMonths } from '@/lib/classes/series';
 import { slugifyTitle, sanitizeSlugInput } from '@/lib/classes/slug';
+import { useFeatureFlag } from '@/components/FeatureFlagsProvider';
 
 // Maps a validator field name to the wizard step where it's editable, so a
 // blocked publish attempt can jump the user straight to the offending step.
@@ -72,6 +73,9 @@ function buildInitialForm(editClass: DanceClass | null) {
       offerPrice: '',
       currency: 'PEN',
       maxSpots: '',
+      bookingMode: 'none',
+      cancellationPolicy: 'moderada',
+      reminderHoursBefore: '24',
       contactMode: 'whatsapp',
       modality: 'Presencial',
       city: 'Lima',
@@ -118,6 +122,9 @@ function buildInitialForm(editClass: DanceClass | null) {
     offerPrice: editClass.offerPrice ? String(editClass.offerPrice) : '',
     currency: editClass.currency ?? 'PEN',
     maxSpots: editClass.maxSpots ? String(editClass.maxSpots) : '',
+    bookingMode: editClass.bookingMode ?? 'none',
+    cancellationPolicy: editClass.cancellationPolicy ?? 'moderada',
+    reminderHoursBefore: String(editClass.reminderHoursBefore ?? 24),
     contactMode: editClass.contactMode ?? 'whatsapp',
     modality: editClass.modality ?? 'Presencial',
     city: editClass.city ?? 'Lima',
@@ -279,6 +286,7 @@ export default function CrearClaseForm({
   );
 
   const [form, setForm] = useState(() => buildInitialForm(editClass));
+  const canConfigureBookings = useFeatureFlag('bookings');
 
   const set = (k: keyof typeof form, v: unknown) => setForm(f => ({ ...f, [k]: v }));
 
@@ -377,6 +385,14 @@ export default function CrearClaseForm({
         fd.set('offerPrice', form.offerPrice);
         fd.set('currency', form.currency);
         fd.set('maxSpots', form.maxSpots);
+        const effectiveBookingMode = (isSuperuser && form.superuserMode === 'external')
+          ? 'none'
+          : form.bookingMode === 'session' && form.recurrence === 'unica'
+            ? 'class'
+            : form.bookingMode;
+        fd.set('bookingMode', effectiveBookingMode);
+        fd.set('cancellationPolicy', form.cancellationPolicy);
+        fd.set('reminderHoursBefore', form.reminderHoursBefore);
         fd.set('modality', form.modality);
         fd.set('city', form.city);
         fd.set('district', form.district);
@@ -855,6 +871,7 @@ export default function CrearClaseForm({
             <Pill key={opt.value} active={form.recurrence === opt.value} disabled={opt.disabled} badge={opt.badge} onClick={() => {
               if (opt.disabled || form.recurrence === opt.value) return;
               set('recurrence', opt.value);
+              if (opt.value === 'unica' && form.bookingMode === 'session') set('bookingMode', 'class');
               setSlots([{ days: [], startTime: '19:00', endTime: '20:30' }]);
             }}>
               {opt.label}
@@ -1275,6 +1292,75 @@ export default function CrearClaseForm({
               <p className="col-span-2 text-[11px] text-neutral-400 -mt-1">{t('step2.offerPriceHint')}</p>
             )}
           </div>
+
+          {canConfigureBookings && !(isSuperuser && form.superuserMode === 'external') && (
+            <div className="border border-neutral-200 rounded-xl p-3.5 sm:p-4 space-y-3">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">{t('booking.title')}</p>
+                <p className="text-[11px] text-neutral-600 mt-0.5">{t('booking.help')}</p>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2">
+                {([
+                  { value: 'none', label: t('booking.modeNone'), desc: t('booking.modeNoneDesc') },
+                  { value: 'class', label: t('booking.modeClass'), desc: t('booking.modeClassDesc') },
+                  ...(form.recurrence !== 'unica'
+                    ? [{ value: 'session', label: t('booking.modeSession'), desc: t('booking.modeSessionDesc') }]
+                    : []),
+                ] as { value: string; label: string; desc: string }[]).map(opt => (
+                  <label key={opt.value}
+                    className={`flex items-start gap-2 px-3 py-2.5 rounded-xl border-2 cursor-pointer transition-[border-color,background-color] ${
+                      form.bookingMode === opt.value ? 'border-primary bg-primary-bg' : 'border-neutral-200 hover:bg-neutral-50'
+                    }`}>
+                    <input type="radio" name="bookingMode" value={opt.value}
+                      checked={form.bookingMode === opt.value} onChange={() => set('bookingMode', opt.value)}
+                      className="accent-primary shrink-0 mt-0.5" />
+                    <span>
+                      <span className="block text-[13px] font-bold text-neutral-900 leading-tight">{opt.label}</span>
+                      <span className="block text-[11px] text-neutral-600 leading-snug mt-0.5">{opt.desc}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {form.bookingMode !== 'none' && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <FieldLabel>{t('booking.policyLabel')}</FieldLabel>
+                    <NativeSelect value={form.cancellationPolicy}
+                      onChange={e => set('cancellationPolicy', e.target.value)}>
+                      <option value="flexible">{t('booking.policyFlexible')}</option>
+                      <option value="moderada">{t('booking.policyModerate')}</option>
+                      <option value="estricta">{t('booking.policyStrict')}</option>
+                    </NativeSelect>
+                  </div>
+                  <div>
+                    <FieldLabel>{t('booking.reminderLabel')}</FieldLabel>
+                    {form.priceType === 'Gratis' ? (
+                      <p className="text-xs text-neutral-600 bg-neutral-50 border border-neutral-200 rounded-btn px-3 py-2.5">
+                        {t('booking.freeInstant')}
+                      </p>
+                    ) : (
+                      <>
+                        <NativeSelect value={form.reminderHoursBefore}
+                          onChange={e => set('reminderHoursBefore', e.target.value)}>
+                          <option value="48">{t('booking.reminder48')}</option>
+                          <option value="24">{t('booking.reminder24')}</option>
+                          <option value="12">{t('booking.reminder12')}</option>
+                          <option value="4">{t('booking.reminder4')}</option>
+                          <option value="2">{t('booking.reminder2')}</option>
+                          <option value="1">{t('booking.reminder1')}</option>
+                        </NativeSelect>
+                        <p className="text-[11px] text-neutral-500 mt-1">{t('booking.reminderHelp')}</p>
+                      </>
+                    )}
+                  </div>
+                  {!form.maxSpots && (
+                    <p className="sm:col-span-2 text-xs text-red">{t('booking.spotsRequired')}</p>
+                  )}
+                  {fieldErrors.maxSpots && <p className="sm:col-span-2 text-xs text-red">{fieldErrors.maxSpots}</p>}
+                </div>
+              )}
+            </div>
+          )}
 
           {isSuperuser && form.superuserMode === 'external' ? (
             <div className="border border-neutral-200 rounded-xl p-3 space-y-1">
