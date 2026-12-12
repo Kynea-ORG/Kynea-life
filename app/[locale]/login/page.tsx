@@ -10,6 +10,7 @@ import GoogleIcon from '@/components/GoogleIcon';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
 import { redirectByRole } from '@/lib/auth/redirectByRole';
+import { requestPasswordReset } from '@/lib/auth/actions';
 import { useFunFocusBackground } from '@/lib/hooks/useFunFocusBackground';
 import { safeRedirectPath } from '@/lib/utils';
 import { stripLocaleFromPath } from '@/lib/i18n/paths';
@@ -104,25 +105,20 @@ function LoginPageContent() {
     if (resetCooldown > 0 || resetLoading) return;
     setResetError('');
     setResetLoading(true);
-    const supabase = createClient();
 
-    // Check signup provider before sending reset email —
-    // accounts created with Google don't have a password to reset.
-    const { data: provider } = await supabase.rpc('email_signup_provider', { p_email: resetEmail });
-    if (provider === 'google') {
-      setResetError(t('errors.googleAccountReset'));
+    const result = await requestPasswordReset(resetEmail, locale);
+    if (!result.ok) {
+      if (result.error === 'rate_limit') {
+        setResetError(t('errors.rateLimit'));
+      } else if (result.error === 'invalid_email') {
+        setResetError(t('errors.invalidEmail'));
+      } else {
+        setResetError(t('errors.resetSendError'));
+      }
       setResetLoading(false);
       return;
     }
 
-    const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password&locale=${locale}`,
-    });
-    if (error) {
-      setResetError(t('errors.resetSendError'));
-      setResetLoading(false);
-      return;
-    }
     setResetSent(true);
     const until = Date.now() + 60000;
     sessionStorage.setItem('kynea_reset_until', String(until));
@@ -178,6 +174,9 @@ function LoginPageContent() {
                   <p className="text-[15px] font-semibold text-neutral-900 text-center">{t('login.resetSentTitle')}</p>
                   <p className="text-[13px] text-neutral-600 text-center">
                     {t('login.resetSentPrefix')} <span className="font-semibold text-neutral-700">{resetEmail}</span> {t('login.resetSentSuffix')}
+                  </p>
+                  <p className="text-[12px] text-neutral-500 text-center">
+                    {t('login.googleHint')}
                   </p>
                   <button
                     type="button"
