@@ -1,5 +1,5 @@
 // lib/search/catalogSignals.test.ts
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   computeCatalogSignals,
   buildAiSuggestions,
@@ -10,10 +10,28 @@ import {
   fetchDailySuggestionsFromDb,
   saveDailySuggestionsToDb,
   generateCatalogAiSuggestions,
+  getHomeCatalogAiSuggestions,
+  refreshCatalogAiSuggestions,
+  buildLocalCatalogAiSuggestions,
+  resetCatalogRefreshStateForTesting,
+  REFRESH_FAILURE_BACKOFF_MS,
 } from './catalogSignals';
 import { getValidClassBadges } from '@/lib/ai/badges';
 import type { DanceClass } from '@/lib/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
+
+const { mockGenerateDaySuggestions, mockCreateAdminClient } = vi.hoisted(() => ({
+  mockGenerateDaySuggestions: vi.fn(),
+  mockCreateAdminClient: vi.fn(),
+}));
+
+vi.mock('@/lib/ai/gateway', () => ({
+  generateDynamicDaySuggestions: mockGenerateDaySuggestions,
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: mockCreateAdminClient,
+}));
 
 function cls(over: Partial<DanceClass> & { id: string }): DanceClass {
   return {
@@ -352,5 +370,136 @@ describe('daily_search_suggestions db integration', () => {
     });
     const enRes = await fetchDailySuggestionsFromDb(mockClient, '2026-10-12', 'Lima', 10, 'en');
     expect(enRes).toBeNull();
+  });
+});
+
+describe('Home sin bloquear el SSR esperando al LLM (KYN-6)', () => {
+  const homeClasses = [
+    cls({ id: 'h1', style: 'Salsa', level: 'Principiante', district: 'Miraflores', timeSlots: [] }),
+    cls({ id: 'h2', style: 'Bachata', level: 'Intermedio', district: 'Lince', timeSlots: [] }),
+  ];
+  const options = { city: 'Lima', hour: 10, locale: 'es' as const };
+
+  function mockSupabase(
+    row: { quick_prompts: string[]; placeholders: string[] } | null,
+    saveError: { message: string } | null = null,
+  ) {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const queryObj = { eq: vi.fn(), maybeSingle };
+    queryObj.eq.mockReturnValue(queryObj);
+    const from = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue(queryObj) });
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+    // El guardado en background usa service_role porque la RPC está restringida.
+    const adminRpc = vi.fn().mockResolvedValue({ data: null, error: saveError });
+    mockCreateAdminClient.mockReturnValue({ rpc: adminRpc });
+
+    return { client: { from, rpc } as unknown as SupabaseClient, rpc, adminRpc };
+  }
+
+  beforeEach(() => {
+    mockGenerateDaySuggestions.mockReset();
+    mockCreateAdminClient.mockReset();
+    resetCatalogRefreshStateForTesting();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    resetCatalogRefreshStateForTesting();
+  });
+
+  it('cache hit: sirve la fila del día sin llamar al LLM ni escribir', async () => {
+    const { client, rpc, adminRpc } = mockSupabase({
+      quick_prompts: ['🕺 Salsa desde caché'],
+      placeholders: ['Placeholder caché'],
+    });
+
+    const res = await getHomeCatalogAiSuggestions(homeClasses, client, options);
+
+    expect(res.source).toBe('cache');
+    expect(res.suggestions.quickPrompts).toEqual(['🕺 Salsa desde caché']);
+    expect(mockGenerateDaySuggestions).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(adminRpc).not.toHaveBeenCalled();
+  });
+
+  it('cache miss: responde de inmediato con fallback local, sin LLM ni escritura', async () => {
+    const { client, rpc, adminRpc } = mockSupabase(null);
+
+    const res = await getHomeCatalogAiSuggestions(homeClasses, client, options);
+
+    expect(res.source).toBe('local');
+    expect(res.suggestions.quickPrompts.length).toBeGreaterThan(0);
+    expect(res.suggestions.quickPrompts.join(' ')).toContain('Salsa');
+    expect(mockGenerateDaySuggestions).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(adminRpc).not.toHaveBeenCalled();
+  });
+
+  it('fallback local es determinista para el mismo catálogo y contexto', () => {
+    const a = buildLocalCatalogAiSuggestions(homeClasses, options);
+    const b = buildLocalCatalogAiSuggestions([...homeClasses], options);
+    expect(a).toEqual(b);
+    expect(a.placeholders[0]).toBe('Cuéntame qué tienes en mente…');
+  });
+
+  it('refresh en background genera con IA y persiste la fila del día', async () => {
+    mockGenerateDaySuggestions.mockResolvedValue(['🔥 Prompt IA 1', '🔥 Prompt IA 2', '🔥 Prompt IA 3']);
+    const { client, adminRpc } = mockSupabase(null);
+
+    await refreshCatalogAiSuggestions(homeClasses, client, options);
+
+    expect(mockGenerateDaySuggestions).toHaveBeenCalledTimes(1);
+    expect(adminRpc).toHaveBeenCalledWith(
+      'save_daily_search_suggestions',
+      expect.objectContaining({ p_city: 'Lima', p_hour: 10, p_quick_prompts: ['🔥 Prompt IA 1', '🔥 Prompt IA 2', '🔥 Prompt IA 3'] }),
+    );
+  });
+
+  it('deduplica refrescos concurrentes de la misma combinación fecha/ciudad/hora/idioma', async () => {
+    mockGenerateDaySuggestions.mockResolvedValue(['🔥 A', '🔥 B', '🔥 C']);
+    const { client, adminRpc } = mockSupabase(null);
+
+    const first = refreshCatalogAiSuggestions(homeClasses, client, options);
+    const second = refreshCatalogAiSuggestions(homeClasses, client, options);
+    expect(second).toBe(first);
+    await Promise.all([first, second]);
+
+    expect(mockGenerateDaySuggestions).toHaveBeenCalledTimes(1);
+    expect(adminRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('dos misses con persistencia rota llaman al LLM una sola vez (backoff)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-12T15:00:00Z')); // 10:00 en Lima
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGenerateDaySuggestions.mockResolvedValue(['🔥 A', '🔥 B', '🔥 C']);
+    const { client } = mockSupabase(null, { message: 'column daily_search_suggestions.locale does not exist' });
+
+    await refreshCatalogAiSuggestions(homeClasses, client, options);
+    await refreshCatalogAiSuggestions(homeClasses, client, options);
+
+    expect(mockGenerateDaySuggestions).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
+  it('reintenta el refresco pasado el TTL del backoff', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-12T15:00:00Z')); // 10:00 en Lima
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGenerateDaySuggestions.mockResolvedValue(['🔥 A', '🔥 B', '🔥 C']);
+    const { client } = mockSupabase(null, { message: 'column daily_search_suggestions.locale does not exist' });
+
+    await refreshCatalogAiSuggestions(homeClasses, client, options);
+    expect(mockGenerateDaySuggestions).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(REFRESH_FAILURE_BACKOFF_MS + 1000);
+    await refreshCatalogAiSuggestions(homeClasses, client, options);
+
+    expect(mockGenerateDaySuggestions).toHaveBeenCalledTimes(2);
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
   });
 });
