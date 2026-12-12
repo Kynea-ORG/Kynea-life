@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import esDashboard from '@/messages/es/dashboard.json';
 import MisClasesClient from './MisClasesClient';
@@ -171,10 +171,22 @@ describe('MisClasesClient · acciones que fallan', () => {
     const table = screen.getByRole('table', { name: 'Mis clases' });
     fireEvent.click(within(table).getByTitle('Eliminar'));
     fireEvent.click(within(table).getByText('Sí, eliminar'));
-    fireEvent.click(await within(table).findByRole('button', { name: 'Archivar' }));
 
-    expect(await within(table).findByText('Archivada')).toBeInTheDocument();
-    expect(updateClass).toHaveBeenCalledWith('c1', { status: 'archived' });
+    // El botón aparece cuando la acción de borrado falla; luego el click dispara
+    // una transición async. En CI la máquina es más lenta: esperamos de forma
+    // explícita a que el estado de la fila cambie, sin bajar la comprobación.
+    const archiveButton = await within(table).findByRole('button', { name: 'Archivar' }, { timeout: 3000 });
+    fireEvent.click(archiveButton);
+
+    await waitFor(
+      () => {
+        expect(updateClass).toHaveBeenCalledWith('c1', { status: 'archived' });
+        expect(within(table).getByText('Archivada')).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    // Al archivar con éxito, el error inline de la fila desaparece.
+    expect(within(table).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('muestra el error al ocultar y deja la clase publicada', async () => {
