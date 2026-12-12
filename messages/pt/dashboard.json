@@ -1067,6 +1067,7 @@
       "rateLimit": "Você atingiu o limite diário de criação de aulas (máx. 20 por dia). Tente novamente amanhã.",
       "completeRequired": "Preencha os campos obrigatórios antes de publicar.",
       "classNotFound": "Aula não encontrada",
+      "invalidStatus": "Status de aula inválido.",
       "createError": "Erro ao criar aula",
       "attachSchedulesError": "Erro ao associar horários à aula",
       "verifyPublishError": "Erro ao verificar publicação",
