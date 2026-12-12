@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useRef, Fragment, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
@@ -50,6 +50,8 @@ interface ClassBrowserProps {
   listName?: string;
   /** Approximate fallback coordinates from GeoIP when user has no GPS */
   fallbackLocation?: { lat: number; lng: number } | null;
+  /** Bloque de ancho completo (ej. un anuncio) que se inserta tras la 6.ª clase de la lista. */
+  inFeedSlot?: ReactNode;
 }
 
 export default function ClassBrowser({
@@ -69,6 +71,7 @@ export default function ClassBrowser({
   locationOptions = [],
   listName = 'clases_explorador',
   fallbackLocation,
+  inFeedSlot,
 }: ClassBrowserProps) {
   const t = useTranslations('catalog');
   const locale = useLocale();
@@ -533,8 +536,14 @@ export default function ClassBrowser({
             // resolvimos en ClasesMapView para su propio toggle flotante).
             <>
               <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-5 ${enableMapView ? 'pb-20 lg:pb-0' : ''}`}>
-                {results.slice(0, visibleCount).map(cls => (
-                  <ClassCard key={cls.id} cls={cls} listName={listName} mobileLayout="row" />
+                {results.slice(0, visibleCount).map((cls, i) => (
+                  <Fragment key={cls.id}>
+                    <ClassCard cls={cls} listName={listName} mobileLayout="row" />
+                    {/* Con menos de 6 resultados no se inserta: una lista corta no es contenido suficiente. */}
+                    {inFeedSlot && i === 5 && results.length > 6 && (
+                      <div className="col-span-full my-4 md:my-2">{inFeedSlot}</div>
+                    )}
+                  </Fragment>
                 ))}
               </div>
               {visibleCount < results.length && (

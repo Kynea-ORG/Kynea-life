@@ -2,6 +2,7 @@
 import { isValidElement, useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import ReactMarkdown from 'react-markdown';
+import AdSlot from '@/components/ads/AdSlot';
 import type { Components } from 'react-markdown';
 import { ArrowRight, ChevronRight, Clock, Link2, Check, List, MessageCircle, Send, Mail, Globe } from 'lucide-react';
 import Header from '@/components/Header';
@@ -412,6 +413,8 @@ export default function BlogPostClient({
               <ReactMarkdown components={markdownComponents}>{post.content}</ReactMarkdown>
             </div>
 
+            <AdSlot placement="blog_post_inline" className="mt-12" />
+
             {post.category && (
               <div className="flex items-center gap-2.5 mt-12">
                 <span className="text-[12px] font-semibold text-neutral-400">{t('article.filedUnder')}</span>
@@ -433,6 +436,7 @@ export default function BlogPostClient({
                   <List className="w-3.5 h-3.5" /> {t('article.inThisArticle')}
                 </p>
                 <TableOfContents headings={headings} activeSlug={activeSlug} />
+                <AdSlot placement="blog_post_sidebar" className="mt-8" />
               </div>
             </aside>
           )}

@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import ClassBrowser from '@/components/ClassBrowser';
+import AdSlot from '@/components/ads/AdSlot';
 import type { DanceClass, StyleTranslations, Teacher } from '@/lib/types';
 import type { LocationOption } from '@/lib/catalog/queries';
 
@@ -44,6 +45,7 @@ export default function ClasesContent({
       academias={academias}
       locationOptions={locationOptions}
       fallbackLocation={fallbackLocation}
+      inFeedSlot={<AdSlot placement="clases_inline" />}
     />
   );
 }

@@ -9,6 +9,9 @@ import LoginSuccessListener from "@/components/LoginSuccessListener";
 import RouteProgressBar from "@/components/RouteProgressBar";
 import { AuthProvider } from "@/components/AuthProvider";
 import { FeaturedStylesProvider } from "@/components/FeaturedStylesProvider";
+import AdSenseScript from "@/components/ads/AdSenseScript";
+import ConsentBanner from "@/components/ads/ConsentBanner";
+import { adsConfig } from "@/lib/ads/config";
 import { fetchDanceStyles } from "@/lib/catalog/queries";
 import { SITE_URL } from "@/lib/constants";
 import { DEFAULT_LOCALE, routing, type AppLocale } from "@/i18n/routing";
@@ -70,6 +73,8 @@ export async function generateMetadata({
     }),
     other: {
       "facebook-domain-verification": "slfge5n6asfeu1iy16dq2bbf7hg2nr",
+      // Verificación del sitio en AdSense sin cargar su script (solo producción con ID válido).
+      ...(adsConfig.client && { "google-adsense-account": adsConfig.client }),
     },
   };
 }
@@ -109,6 +114,8 @@ export default async function LocaleLayout({
             <RouteProgressBar />
             <ImageProviderHealthCheck />
             <LoginSuccessListener />
+            <AdSenseScript />
+            <ConsentBanner />
             {GTM_ENABLED && (
               <noscript>
                 <iframe
