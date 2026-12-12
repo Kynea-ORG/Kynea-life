@@ -8,7 +8,7 @@ import {
   isNonLocalizedPath,
   localizePath,
 } from '@/lib/i18n/paths';
-import { authRateLimiter, searchAiRateLimiter, checkRateLimit } from '@/lib/ratelimit';
+import { authRateLimiter, searchAiRateLimiter, checkRateLimit, getClientIpFromHeaders } from '@/lib/ratelimit';
 
 const handleI18nRouting = createIntlMiddleware(routing);
 
@@ -19,16 +19,7 @@ type CookieToSet = {
 };
 
 function getClientIp(request: NextRequest): string {
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
-
-  const vercelForwardedFor = request.headers.get('x-vercel-forwarded-for');
-  if (vercelForwardedFor) return vercelForwardedFor.split(',')[0].trim();
-
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) return forwardedFor.split(',')[0].trim();
-
-  return '127.0.0.1';
+  return getClientIpFromHeaders(request.headers);
 }
 
 function resolveActiveLocale(intlResponse: NextResponse, fallbackLocale: AppLocale): AppLocale {
@@ -121,11 +112,15 @@ export async function proxy(request: NextRequest) {
   const { locale: pathLocale, hasPrefix: hasPathPrefix, pathWithoutLocale } = extractLocaleFromPath(path);
   const requestLocale = detectRequestLocale(request, pathLocale, hasPathPrefix);
 
-  // Rate limiting en rutas sensibles de autenticación (ignora prefetching de Next.js)
+  // Rate limiting en rutas sensibles de autenticación.
+  // Solo se eximen prefetch de NAVEGACIONES GET (páginas): los POST (server
+  // actions de login/registro) llevan los mismos headers de prefetch y deben
+  // contar siempre, o se saltarían el límite.
   const isPrefetch =
-    request.headers.get('purpose') === 'prefetch' ||
-    request.headers.has('x-middleware-prefetch') ||
-    request.headers.has('next-router-prefetch');
+    request.method === 'GET' &&
+    (request.headers.get('purpose') === 'prefetch' ||
+      request.headers.has('x-middleware-prefetch') ||
+      request.headers.has('next-router-prefetch'));
 
   const isAuthRoute =
     pathWithoutLocale === '/login' ||
@@ -151,13 +146,14 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Rate limiting estricto para búsquedas con IA (/resultados)
+  // Rate limiting estricto para búsquedas con IA (/resultados).
+  // Se aplica siempre —también a GET con headers de prefetch—: cada visita con
+  // `q` dispara una llamada a Gemini, así que el prefetch no exime del límite.
+  // El identificador usa getClientIp() (x-real-ip antes que x-forwarded-for)
+  // para que no se pueda rotar la IP falsificando x-forwarded-for.
   const isSearchRoute = pathWithoutLocale === '/resultados';
-  if (isSearchRoute && !isPrefetch) {
-    const ip =
-      request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-      request.headers.get('x-real-ip') ||
-      '127.0.0.1';
+  if (isSearchRoute) {
+    const ip = getClientIp(request);
     const { success, reset } = await checkRateLimit(searchAiRateLimiter, ip);
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));

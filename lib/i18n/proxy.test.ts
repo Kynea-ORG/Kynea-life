@@ -18,11 +18,16 @@ vi.mock('@supabase/ssr', () => ({
   }),
 }));
 
-vi.mock('@/lib/ratelimit', () => ({
-  authRateLimiter: 'auth',
-  searchAiRateLimiter: 'search',
-  checkRateLimit: (...args: unknown[]) => checkRateLimitMock(...args),
-}));
+vi.mock('@/lib/ratelimit', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/ratelimit')>('@/lib/ratelimit');
+  return {
+    authRateLimiter: 'auth',
+    searchAiRateLimiter: 'search',
+    searchAiSessionRateLimiter: 'search-session',
+    getClientIpFromHeaders: actual.getClientIpFromHeaders,
+    checkRateLimit: (...args: unknown[]) => checkRateLimitMock(...args),
+  };
+});
 
 import { proxy } from '@/proxy';
 
@@ -133,6 +138,78 @@ describe('proxy.ts + next-intl integration', () => {
     );
     expect(esRes.status).toBe(307);
     expect(esRes.headers.get('location')).toBe('https://www.kynea.dance/login');
+  });
+
+  it('limits /resultados even for GET requests with prefetch headers and rotates nothing when x-forwarded-for is spoofed', async () => {
+    const attempts = new Map<string, number>();
+    checkRateLimitMock.mockImplementation(async (_limiter: unknown, identifier: string) => {
+      const used = (attempts.get(identifier) ?? 0) + 1;
+      attempts.set(identifier, used);
+      return { success: used <= 2, reset: Date.now() + 30_000 };
+    });
+
+    const statuses: number[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const res = await proxy(
+        new NextRequest('https://www.kynea.dance/es/resultados?q=salsa', {
+          headers: {
+            purpose: 'prefetch',
+            'next-router-prefetch': '1',
+            'x-forwarded-for': `198.51.100.${i}`,
+            'x-real-ip': '203.0.113.10',
+          },
+        }),
+      );
+      statuses.push(res.status);
+    }
+
+    expect(statuses[0]).not.toBe(429);
+    expect(statuses[1]).not.toBe(429);
+    expect(statuses[2]).toBe(429);
+    // Las tres peticiones comparten el mismo identificador (x-real-ip) aunque
+    // x-forwarded-for rote: el contador no se resetea falsificando el header.
+    expect(attempts.get('203.0.113.10')).toBe(3);
+  });
+
+  it('limits POST auth actions carrying prefetch headers (only GET navigations are exempt)', async () => {
+    const attempts = new Map<string, number>();
+    checkRateLimitMock.mockImplementation(async (_limiter: unknown, identifier: string) => {
+      const used = (attempts.get(identifier) ?? 0) + 1;
+      attempts.set(identifier, used);
+      return { success: used <= 2, reset: Date.now() + 30_000 };
+    });
+
+    const statuses: number[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const res = await proxy(
+        new NextRequest('https://www.kynea.dance/es/login', {
+          method: 'POST',
+          headers: {
+            purpose: 'prefetch',
+            'next-router-prefetch': '1',
+            'x-forwarded-for': `198.51.100.${i}`,
+            'x-real-ip': '203.0.113.11',
+          },
+        }),
+      );
+      statuses.push(res.status);
+    }
+
+    expect(statuses[0]).not.toBe(429);
+    expect(statuses[1]).not.toBe(429);
+    expect(statuses[2]).toBe(429);
+    expect(attempts.get('203.0.113.11')).toBe(3);
+
+    // Una navegación GET con prefetch (página) sigue exenta.
+    attempts.clear();
+    checkRateLimitMock.mockClear();
+    const prefetchedPage = await proxy(
+      new NextRequest('https://www.kynea.dance/es/login', {
+        headers: { 'x-middleware-prefetch': '1' },
+      }),
+    );
+    expect(prefetchedPage.status).not.toBe(429);
+    expect(checkRateLimitMock).not.toHaveBeenCalled();
   });
 
   it('enforces onboarding guard with normalized pathWithoutLocale and localized redirect', async () => {
