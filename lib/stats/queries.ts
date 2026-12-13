@@ -1,6 +1,5 @@
 import { getPublicClient } from '@/lib/supabase/public';
 import { safeCache } from '@/lib/cache';
-import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
 
 export interface HomeStats {
   classes: number;
@@ -15,9 +14,7 @@ async function getHomeStats(): Promise<HomeStats> {
   const [c, t, s, v] = await Promise.all([
     supabase.from('classes').select('*', { count: 'exact', head: true }).eq('status', 'published')
       .or('end_date.is.null,end_date.gte.today'),
-    withPublicProfilesFallback(source =>
-      supabase.from(source).select('*', { count: 'exact', head: true }).in('role', ['profesor', 'academia']),
-    ),
+    supabase.from('public_profiles').select('*', { count: 'exact', head: true }).in('role', ['profesor', 'academia']),
     supabase.from('dance_styles').select('*', { count: 'exact', head: true }).is('deleted_at', null),
     // City count reflects where classes actually are (venues.city), not a
     // pre-seeded catalog — see migration 25.

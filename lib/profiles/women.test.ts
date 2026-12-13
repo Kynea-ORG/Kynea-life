@@ -22,27 +22,6 @@ describe('fetchWomanTeacherIds', () => {
     expect(calls.filters).toContainEqual(['role', 'profesor']);
   });
 
-  it('degrada a profiles si la vista public_profiles aún no existe (migración 102 pendiente)', async () => {
-    const tables: string[] = [];
-    const client = {
-      from: vi.fn((table: string) => {
-        tables.push(table);
-        const result = table === 'public_profiles'
-          ? { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.public_profiles' in the schema cache" } }
-          : { data: [{ id: 'fallback-1' }], error: null };
-        const builder: Record<string, unknown> = {
-          select: () => builder,
-          eq: () => builder,
-          then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(result).then(res, rej),
-        };
-        return builder;
-      }),
-    } as unknown as SupabaseClient;
-
-    expect(await fetchWomanTeacherIds(client)).toEqual(['fallback-1']);
-    expect(tables).toEqual(['public_profiles', 'profiles']);
-  });
-
   it('sin etiquetadas devuelve lista vacía', async () => {
     const { client } = supabaseReturning({ data: [], error: null });
     expect(await fetchWomanTeacherIds(client)).toEqual([]);
