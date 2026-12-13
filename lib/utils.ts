@@ -356,13 +356,42 @@ export function getConversionRate(views: number, contacts: number): string {
   return `${Math.round((contacts / views) * 100)}%`;
 }
 
+// Origin used only as a base to resolve relative redirect targets. It never
+// leaves the server.
+const REDIRECT_PROBE_ORIGIN = 'https://kynea.invalid';
+
+// Backslashes and control characters are normalized or stripped differently by
+// browsers and `URL`, which is how `/\evil.com` and `\t//evil.com` slip past a
+// naive `startsWith('/')` check.
+const UNSAFE_REDIRECT_CHARS = /[\\\u0000-\u001F\u007F]/;
+
+function resolvesToSameOrigin(value: string, origin: string): boolean {
+  try {
+    const resolved = new URL(value, origin);
+    if (resolved.origin !== origin) return false;
+    // `//host` and `/\host` are protocol-relative once browsers normalize the
+    // backslash, and stripping a locale prefix can expose a `//` further in.
+    return !resolved.pathname.includes('//');
+  } catch {
+    return false;
+  }
+}
+
 // Validates a `?redirect=` target is a same-origin relative path before it's
 // carried through the auth/registro/onboarding chain — same rule
 // app/auth/callback/route.ts already applies to its own `next` param.
-// Prevents an open redirect (e.g. `?redirect=https://evil.com`).
+// Prevents an open redirect (e.g. `?redirect=https://evil.com`, `/\evil.com`).
 export function safeRedirectPath(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return value.startsWith('/') && !value.startsWith('//') ? value : null;
+  if (!value || value !== value.trim()) return null;
+  if (UNSAFE_REDIRECT_CHARS.test(value)) return null;
+  if (!value.startsWith('/')) return null;
+  return resolvesToSameOrigin(value, REDIRECT_PROBE_ORIGIN) ? value : null;
+}
+
+// Reusable guard for any absolute URL built from request input: it must keep
+// the caller's origin and must not become protocol-relative.
+export function isSameOrigin(value: string, origin: string): boolean {
+  return resolvesToSameOrigin(value, origin);
 }
 
 /**
