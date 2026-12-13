@@ -71,6 +71,7 @@ const AI_BASE_URL =
 let supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || fileEnv.NEXT_PUBLIC_SUPABASE_URL;
 let supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || fileEnv.SUPABASE_SERVICE_ROLE_KEY;
 
+// La service_role key va siempre por variable de entorno; nunca se hardcodea en el repo.
 if (IS_PROD) {
   supabaseUrl = 'https://hmvonvxgmvwfnhlmrgpg.supabase.co';
   supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || fileEnv.SUPABASE_SERVICE_ROLE_KEY;
@@ -79,8 +80,11 @@ if (IS_PROD) {
   supabaseKey =
     process.env.DEV_SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    fileEnv.SUPABASE_SERVICE_ROLE_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVpYmlnb2J1YnFyb2xvenZya3pkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzI3OTU2MSwiZXhwIjoyMDk4ODU1NTYxfQ.Zqr5Qb1Yax_GUdawxKp1r-hveSs4Bb-PGf09ZVr2JYM';
+    fileEnv.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseKey) {
+    console.error('❌ Falta DEV_SUPABASE_SERVICE_ROLE_KEY; exporta la clave antes de ejecutar.');
+    process.exit(1);
+  }
 }
 
 

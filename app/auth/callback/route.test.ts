@@ -68,4 +68,29 @@ describe('GET /auth/callback', () => {
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toBe('https://www.kynea.dance/en/clases?login=1#mapa');
   });
+
+  it('ignores a backslash redirect target and stays on the same origin', async () => {
+    const req = new Request(
+      'https://www.kynea.dance/auth/callback?code=abc&redirect=%2F%5Cevil.com',
+      { headers: { cookie: 'NEXT_LOCALE=es' } },
+    );
+    const res = await GET(req);
+    const location = res.headers.get('location') ?? '';
+    expect(res.status).toBe(307);
+    expect(new URL(location).origin).toBe('https://www.kynea.dance');
+    expect(location).not.toContain('evil.com');
+    expect(location).toBe('https://www.kynea.dance/dashboard?login=1');
+  });
+
+  it('ignores a locale-prefixed protocol-relative redirect and stays on the same origin', async () => {
+    const req = new Request(
+      'https://www.kynea.dance/auth/callback?code=abc&redirect=%2Fes%2F%2Fevil.com',
+      { headers: { cookie: 'NEXT_LOCALE=es' } },
+    );
+    const res = await GET(req);
+    const location = res.headers.get('location') ?? '';
+    expect(res.status).toBe(307);
+    expect(new URL(location).origin).toBe('https://www.kynea.dance');
+    expect(location).not.toContain('evil.com');
+  });
 });

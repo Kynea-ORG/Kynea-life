@@ -170,4 +170,26 @@ describe('booking action tokens', () => {
     expect(res).toEqual({ ok: true, outcome: 'already_resolved', currentStatus: 'confirmed', bookingId: 'b1', teacherId: 't1' });
     expect(updates).toHaveLength(0);
   });
+
+  it('cuando used_at IS NOT NULL, loadBookingActionByToken devuelve solo estado sin PII del alumno', async () => {
+    const { admin } = makeMockAdmin({
+      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: '2026-11-20T14:00:00Z' },
+      bookingRow: { ...BASE_BOOKING, status: 'confirmed' },
+    });
+    const res = await loadBookingActionByToken(admin, VALID_TOKEN, NOW);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.used).toBe(true);
+      expect(res.booking).toMatchObject({
+        bookingId: 'b1',
+        status: 'confirmed',
+        classTitle: 'Bachata',
+      });
+      expect(res.booking.studentName).toBeUndefined();
+      expect(res.booking.studentWhatsapp).toBeUndefined();
+      expect(res.booking.studentInstagram).toBeUndefined();
+      expect(res.booking.studentNote).toBeUndefined();
+    }
+    expect(admin.from).not.toHaveBeenCalledWith('profiles');
+  });
 });

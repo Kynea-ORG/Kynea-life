@@ -2,15 +2,21 @@ import { createClient } from '@/lib/supabase/server';
 import { getPublicClient } from '@/lib/supabase/public';
 import { safeCache } from '@/lib/cache';
 import { getBlogAccent } from './helpers';
+import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
 import type { BlogPost, DbBlogPost } from './types';
 
-const POST_SELECT = `
+const POST_BASE_COLUMNS = `
   id, slug, title, excerpt, content, cover_image, cover_image_position, category,
   accent_color, is_featured, status, author_id, published_at,
   meta_title, meta_description,
-  cta_label, cta_href, cta_image, views_count, created_at, updated_at,
-  author:profiles!author_id(name)
+  cta_label, cta_href, cta_image, views_count, created_at, updated_at
 `;
+
+function postSelectFor(profileSource: 'public_profiles' | 'profiles'): string {
+  return `${POST_BASE_COLUMNS}, author:${profileSource}!author_id(name)`;
+}
+
+const ADMIN_POST_SELECT = postSelectFor('profiles');
 
 function mapPost(row: DbBlogPost): BlogPost {
   return {
@@ -46,15 +52,16 @@ function mapPost(row: DbBlogPost): BlogPost {
 // que safeRevalidateTag('blog') funcione igual que 'classes'/'profiles'.
 async function queryPublishedPosts(category?: string): Promise<BlogPost[]> {
   const supabase = getPublicClient();
-  let query = supabase
-    .from('blog_posts')
-    .select(POST_SELECT)
-    .eq('status', 'published')
-    .order('published_at', { ascending: false })
-    .order('created_at', { ascending: false });
-  if (category) query = query.eq('category', category);
-
-  const { data, error } = await query;
+  const { data, error } = await withPublicProfilesFallback(source => {
+    let query = supabase
+      .from('blog_posts')
+      .select(postSelectFor(source))
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (category) query = query.eq('category', category);
+    return query;
+  });
   if (error) {
     console.error('fetchPublishedPosts error:', error.message);
     return [];
@@ -70,12 +77,14 @@ export const fetchPublishedPosts = safeCache(
 
 async function queryPostBySlug(slug: string): Promise<BlogPost | null> {
   const supabase = getPublicClient();
-  const { data, error } = await supabase
-    .from('blog_posts')
-    .select(POST_SELECT)
-    .eq('slug', slug)
-    .eq('status', 'published')
-    .single();
+  const { data, error } = await withPublicProfilesFallback(source =>
+    supabase
+      .from('blog_posts')
+      .select(postSelectFor(source))
+      .eq('slug', slug)
+      .eq('status', 'published')
+      .single(),
+  );
   if (error || !data) return null;
   return mapPost(data as unknown as DbBlogPost);
 }
@@ -98,7 +107,7 @@ export async function fetchPostBySlugAny(slug: string): Promise<BlogPost | null>
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('blog_posts')
-    .select(POST_SELECT)
+    .select(ADMIN_POST_SELECT)
     .eq('slug', slug)
     .single();
   if (error || !data) return null;
@@ -111,7 +120,7 @@ export async function fetchAllPostsForAdmin(): Promise<BlogPost[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('blog_posts')
-    .select(POST_SELECT)
+    .select(ADMIN_POST_SELECT)
     .order('created_at', { ascending: false });
   if (error) {
     console.error('fetchAllPostsForAdmin error:', error.message);
@@ -124,7 +133,7 @@ export async function fetchPostById(id: string): Promise<BlogPost | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('blog_posts')
-    .select(POST_SELECT)
+    .select(ADMIN_POST_SELECT)
     .eq('id', id)
     .single();
   if (error || !data) return null;

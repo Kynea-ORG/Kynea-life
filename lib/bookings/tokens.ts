@@ -63,7 +63,7 @@ export interface ActionTokenBookingView {
   date?: string;
   startTime?: string;
   endTime?: string;
-  studentName: string;
+  studentName?: string;
   studentWhatsapp?: string;
   studentInstagram?: string;
   studentNote?: string;
@@ -136,6 +136,29 @@ export async function loadBookingActionByToken(
     return { ok: false, reason: 'invalid' };
   }
 
+  const used = Boolean(typedTok.used_at);
+  const fallback = b.session ? undefined : pickInitialSchedule(b.class.class_schedules, b.class.start_date);
+  const hhmm = (t?: string | null) => (t ? t.slice(0, 5) : undefined);
+
+  const baseBooking: ActionTokenBookingView = {
+    bookingId: b.id,
+    teacherId: typedTok.teacher_id,
+    status: b.status as BookingStatus,
+    seats: b.seats,
+    priceAmount: Number(b.price_amount),
+    currency: b.currency,
+    classTitle: b.class.title,
+    modality: b.class.modality,
+    date: b.session?.session_date ?? b.class.start_date ?? undefined,
+    startTime: hhmm(b.session?.start_time ?? fallback?.start_time),
+    endTime: hhmm(b.session?.end_time ?? fallback?.end_time),
+  };
+
+  // Si el token ya fue consumido, solo devolvemos el estado y datos de la clase sin PII del alumno.
+  if (used) {
+    return { ok: true, used: true, booking: baseBooking };
+  }
+
   const { data: studentProfile } = await admin
     .from('profiles')
     .select('name, whatsapp, instagram')
@@ -143,24 +166,11 @@ export async function loadBookingActionByToken(
     .single();
   const sp = studentProfile as { name?: string | null; whatsapp?: string | null; instagram?: string | null } | null;
 
-  const fallback = b.session ? undefined : pickInitialSchedule(b.class.class_schedules, b.class.start_date);
-  const hhmm = (t?: string | null) => (t ? t.slice(0, 5) : undefined);
-
   return {
     ok: true,
-    used: Boolean(typedTok.used_at),
+    used: false,
     booking: {
-      bookingId: b.id,
-      teacherId: typedTok.teacher_id,
-      status: b.status as BookingStatus,
-      seats: b.seats,
-      priceAmount: Number(b.price_amount),
-      currency: b.currency,
-      classTitle: b.class.title,
-      modality: b.class.modality,
-      date: b.session?.session_date ?? b.class.start_date ?? undefined,
-      startTime: hhmm(b.session?.start_time ?? fallback?.start_time),
-      endTime: hhmm(b.session?.end_time ?? fallback?.end_time),
+      ...baseBooking,
       studentName: sp?.name?.trim() || 'Alumno',
       studentWhatsapp: b.student_whatsapp?.trim() || sp?.whatsapp?.trim() || undefined,
       studentInstagram: b.student_instagram?.trim() || sp?.instagram?.trim() || undefined,

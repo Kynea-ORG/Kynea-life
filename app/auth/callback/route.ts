@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
-import { safeRedirectPath } from '@/lib/utils';
+import { safeRedirectPath, isSameOrigin } from '@/lib/utils';
 import { extractLocaleFromPath, isAppLocale, localizePath, stripLocaleFromPath } from '@/lib/i18n/paths';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { NextResponse } from 'next/server';
@@ -119,7 +119,14 @@ export async function GET(request: Request) {
         // `login=1` is a one-shot flag for LoginSuccessListener (mounted in
         // app/layout.tsx) to fire trackLoginSuccess once — this route runs
         // server-side and has no dataLayer access of its own.
-        const redirectUrl = new URL(dest, origin);
+        //
+        // Defense in depth on top of safeRedirectPath: if the resolved target
+        // ever leaves this origin (or turns protocol-relative), land on the
+        // default page instead of handing the session to another host.
+        const destUrl = new URL(dest, origin);
+        const redirectUrl = isSameOrigin(destUrl.toString(), origin)
+          ? destUrl
+          : new URL(localizePath('/clases', locale), origin);
         redirectUrl.searchParams.set('login', '1');
         if (notice) redirectUrl.searchParams.set('notice', notice);
         return NextResponse.redirect(redirectUrl.toString());

@@ -17,6 +17,11 @@ const securityHeaders = [
     : []),
 ];
 
+const actionTokenHeaders = [
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'Cache-Control', value: 'no-store' },
+];
+
 const nextConfig: NextConfig = {
   experimental: {
     // Server Actions default to a 1MB body limit. uploadClassImage()
@@ -60,6 +65,14 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: securityHeaders,
+      },
+      {
+        source: '/reservas/accion',
+        headers: actionTokenHeaders,
+      },
+      {
+        source: '/:locale(es|en|pt)/reservas/accion',
+        headers: actionTokenHeaders,
       },
     ];
   },
