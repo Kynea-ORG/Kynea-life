@@ -17,7 +17,6 @@ import ClassCard from '@/components/ClassCard';
 import { TopAnnouncementRibbon, BottomSignupRibbon } from '@/components/HomeRibbons';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import { createClient } from '@/lib/supabase/client';
-import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
 import HomeCompactSearch from '@/components/home/HomeCompactSearch';
 import HomeFeatureCards from '@/components/home/HomeFeatureCards';
 import type { BlogHighlight } from '@/lib/blog/highlight';
@@ -306,14 +305,12 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             .or('end_date.is.null,end_date.gte.today')
             .ilike('title', `%${safeQ}%`)
             .limit(4),
-          withPublicProfilesFallback(source =>
-            supabase
-              .from(source)
-              .select('id, slug, name, role, photo_url')
-              .in('role', ['profesor', 'academia'])
-              .ilike('name', `%${safeQ}%`)
-              .limit(3),
-          ),
+          supabase
+            .from('public_profiles')
+            .select('id, slug, name, role, photo_url')
+            .in('role', ['profesor', 'academia'])
+            .ilike('name', `%${safeQ}%`)
+            .limit(3),
         ]);
         if (active) {
           setSuggestions({
