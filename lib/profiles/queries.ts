@@ -4,6 +4,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { getPublicClient } from '@/lib/supabase/public';
 import { safeCache } from '@/lib/cache';
 import { normalizeText, extractKeywords } from '@/lib/search/normalize';
+import { withPublicProfilesFallback } from './publicView';
 import type { Teacher, DanceStyle, StyleTranslations } from '@/lib/types';
 
 // The caller's own dashboard profile — columns shared by DashboardLayout,
@@ -54,11 +55,9 @@ export function mapTeacher(t: any): Teacher {
     experience:   t.years_experience ?? 0,
     styles,
     ...(Object.keys(styleTranslations).length > 0 ? { styleTranslations } : {}),
-    // t.show_whatsapp is only present when the caller's SELECT includes it
-    // (PROFILE_SELECT does, the teacher sub-select in CLASS_SELECT doesn't —
-    // a class's own contact_mode is a separate, explicit choice the teacher
-    // makes per listing, so hiding the number from the public profile page
-    // shouldn't silently break a class already configured to contact via WhatsApp).
+    // En public_profiles (migración 102) whatsapp ya viene enmascarado a NULL
+    // cuando show_whatsapp = false; mantenemos el guard aquí para el fallback
+    // temporal contra profiles y filas parciales en tests.
     whatsapp:     t.show_whatsapp === false ? '' : (t.whatsapp ?? ''),
     // Same "only when selected" caveat as show_whatsapp above — defaults to
     // visible when the caller's SELECT doesn't include the column.
@@ -135,15 +134,6 @@ export function filterAndRankByActiveClasses(
 
 async function getFeaturedProfiles(role: 'profesor' | 'academia', limit?: number): Promise<Teacher[]> {
   const supabase = getPublicClient();
-  let query = supabase
-    .from('profiles')
-    .select(PROFILE_SELECT)
-    .eq('role', role);
-
-  // Las academias deben haber sido aprobadas por el admin para figurar en la lista pública
-  if (role === 'academia') {
-    query = query.not('academia_approved_at', 'is', null);
-  }
 
   // Home's featured-profesor row is a curated preview (unlike the unlimited
   // call below, used by the "/profesores" directory, which must list
@@ -151,12 +141,24 @@ async function getFeaturedProfiles(role: 'profesor' | 'academia', limit?: number
   // profesores who actually have something bookable right now.
   const filterByActiveClasses = role === 'profesor' && limit !== undefined;
 
-  // No limit = every profile with this role. When filtering by activity we
-  // also skip the DB-level limit here — the real limit only applies after
-  // ranking by class activity, below.
-  if (limit !== undefined && !filterByActiveClasses) query = query.limit(limit);
+  const { data, error } = await withPublicProfilesFallback(source => {
+    let query = supabase
+      .from(source)
+      .select(PROFILE_SELECT)
+      .eq('role', role);
 
-  const { data, error } = await query;
+    // Las academias deben haber sido aprobadas por el admin para figurar en la lista pública
+    if (role === 'academia') {
+      query = query.not('academia_approved_at', 'is', null);
+    }
+
+    // No limit = every profile with this role. When filtering by activity we
+    // also skip the DB-level limit here — the real limit only applies after
+    // ranking by class activity, below.
+    if (limit !== undefined && !filterByActiveClasses) query = query.limit(limit);
+
+    return query;
+  });
   if (error) {
     console.error('fetchFeaturedProfiles error:', error.message);
     return [];
@@ -188,11 +190,13 @@ export const fetchFeaturedProfiles = safeCache(
 
 async function getTeacherBySlug(slug: string): Promise<Teacher | null> {
   const supabase = getPublicClient();
-  const { data, error } = await supabase
-    .from('profiles')
-    .select(PROFILE_SELECT)
-    .eq('slug', slug)
-    .single();
+  const { data, error } = await withPublicProfilesFallback(source =>
+    supabase
+      .from(source)
+      .select(PROFILE_SELECT)
+      .eq('slug', slug)
+      .single(),
+  );
   if (error || !data) return null;
 
   // Sede principal — solo relevante para academia, y se busca aparte en vez
@@ -227,14 +231,16 @@ export const fetchTeacherBySlug = safeCache(
 // — no inventamos una ubicación aproximada.
 async function getAcademiasWithLocation(): Promise<Teacher[]> {
   const supabase = getPublicClient();
-  const { data, error } = await supabase
-    .from('profiles')
-    .select(`${PROFILE_SELECT}, venues!inner(address, district, city, lat, lng, is_primary)`)
-    .eq('role', 'academia')
-    .not('academia_approved_at', 'is', null)
-    .eq('venues.is_primary', true)
-    .not('venues.lat', 'is', null)
-    .not('venues.lng', 'is', null);
+  const { data, error } = await withPublicProfilesFallback(source =>
+    supabase
+      .from(source)
+      .select(`${PROFILE_SELECT}, venues!inner(address, district, city, lat, lng, is_primary)`)
+      .eq('role', 'academia')
+      .not('academia_approved_at', 'is', null)
+      .eq('venues.is_primary', true)
+      .not('venues.lat', 'is', null)
+      .not('venues.lng', 'is', null),
+  );
   if (error) {
     console.error('fetchAcademiasWithLocation error:', error.message);
     return [];
@@ -351,19 +357,23 @@ export async function searchProfilesByName(query: string): Promise<Teacher[]> {
   const supabase = getPublicClient();
 
   const [{ data: profesores }, { data: academias }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select(PROFILE_SELECT)
-      .eq('role', 'profesor')
-      .or(orFilter)
-      .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
-    supabase
-      .from('profiles')
-      .select(PROFILE_SELECT)
-      .eq('role', 'academia')
-      .not('academia_approved_at', 'is', null)
-      .or(orFilter)
-      .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
+    withPublicProfilesFallback(source =>
+      supabase
+        .from(source)
+        .select(PROFILE_SELECT)
+        .eq('role', 'profesor')
+        .or(orFilter)
+        .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
+    ),
+    withPublicProfilesFallback(source =>
+      supabase
+        .from(source)
+        .select(PROFILE_SELECT)
+        .eq('role', 'academia')
+        .not('academia_approved_at', 'is', null)
+        .or(orFilter)
+        .limit(PROFILE_SEARCH_CANDIDATE_LIMIT),
+    ),
   ]);
 
   const rankedProfesores = rankProfileMatches(

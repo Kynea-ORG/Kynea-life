@@ -4,13 +4,16 @@
 // migración 63). Estas funciones degradan a "nadie etiquetado" si la columna todavía
 // no existe en la base (migración sin aplicar) para no romper el Home ni /clases.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { withPublicProfilesFallback } from './publicView';
 
 export async function fetchWomanTeacherIds(supabase: SupabaseClient): Promise<string[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('is_woman', true)
-    .eq('role', 'profesor');
+  const { data, error } = await withPublicProfilesFallback(source =>
+    supabase
+      .from(source)
+      .select('id')
+      .eq('is_woman', true)
+      .eq('role', 'profesor'),
+  );
 
   if (error) {
     // 42703 = columna inexistente (migración 63 pendiente): esperado, no es ruido.

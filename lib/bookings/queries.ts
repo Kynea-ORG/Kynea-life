@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
 import { mapMyBookingRow, mapSessionRow, mapTeacherBookingRow } from './mappers';
 import type { ClassSession, MyBooking, TeacherBooking } from './types';
 
@@ -16,21 +17,23 @@ export async function fetchClassSessions(classId: string): Promise<ClassSession[
 /** Reservas del usuario que inició sesión (cualquier rol; la RLS ya limita a las suyas). */
 export async function fetchMyBookings(userId: string): Promise<MyBooking[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('bookings')
-    .select(`
+  const { data, error } = await withPublicProfilesFallback(source =>
+    supabase
+      .from('bookings')
+      .select(`
       id, status, seats, price_amount, currency, payment_method, created_at, confirmed_at, cancelled_at, cancel_reason,
       student_note,
       class:classes(id, title, slug, type, cover_image, modality, cancellation_policy, contact_mode, start_date, end_date,
         footwear, clothing, to_bring, requirements,
         venue:venues(name, address, reference, maps_url, place_id, lat, lng, city),
-        teacher:profiles!teacher_id(name, photo_url, whatsapp, instagram, show_whatsapp),
+        teacher:${source}!teacher_id(name, photo_url, whatsapp, instagram, show_whatsapp),
         class_schedules(day_of_week, start_time, end_time),
         class_styles(is_main, dance_styles(slug))),
       session:class_sessions(id, session_date, start_time, end_time, status)
     `)
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  );
   if (error) {
     console.error('[fetchMyBookings]', error.message);
     return [];
