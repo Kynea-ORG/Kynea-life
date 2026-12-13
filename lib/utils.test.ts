@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   getProfileUrl,
   safeRedirectPath,
+  isSameOrigin,
   calculateDistanceKm,
   formatDistance,
   safeJsonLd,
@@ -43,12 +44,49 @@ describe('safeRedirectPath', () => {
     expect(safeRedirectPath('/clases?style=salsa')).toBe('/clases?style=salsa');
   });
 
+  it('allows localized paths with query string and hash', () => {
+    expect(safeRedirectPath('/clases')).toBe('/clases');
+    expect(safeRedirectPath('/es/clases?x=1#y')).toBe('/es/clases?x=1#y');
+  });
+
   it('blocks open redirects or invalid paths', () => {
     expect(safeRedirectPath('//evil.com')).toBeNull();
     expect(safeRedirectPath('https://evil.com')).toBeNull();
     expect(safeRedirectPath('')).toBeNull();
     expect(safeRedirectPath(null)).toBeNull();
     expect(safeRedirectPath(undefined)).toBeNull();
+  });
+
+  it('blocks backslash tricks that browsers resolve off-origin', () => {
+    expect(safeRedirectPath('/\\evil.com')).toBeNull();
+    expect(safeRedirectPath('/\\/evil.com')).toBeNull();
+  });
+
+  it('blocks protocol-relative paths hidden behind a locale prefix', () => {
+    expect(safeRedirectPath('/es//evil.com')).toBeNull();
+    expect(safeRedirectPath('/es///evil.com')).toBeNull();
+  });
+
+  it('blocks control characters and surrounding spaces', () => {
+    expect(safeRedirectPath('/clases\u0000')).toBeNull();
+    expect(safeRedirectPath('/cla\u0007ses')).toBeNull();
+    expect(safeRedirectPath('/clases\u007f')).toBeNull();
+    expect(safeRedirectPath(' /clases')).toBeNull();
+    expect(safeRedirectPath('/clases ')).toBeNull();
+  });
+});
+
+describe('isSameOrigin', () => {
+  it('accepts absolute URLs on the same origin', () => {
+    expect(isSameOrigin('https://kynea.com/clases?login=1', 'https://kynea.com')).toBe(true);
+  });
+
+  it('rejects other origins and protocol-relative paths', () => {
+    expect(isSameOrigin('https://evil.com/clases', 'https://kynea.com')).toBe(false);
+    expect(isSameOrigin('//evil.com/clases', 'https://kynea.com')).toBe(false);
+    expect(isSameOrigin('/\\evil.com', 'https://kynea.com')).toBe(false);
+    expect(isSameOrigin('not a url', 'https://kynea.com')).toBe(true); // relative path, still same origin
+    expect(isSameOrigin('/clases', 'not-an-origin')).toBe(false);
   });
 });
 
