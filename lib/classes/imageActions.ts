@@ -1,5 +1,6 @@
 'use server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { assertRole } from '@/lib/auth/assertRole';
 import { validateImageFile, type AllowedImageMime } from './imageValidation';
 import { imageUploadRateLimiter, checkRateLimit } from '@/lib/ratelimit';
@@ -39,18 +40,20 @@ export async function uploadClassImage(formData: FormData): Promise<{ url?: stri
   }
 
   // Path prefix is derived from the authenticated user.id — never from client
-  // input — so a client cannot target another user's folder even if Storage
-  // RLS is misconfigured.
+  // input — so a client cannot target another user's folder. Direct INSERT on
+  // `class-images` is closed to `authenticated` (migration 99), so uploads go
+  // through the service-role client after auth, role, rate-limit and byte checks.
   const ext = EXT_BY_MIME[file.type as AllowedImageMime];
   const path = `${user.id}/${Date.now()}.${ext}`;
 
-  const { error: uploadErr } = await supabase.storage.from('class-images').upload(path, file, {
+  const admin = createAdminClient();
+  const { error: uploadErr } = await admin.storage.from('class-images').upload(path, buf, {
     cacheControl: '31536000',
     contentType: file.type,
     upsert: false,
   });
   if (uploadErr) return { error: uploadErr.message };
 
-  const { data: { publicUrl } } = supabase.storage.from('class-images').getPublicUrl(path);
+  const { data: { publicUrl } } = admin.storage.from('class-images').getPublicUrl(path);
   return { url: publicUrl };
 }

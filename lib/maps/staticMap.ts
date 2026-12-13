@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { MAP_STYLE, mapStyleToStaticParams } from './mapStyle';
 
 // Server-only — nunca importar desde un componente cliente. Usa un fetch a
@@ -57,7 +58,8 @@ export async function generateAndCacheVenueMapImage(
     const buffer = await res.arrayBuffer();
 
     const path = `${opts.ownerId}/venue-maps/${opts.venueId}.png`;
-    const { error: uploadError } = await supabase.storage
+    const admin = createAdminClient();
+    const { error: uploadError } = await admin.storage
       .from('class-images')
       .upload(path, buffer, { contentType: 'image/png', cacheControl: '31536000', upsert: true });
     if (uploadError) {
@@ -65,7 +67,7 @@ export async function generateAndCacheVenueMapImage(
       return null;
     }
 
-    const { data } = supabase.storage.from('class-images').getPublicUrl(path);
+    const { data } = admin.storage.from('class-images').getPublicUrl(path);
     // Cache-busting: si el local se muda, `upsert` sobrescribe el mismo path
     // pero el navegador/CDN podría seguir sirviendo la imagen vieja cacheada
     // bajo esa misma URL sin el query param.
