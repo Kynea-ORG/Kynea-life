@@ -1,5 +1,6 @@
 'use server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { assertRole } from '@/lib/auth/assertRole';
 import { validateImageFile, type AllowedImageMime } from '@/lib/classes/imageValidation';
 import { imageUploadRateLimiter, checkRateLimit } from '@/lib/ratelimit';
@@ -39,17 +40,19 @@ export async function uploadProfileImage(formData: FormData, suffix: 'photo' | '
   if (!result.ok) throw new Error(result.errors[0].message);
 
   // Path prefix from the authenticated user.id, never client input — see
-  // uploadClassImage's identical reasoning.
+  // uploadClassImage's identical reasoning. Direct INSERT on `class-images` is
+  // closed to `authenticated` (migration 99), so upload runs via service role.
   const ext = EXT_BY_MIME[file.type as AllowedImageMime];
   const path = `${user.id}/${Date.now()}-${suffix}.${ext}`;
 
-  const { error: uploadErr } = await supabase.storage.from('class-images').upload(path, file, {
+  const admin = createAdminClient();
+  const { error: uploadErr } = await admin.storage.from('class-images').upload(path, buf, {
     cacheControl: '31536000',
     contentType: file.type,
     upsert: false,
   });
   if (uploadErr) throw new Error(uploadErr.message);
 
-  const { data: { publicUrl } } = supabase.storage.from('class-images').getPublicUrl(path);
+  const { data: { publicUrl } } = admin.storage.from('class-images').getPublicUrl(path);
   return { url: publicUrl };
 }
