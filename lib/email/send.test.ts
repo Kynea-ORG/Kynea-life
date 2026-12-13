@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendEmail, dispatchOutbox } from './send';
+import { sendEmail, dispatchOutbox, scrubActionTokens } from './send';
 
 const fetchMock = vi.fn();
 const ENV = { ...process.env };
@@ -122,5 +122,94 @@ describe('dispatchOutbox', () => {
     expect(await dispatchOutbox(admin)).toEqual({ sent: 0, failed: 0, skipped: 0 });
     expect(errSpy).toHaveBeenCalledWith('[dispatchOutbox] claim_email_outbox', { message: 'ambiguous' });
     errSpy.mockRestore();
+  });
+
+  it('limpia actionToken del payload en booking_received tras status=sent pero lo incluye en el correo enviado', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    const bookingReceivedRow = row({
+      id: 'o-tok',
+      template: 'booking_received',
+      payload: {
+        classTitle: 'Bachata',
+        date: '2026-11-23',
+        status: 'pending_confirmation',
+        studentName: 'Valentina',
+        actionToken: 'secret-token-123',
+      },
+    });
+    const { admin, updates } = makeAdmin([bookingReceivedRow]);
+    expect(await dispatchOutbox(admin)).toEqual({ sent: 1, failed: 0, skipped: 0 });
+
+    const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sentBody.html).toContain('/reservas/accion?t=secret-token-123');
+
+    expect(updates[0].patch.status).toBe('sent');
+    expect(updates[0].patch.payload).toEqual({
+      classTitle: 'Bachata',
+      date: '2026-11-23',
+      status: 'pending_confirmation',
+      studentName: 'Valentina',
+    });
+    expect('actionToken' in (updates[0].patch.payload as Record<string, unknown>)).toBe(false);
+  });
+
+  it('limpia actionToken dentro de items[] en teacher_pending_reminder tras status=sent', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    const reminderRow = row({
+      id: 'o-rem',
+      template: 'teacher_pending_reminder',
+      payload: {
+        kind: 'pre_class',
+        classTitle: 'Salsa',
+        date: '2026-11-23',
+        items: [
+          { studentName: 'Valentina', seats: 1, price: 40, currency: 'PEN', actionToken: 'tok-1' },
+          { studentName: 'Mateo', seats: 2, price: 80, currency: 'PEN', actionToken: 'tok-2' },
+        ],
+      },
+    });
+    const { admin, updates } = makeAdmin([reminderRow]);
+    expect(await dispatchOutbox(admin)).toEqual({ sent: 1, failed: 0, skipped: 0 });
+
+    const scrubbedItems = (updates[0].patch.payload as { items: Record<string, unknown>[] }).items;
+    expect(scrubbedItems).toEqual([
+      { studentName: 'Valentina', seats: 1, price: 40, currency: 'PEN' },
+      { studentName: 'Mateo', seats: 2, price: 80, currency: 'PEN' },
+    ]);
+  });
+
+  it('conserva actionToken si el envío falla y se reintentará, pero lo limpia en fallo definitivo', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500, text: async () => 'boom' });
+    const retryRow = row({
+      id: 'o-retry',
+      template: 'booking_received',
+      attempts: 1,
+      payload: { classTitle: 'Salsa', date: '2026-11-23', status: 'pending_confirmation', studentName: 'Ana', actionToken: 'tok-retry' },
+    });
+    const terminalRow = row({
+      id: 'o-fail',
+      template: 'booking_received',
+      attempts: 5,
+      payload: { classTitle: 'Salsa', date: '2026-11-23', status: 'pending_confirmation', studentName: 'Ana', actionToken: 'tok-fail' },
+    });
+    const { admin, updates } = makeAdmin([retryRow, terminalRow]);
+    await dispatchOutbox(admin);
+
+    const retryPatch = updates.find(u => u.id === 'o-retry')!.patch;
+    expect(retryPatch.status).toBe('pending');
+    expect(retryPatch.payload).toBeUndefined();
+
+    const failPatch = updates.find(u => u.id === 'o-fail')!.patch;
+    expect(failPatch.status).toBe('failed');
+    expect('actionToken' in (failPatch.payload as Record<string, unknown>)).toBe(false);
+  });
+});
+
+describe('scrubActionTokens', () => {
+  it('no modifica payloads sin actionToken', () => {
+    const input = { classTitle: 'Salsa', seats: 1 };
+    const res = scrubActionTokens(input);
+    expect(res.scrubbed).toBe(false);
+    expect(res.payload).toBe(input);
   });
 });

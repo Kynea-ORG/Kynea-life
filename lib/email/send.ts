@@ -43,6 +43,41 @@ export async function sendEmail(email: { to: string; subject: string; html: stri
 interface OutboxRow { id: string; to_email: string; template: string; payload: Record<string, unknown>; attempts: number }
 
 /**
+ * Elimina `actionToken` del payload (nivel raíz y dentro de `items[]`) para que los
+ * tokens 1-tap no queden persistidos en claro en `email_outbox` tras el envío/fallo definitivo.
+ */
+export function scrubActionTokens(
+  payload: Record<string, unknown>,
+): { payload: Record<string, unknown>; scrubbed: boolean } {
+  let scrubbed = false;
+  const next: Record<string, unknown> = { ...payload };
+
+  if ('actionToken' in next) {
+    delete next.actionToken;
+    scrubbed = true;
+  }
+
+  if (Array.isArray(next.items)) {
+    let itemsChanged = false;
+    const nextItems = next.items.map((item) => {
+      if (item && typeof item === 'object' && !Array.isArray(item) && 'actionToken' in item) {
+        itemsChanged = true;
+        const copy = { ...(item as Record<string, unknown>) };
+        delete copy.actionToken;
+        return copy;
+      }
+      return item;
+    });
+    if (itemsChanged) {
+      next.items = nextItems;
+      scrubbed = true;
+    }
+  }
+
+  return { payload: scrubbed ? next : payload, scrubbed };
+}
+
+/**
  * Despacha los correos pendientes de la cola. Nunca lanza: devuelve cuántos salieron o fallaron.
  * Los correos se "reclaman" con claim_email_outbox (migración 72): quedan en estado `sending` para
  * que dos ejecuciones simultáneas (la acción de reservar y el cron) no envíen el mismo correo.
@@ -70,19 +105,42 @@ export async function dispatchOutbox(admin: SupabaseClient, limit = 25): Promise
         }),
       });
     } catch (err) {
-      await admin.from('email_outbox').update({ status: 'failed', attempts, claimed_at: null, last_error: err instanceof Error ? err.message : String(err) }).eq('id', row.id);
+      const { payload: cleaned, scrubbed } = scrubActionTokens(row.payload);
+      await admin.from('email_outbox').update({
+        status: 'failed',
+        attempts,
+        claimed_at: null,
+        last_error: err instanceof Error ? err.message : String(err),
+        ...(scrubbed ? { payload: cleaned } : {}),
+      }).eq('id', row.id);
       totals.failed += 1;
       continue;
     }
     if (result.sent) {
-      await admin.from('email_outbox').update({ status: 'sent', attempts, claimed_at: null, sent_at: new Date().toISOString(), last_error: null }).eq('id', row.id);
+      const { payload: cleaned, scrubbed } = scrubActionTokens(row.payload);
+      await admin.from('email_outbox').update({
+        status: 'sent',
+        attempts,
+        claimed_at: null,
+        sent_at: new Date().toISOString(),
+        last_error: null,
+        ...(scrubbed ? { payload: cleaned } : {}),
+      }).eq('id', row.id);
       totals.sent += 1;
     } else if (result.reason === 'not_configured') {
       // Sin proveedor configurado el correo espera en la cola: se libera devolviendo attempts.
       await admin.from('email_outbox').update({ status: 'pending', attempts: Math.max(row.attempts - 1, 0), claimed_at: null }).eq('id', row.id);
       totals.skipped += 1;
     } else {
-      await admin.from('email_outbox').update({ status: attempts >= MAX_ATTEMPTS ? 'failed' : 'pending', attempts, claimed_at: null, last_error: result.error }).eq('id', row.id);
+      const isTerminal = attempts >= MAX_ATTEMPTS;
+      const scrubbedPatch = isTerminal ? scrubActionTokens(row.payload) : null;
+      await admin.from('email_outbox').update({
+        status: isTerminal ? 'failed' : 'pending',
+        attempts,
+        claimed_at: null,
+        last_error: result.error,
+        ...(scrubbedPatch?.scrubbed ? { payload: scrubbedPatch.payload } : {}),
+      }).eq('id', row.id);
       totals.failed += 1;
     }
   }

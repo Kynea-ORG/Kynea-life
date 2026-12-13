@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import Script from "next/script";
 import localFont from "next/font/local";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -13,6 +12,7 @@ import { FeaturedStylesProvider } from "@/components/FeaturedStylesProvider";
 import AdSenseScript from "@/components/ads/AdSenseScript";
 import AdsProvider from "@/components/ads/AdsProvider";
 import ConsentBanner from "@/components/ads/ConsentBanner";
+import GtmScript from "@/components/GtmScript";
 import { getServerAdsConfig } from "@/lib/ads/server-config";
 import { CONSENT_COOKIE, parseConsent } from "@/lib/consent";
 import { fetchDanceStyles } from "@/lib/catalog/queries";
@@ -135,16 +135,7 @@ export default async function LocaleLayout({
               <LoginSuccessListener />
               <AdSenseScript />
               <ConsentBanner labels={consentLabels} />
-              {GTM_ENABLED && (
-                <noscript>
-                  <iframe
-                    src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
-                    height="0"
-                    width="0"
-                    style={{ display: "none", visibility: "hidden" }}
-                  />
-                </noscript>
-              )}
+              {GTM_ENABLED && GTM_ID && <GtmScript gtmId={GTM_ID} />}
               <AuthProvider>
                 {children}
               </AuthProvider>
@@ -152,15 +143,6 @@ export default async function LocaleLayout({
           </AdsProvider>
         </NextIntlClientProvider>
       </body>
-      {GTM_ENABLED && (
-        <Script id="gtm-base" strategy="afterInteractive">
-          {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-          new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-          j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-          'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-          })(window,document,'script','dataLayer','${GTM_ID}');`}
-        </Script>
-      )}
     </html>
   );
 }

@@ -24,6 +24,7 @@ export async function generateMetadata({
   return {
     title: t('metaTitle'),
     robots: { index: false, follow: false },
+    referrer: 'no-referrer',
   };
 }
 
