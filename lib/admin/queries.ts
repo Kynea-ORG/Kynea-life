@@ -182,8 +182,8 @@ export type AdminProfesoresPage = {
 };
 
 // Lista TODOS los profesores (a diferencia de fetchAdminCreatedUsers, que solo trae las cuentas
-// creadas por un admin) para poder etiquetar a las profesoras. profiles es legible para
-// cualquier sesión por la policy de SELECT (profesor/academia son públicos), no hace falta RPC.
+// creadas por un admin) para poder etiquetar a las profesoras. Solo los admins pasan la policy
+// `profiles_select` para leer filas ajenas en `profiles`, no hace falta RPC.
 export async function fetchAdminProfesores(
   { search, page = 1 }: { search?: string; page?: number },
 ): Promise<AdminProfesoresPage> {
