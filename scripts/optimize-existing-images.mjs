@@ -68,11 +68,16 @@ const fileEnv = loadEnvFile();
 let supabaseUrl = process.env.SUPABASE_URL;
 let supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+// La service_role key va siempre por variable de entorno; nunca se hardcodea en el repo.
 if (IS_DEV) {
   supabaseUrl = 'https://uibigobubqrolozvrkzd.supabase.co';
   supabaseKey = process.env.DEV_SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVpYmlnb2J1YnFyb2xvenZya3pkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzI3OTU2MSwiZXhwIjoyMDk4ODU1NTYxfQ.Zqr5Qb1Yax_GUdawxKp1r-hveSs4Bb-PGf09ZVr2JYM';
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseKey) {
+    console.error('\n❌ Falta DEV_SUPABASE_SERVICE_ROLE_KEY; exporta la clave antes de ejecutar.');
+    console.error('Ejemplo: DEV_SUPABASE_SERVICE_ROLE_KEY="<key>" node scripts/optimize-existing-images.mjs --dev\n');
+    process.exit(1);
+  }
 } else if (IS_PROD) {
   supabaseUrl = 'https://hmvonvxgmvwfnhlmrgpg.supabase.co';
   let candidateKey = process.env.PROD_SUPABASE_SERVICE_ROLE_KEY ||
