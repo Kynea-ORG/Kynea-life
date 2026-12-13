@@ -3,7 +3,8 @@
 -- fuera `contacts_count`, `saved_count`, `embedding`, `access_link` y
 -- `available_spots`. Vía PostgREST directo un profesor/academia podía:
 --   1) Insertar contadores (`views_count`, `contacts_count`, `saved_count`),
---      `embedding`, `auto_publish_at` o `access_link` arbitrarios.
+--      `embedding`, `auto_published_at`, `auto_publish_error` o `access_link`
+--      arbitrarios.
 --   2) Asociar un `venue_id` perteneciente a otra academia o a un organizador
 --      externo (`owner_id IS NULL`).
 --   3) Activar `booking_mode <> 'none'` sin tener habilitado el feature flag
@@ -39,10 +40,15 @@
 --   respetando `updateClassFromForm` (`lib/classes/actions.ts`) que preserva el
 --   `booking_mode` previo para no bloquear ediciones de clases existentes si el
 --   flag se desactiva temporalmente.
--- - Nota sobre `createSeriesCopies` (`lib/classes/seriesCopies.ts`): al correr
---   con la sesión del profesor, el `INSERT` de copias mensuales recibirá
---   `auto_publish_at = NULL` para no-admins hasta que esa rutina use un RPC
---   `SECURITY DEFINER` / `service_role` (mismo estado que `series_id` en mig. 79).
+-- - `auto_publish_at` en `INSERT`: se conserva tal como lo envía el usuario
+--   (la RLS `classes_insert` ya limita a `teacher_id = auth.uid()`) para no
+--   romper `createSeriesCopies` (`lib/classes/seriesCopies.ts`). La frontera de
+--   seguridad real al publicar es `protect_class_publish()` (mig. 67), por la
+--   que pasa `publish_due_series_copies()` al cambiar `status` a `'published'`.
+--   En cambio, las salidas del cron (`auto_published_at`, `auto_publish_error`)
+--   sí se fuerzan a `NULL` en `INSERT`, y en `UPDATE` sigue bloqueado fijar un
+--   `auto_publish_at` no nulo (solo se permite limpiarlo a `NULL` en
+--   `cancelAutoPublish`).
 
 CREATE OR REPLACE FUNCTION public.protect_class_internal_columns()
 RETURNS trigger
@@ -65,7 +71,6 @@ BEGIN
     NEW.contacts_count          := 0;
     NEW.saved_count             := 0;
     NEW.embedding               := NULL;
-    NEW.auto_publish_at         := NULL;
     NEW.auto_published_at       := NULL;
     NEW.auto_publish_error      := NULL;
     NEW.access_link             := NULL;
