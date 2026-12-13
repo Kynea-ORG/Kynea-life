@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { CalendarCheck, Check, CheckCircle2, Clock, Loader2, MessageSquareText, X, XCircle } from 'lucide-react';
@@ -32,12 +32,25 @@ export default function AccionReservaClient({
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const waMsg = buildTeacherToStudentMessage({
-    studentName: booking.studentName,
-    classTitle: booking.classTitle,
-    date: booking.date,
-    confirmed: status === 'confirmed',
-  });
+  // Limpia `?t=` de la barra de direcciones/historial apenas monta el cliente;
+  // el token sigue en memoria para el POST de confirmación/liberación.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('t')) return;
+    url.searchParams.delete('t');
+    const clean = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, '', clean);
+  }, []);
+
+  const waMsg = booking.studentName
+    ? buildTeacherToStudentMessage({
+        studentName: booking.studentName,
+        classTitle: booking.classTitle,
+        date: booking.date,
+        confirmed: status === 'confirmed',
+      })
+    : '';
   const studentChannels = resolveStudentChannels({
     whatsapp: booking.studentWhatsapp,
     instagram: booking.studentInstagram,
@@ -82,7 +95,7 @@ export default function AccionReservaClient({
             <div>
               <p className="font-bold text-green-text text-sm">{t('confirmedTitle')}</p>
               <p className="text-xs text-neutral-700 mt-0.5">
-                {t('confirmedBody', { student: booking.studentName })}
+                {t('confirmedBody', { student: booking.studentName ?? '' })}
               </p>
             </div>
           </div>
@@ -115,10 +128,12 @@ export default function AccionReservaClient({
         )}
 
         <div className="rounded-xl border border-neutral-200 divide-y divide-neutral-100 text-sm">
-          <div className="p-3.5 flex items-center justify-between gap-3">
-            <span className="text-neutral-500">{t('student')}</span>
-            <span className="font-bold text-neutral-900 text-right">{booking.studentName}</span>
-          </div>
+          {booking.studentName && (
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">{t('student')}</span>
+              <span className="font-bold text-neutral-900 text-right">{booking.studentName}</span>
+            </div>
+          )}
           {booking.date && (
             <div className="p-3.5 flex items-center justify-between gap-3">
               <span className="text-neutral-500 flex items-center gap-1.5">
@@ -156,7 +171,7 @@ export default function AccionReservaClient({
         {(studentChannels.whatsappUrl || studentChannels.instagramUrl) && (
           <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-4 space-y-2.5">
             <p className="text-xs font-bold text-neutral-700">
-              {t('contactOneClick', { student: booking.studentName.split(' ')[0] })}
+              {t('contactOneClick', { student: (booking.studentName ?? '').split(' ')[0] })}
             </p>
             <div className="flex flex-wrap gap-2">
               {studentChannels.whatsappUrl && (
@@ -212,7 +227,7 @@ export default function AccionReservaClient({
             ) : (
               <div className="rounded-xl border border-red/30 bg-red/5 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-neutral-800">
-                  {t('releaseConfirm', { student: booking.studentName })}
+                  {t('releaseConfirm', { student: booking.studentName ?? '' })}
                 </p>
                 <div className="flex gap-2">
                   <button
