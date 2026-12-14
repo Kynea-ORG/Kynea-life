@@ -12,7 +12,7 @@ export default function ClassCardSkeleton({
       {mobileLayout && (
         <div className="md:hidden">
           {mobileLayout === 'carousel' ? (
-            <div className="relative w-full animate-pulse">
+            <div className="relative w-full animate-pulse" aria-busy="true" aria-label="Cargando clase…">
               <div className="relative aspect-[1200/630] overflow-hidden rounded-2xl bg-neutral-100" />
               <div className="pt-3 pb-1 px-0.5 flex flex-col gap-2.5">
                 <div className="flex flex-col gap-1.5">
@@ -24,7 +24,7 @@ export default function ClassCardSkeleton({
               </div>
             </div>
           ) : (
-            <div className="relative flex gap-3.5 py-4 border-b border-neutral-100 last:border-b-0 animate-pulse">
+            <div className="relative flex gap-3.5 py-4 border-b border-neutral-100 last:border-b-0 animate-pulse" aria-busy="true" aria-label="Cargando clase…">
               <div className="shrink-0 w-[108px] h-[108px] rounded-2xl bg-neutral-100 self-center" />
               <div className="min-w-0 flex-1 flex flex-col justify-center gap-2">
                 <div className="flex flex-col gap-1.5">
@@ -46,6 +46,8 @@ export default function ClassCardSkeleton({
         className={`bg-white border border-neutral-200 rounded-lg overflow-hidden ${
           mobileLayout ? 'hidden md:flex' : 'flex'
         } flex-col animate-pulse`}
+        aria-busy="true"
+        aria-label="Cargando clase…"
       >
         {/* Cover image skeleton */}
         <div className={`relative overflow-hidden ${compact ? 'h-36' : 'h-48'} bg-neutral-100`} />

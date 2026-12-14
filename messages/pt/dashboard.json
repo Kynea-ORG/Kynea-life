@@ -1539,6 +1539,19 @@
   },
   "skeletons": {
     "adminBeta": "Carregando funções beta…",
+    "adminResumen": "Carregando resumo de administração…",
+    "adminTable": "Carregando listagem de administração…",
+    "adminProfesoras": "Carregando lista de professoras…",
+    "adminCrearUsuario": "Carregando formulário de criação de usuário…",
+    "adminBlogList": "Carregando artigos do blog…",
+    "adminBlogEditor": "Carregando editor de artigo…",
+    "perfil": "Carregando perfil…",
+    "configuracion": "Carregando configuração…",
+    "contactos": "Carregando contatos e interações…",
+    "wizard": "Carregando formulário de aula…",
+    "importCsv": "Carregando importador CSV…",
+    "profesores": "Carregando professores…",
+    "alumno": "Carregando painel do aluno…",
     "reservas": "Carregando reservas recebidas…",
     "misReservas": "Carregando minhas reservas…"
   }
