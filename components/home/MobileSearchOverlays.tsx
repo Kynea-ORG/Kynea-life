@@ -5,7 +5,6 @@ import { useLocale, useTranslations, useMessages } from 'next-intl';
 import { Search, MapPin, ArrowLeft, ArrowRight, Loader2, X, Music } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import { createClient } from '@/lib/supabase/client';
-import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
 import { translateClassType, translateStyleName } from '@/lib/i18n/catalog';
 import { normalizeText } from '@/lib/search/normalize';
 import type { DbDanceStyle } from '@/lib/types';
@@ -78,14 +77,12 @@ export function MobileStyleSearchOverlay({
             .or('end_date.is.null,end_date.gte.today')
             .ilike('title', `%${safeQ}%`)
             .limit(4),
-          withPublicProfilesFallback(source =>
-            supabase
-              .from(source)
-              .select('id, slug, name, role, photo_url')
-              .in('role', ['profesor', 'academia'])
-              .ilike('name', `%${safeQ}%`)
-              .limit(3),
-          ),
+          supabase
+            .from('public_profiles')
+            .select('id, slug, name, role, photo_url')
+            .in('role', ['profesor', 'academia'])
+            .ilike('name', `%${safeQ}%`)
+            .limit(3),
         ]);
         if (active) {
           setSuggestions({

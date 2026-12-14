@@ -22,8 +22,7 @@ import {
 } from './validation';
 import { buildClassUpdatePayload } from './updatePayload';
 import { assertPublishAllowed } from './publishGuard';
-import { classSelectFor } from './queries';
-import { withPublicProfilesFallback } from '@/lib/profiles/publicView';
+import { CLASS_SELECT } from './queries';
 import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
 import { classCreationRateLimiter, checkRateLimit } from '@/lib/ratelimit';
 
@@ -285,14 +284,12 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   // the stored row + schedules and run the SAME validate+guard pipeline the
   // wizard runs. Non-published transitions (draft/archived) stay permissive.
   if (payload.status === 'published') {
-    const { data: row } = await withPublicProfilesFallback(source => {
-      let rowQuery = supabase
-        .from('classes')
-        .select(classSelectFor(source))
-        .eq('id', classId);
-      if (!isSuperuser) rowQuery = rowQuery.eq('teacher_id', user.id);
-      return rowQuery.single();
-    });
+    let rowQuery = supabase
+      .from('classes')
+      .select(CLASS_SELECT)
+      .eq('id', classId);
+    if (!isSuperuser) rowQuery = rowQuery.eq('teacher_id', user.id);
+    const { data: row } = await rowQuery.single();
 
     if (!row) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 
@@ -554,14 +551,12 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const lat        = parseFloat(formData.get('lat') as string) || null;
   const lng        = parseFloat(formData.get('lng') as string) || null;
 
-  const { data: existing } = await withPublicProfilesFallback(source => {
-    let existingQuery = supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('id', classId);
-    if (!isSuperuser) existingQuery = existingQuery.eq('teacher_id', user.id);
-    return existingQuery.single();
-  });
+  let existingQuery = supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('id', classId);
+  if (!isSuperuser) existingQuery = existingQuery.eq('teacher_id', user.id);
+  const { data: existing } = await existingQuery.single();
 
   if (!existing) return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.classNotFound', undefined, locale) } };
 

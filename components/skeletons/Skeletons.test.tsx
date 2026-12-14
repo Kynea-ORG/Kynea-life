@@ -2,22 +2,23 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render as rtlRender, cleanup } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { readdirSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createElement, type ComponentType } from 'react';
 import commonMessages from '@/messages/es/common.json';
 import headerMessages from '@/messages/es/header.json';
-import {
-  ClassCardSkeleton,
-  ClasesCatalogSkeleton,
-  ClaseDetailSkeleton,
-  ProfesorProfileSkeleton,
-  DirectoryGridSkeleton,
-  DashboardTableSkeleton,
-  DashboardOverviewSkeleton,
-  CategoriasSkeleton,
-  BlogSkeleton,
-  BlogPostSkeleton,
-} from './index';
+import esDashboard from '@/messages/es/dashboard.json';
+import enDashboard from '@/messages/en/dashboard.json';
+import ptDashboard from '@/messages/pt/dashboard.json';
+import * as skeletonExports from './index';
+import { ClassCardSkeleton, MarketingLandingSkeleton } from './index';
 
-const messages = { common: commonMessages, header: headerMessages };
+const messages = {
+  common: commonMessages,
+  header: headerMessages,
+  dashboard: esDashboard,
+};
 const render = (ui: React.ReactElement) =>
   rtlRender(
     <NextIntlClientProvider locale="es" messages={messages}>
@@ -37,65 +38,48 @@ vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ profile: null, loading: false, signOut: vi.fn() }),
 }));
 
+const skeletonEntries = Object.entries(skeletonExports) as [string, ComponentType][];
+
 describe('Contextual Skeletons', () => {
   afterEach(cleanup);
 
+  it.each(skeletonEntries)('renders %s with aria-busy="true"', (_name, Skeleton) => {
+    const { container } = render(createElement(Skeleton));
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
   it('renders ClassCardSkeleton for desktop and mobile layouts', () => {
-    const { container: desktop } = render(<ClassCardSkeleton mobileLayout="carousel" />);
-    expect(desktop.querySelector('[aria-busy="true"]')).toBeDefined();
+    const { container: carousel } = render(<ClassCardSkeleton mobileLayout="carousel" />);
+    expect(carousel.querySelector('[aria-busy="true"]')).not.toBeNull();
 
     const { container: row } = render(<ClassCardSkeleton mobileLayout="row" />);
-    expect(row.querySelector('[aria-busy="true"]')).toBeDefined();
+    expect(row.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
-  it('renders ClasesCatalogSkeleton with aria-busy="true"', () => {
-    const { container } = render(<ClasesCatalogSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-    expect(container.querySelector('[aria-label="Cargando catálogo de clases..."]')).toBeDefined();
+  it('renders the marketing variant of MarketingLandingSkeleton', () => {
+    const { container } = render(<MarketingLandingSkeleton variant="marketing" />);
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
-  it('renders ClaseDetailSkeleton with aria-busy="true"', () => {
-    const { container } = render(<ClaseDetailSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-    expect(container.querySelector('[aria-label="Cargando detalle de la clase..."]')).toBeDefined();
+  it('keeps the dashboard skeleton messages in sync across locales', () => {
+    const keys = Object.keys(esDashboard.skeletons).sort();
+    expect(Object.keys(enDashboard.skeletons).sort()).toEqual(keys);
+    expect(Object.keys(ptDashboard.skeletons).sort()).toEqual(keys);
+    for (const key of keys) {
+      const value = (esDashboard.skeletons as Record<string, string>)[key];
+      expect(value.trim().length).toBeGreaterThan(0);
+    }
   });
 
-  it('renders ProfesorProfileSkeleton with dark theme background', () => {
-    const { container } = render(<ProfesorProfileSkeleton />);
-    const root = container.querySelector('[aria-busy="true"]');
-    expect(root).toBeDefined();
-    expect(root?.className).toContain('bg-neutral-900');
-  });
+  it('exports every skeleton component in this folder from index.ts', () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const componentFiles = readdirSync(dir)
+      .filter(file => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+      .map(file => basename(file, '.tsx'));
+    const exported = new Set(Object.keys(skeletonExports));
 
-  it('renders DirectoryGridSkeleton with search bar and cards', () => {
-    const { container } = render(<DirectoryGridSkeleton title="Profesores" />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-    expect(container.querySelector('[aria-label="Cargando directorio..."]')).toBeDefined();
-  });
-
-  it('renders DashboardTableSkeleton with proper column count', () => {
-    const { container } = render(<DashboardTableSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-  });
-
-  it('renders DashboardOverviewSkeleton with metrics strip', () => {
-    const { container } = render(<DashboardOverviewSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-  });
-
-  it('renders CategoriasSkeleton with featured and regular grids', () => {
-    const { container } = render(<CategoriasSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-  });
-
-  it('renders BlogSkeleton with categories and article cards', () => {
-    const { container } = render(<BlogSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-  });
-
-  it('renders BlogPostSkeleton with article layout and sidebar', () => {
-    const { container } = render(<BlogPostSkeleton />);
-    expect(container.querySelector('[aria-busy="true"]')).toBeDefined();
-    expect(container.querySelector('[aria-label="Cargando artículo..."]')).toBeDefined();
+    for (const file of componentFiles) {
+      expect(exported.has(file), `falta exportar ${file} en components/skeletons/index.ts`).toBe(true);
+    }
   });
 });

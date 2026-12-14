@@ -12,11 +12,6 @@ import type {
 } from '@/lib/types';
 import type { ClassFilters, DbClassRow, DbClassStyle } from './types';
 import { fetchWomanTeacherIds } from '@/lib/profiles/women';
-import {
-  PUBLIC_PROFILES_VIEW,
-  withPublicProfilesFallback,
-  type PublicProfileSource,
-} from '@/lib/profiles/publicView';
 import { isAppLocale } from '@/lib/i18n/paths';
 
 export type { ClassFilters };
@@ -174,22 +169,18 @@ export function mapDbClassToType(
 
 // ── SELECT fragments ──────────────────────────────────────────────────────────
 
-export function classSelectFor(profileSource: PublicProfileSource = PUBLIC_PROFILES_VIEW): string {
-  return `
+export const CLASS_SELECT = `
   *,
   level:class_levels(id, name),
   class_styles(style_id, is_main, dance_styles(id, name, slug, translations)),
   class_schedules(id, day_of_week, start_time, end_time),
   venue:venues(name, address, reference, maps_url, place_id, lat, lng, city, district, country_code, map_image_url),
-  teacher:${profileSource}!teacher_id(
+  teacher:public_profiles!teacher_id(
     id, slug, name, role, photo_url, photo_position, photo_zoom, nationality, bio, years_experience,
     whatsapp, show_whatsapp, show_spots, instagram, tiktok, youtube, website,
     profile_styles(style_id, dance_styles(name, translations))
   )
 `;
-}
-
-export const CLASS_SELECT = classSelectFor(PUBLIC_PROFILES_VIEW);
 
 // ── Filter resolution helpers (each returns null = filter inactive, [] = no matches) ─────────
 
@@ -374,37 +365,35 @@ async function queryPublishedClasses(filters?: ClassFilters): Promise<DanceClass
     return [];
   }
 
-  const { data, error } = await withPublicProfilesFallback(source => {
-    let q = supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('status', 'published')
-      // Talleres/clases con fecha de fin ya vencida no deben listarse — una
-      // clase recurrente sin end_date (null) sigue activa indefinidamente.
-      .or('end_date.is.null,end_date.gte.today')
-      .order('published_at', { ascending: false });
+  let q = supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('status', 'published')
+    // Talleres/clases con fecha de fin ya vencida no deben listarse — una
+    // clase recurrente sin end_date (null) sigue activa indefinidamente.
+    .or('end_date.is.null,end_date.gte.today')
+    .order('published_at', { ascending: false });
 
-    // Direct-column filters
-    if (filters?.modalities?.length) q = q.in('modality', filters.modalities);
-    if (filters?.types?.length)      q = q.in('type', filters.types);
-    if (filters?.withSpots)          q = q.gt('available_spots', 0);
+  // Direct-column filters
+  if (filters?.modalities?.length) q = q.in('modality', filters.modalities);
+  if (filters?.types?.length)      q = q.in('type', filters.types);
+  if (filters?.withSpots)          q = q.gt('available_spots', 0);
 
-    // Free-text search: every keyword must match SOMEWHERE (title, dance
-    // style, or venue city/district) — see resolveKeywordConditions. Chaining
-    // one .or() per keyword is what makes them all required at once instead
-    // of any single one being enough.
-    for (const condition of keywordConditions) q = q.or(condition);
+  // Free-text search: every keyword must match SOMEWHERE (title, dance
+  // style, or venue city/district) — see resolveKeywordConditions. Chaining
+  // one .or() per keyword is what makes them all required at once instead
+  // of any single one being enough.
+  for (const condition of keywordConditions) q = q.or(condition);
 
-    // ID-based filters (from join resolution)
-    if (styleClassIds?.length)    q = q.in('id', styleClassIds);
-    if (levelIds?.length)         q = q.in('level_id', levelIds);
-    if (dayClassIds?.length)      q = q.in('id', dayClassIds);
-    if (locationVenueIds?.length) q = q.in('venue_id', locationVenueIds);
-    if (countryVenueIds?.length)  q = q.in('venue_id', countryVenueIds);
-    if (womanTeacherIds?.length)  q = q.in('teacher_id', womanTeacherIds);
+  // ID-based filters (from join resolution)
+  if (styleClassIds?.length)    q = q.in('id', styleClassIds);
+  if (levelIds?.length)         q = q.in('level_id', levelIds);
+  if (dayClassIds?.length)      q = q.in('id', dayClassIds);
+  if (locationVenueIds?.length) q = q.in('venue_id', locationVenueIds);
+  if (countryVenueIds?.length)  q = q.in('venue_id', countryVenueIds);
+  if (womanTeacherIds?.length)  q = q.in('teacher_id', womanTeacherIds);
 
-    return q;
-  });
+  const { data, error } = await q;
   if (error) {
     console.error('fetchPublishedClasses error:', error.message);
     return [];
@@ -440,13 +429,11 @@ export async function fetchClassById(
   options?: { includePrivateAccess?: boolean }
 ): Promise<DanceClass | null> {
   const supabase = await createClient();
-  const { data, error } = await withPublicProfilesFallback(source =>
-    supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('id', id)
-      .single(),
-  );
+  const { data, error } = await supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('id', id)
+    .single();
   if (error || !data) return null;
 
   // El enlace de acceso online vive en `class_access`, cuya RLS solo deja leerlo al dueño de la
@@ -458,13 +445,11 @@ export async function fetchClassById(
 
 async function getClassBySlug(slug: string): Promise<DanceClass | null> {
   const supabase = getPublicClient();
-  const { data, error } = await withPublicProfilesFallback(source =>
-    supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('slug', slug)
-      .single(),
-  );
+  const { data, error } = await supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('slug', slug)
+    .single();
   if (error || !data) return null;
   return mapDbClassToType(data as unknown as DbClassRow);
 }
@@ -490,13 +475,11 @@ export async function fetchClassBySlugOrId(slugOrId: string): Promise<DanceClass
 export async function fetchClassesByIds(ids: string[]): Promise<DanceClass[]> {
   if (!ids.length) return [];
   const supabase = getPublicClient();
-  const { data, error } = await withPublicProfilesFallback(source =>
-    supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .in('id', ids)
-      .eq('status', 'published'),
-  );
+  const { data, error } = await supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .in('id', ids)
+    .eq('status', 'published');
 
   if (error || !data) {
     if (error) console.error('fetchClassesByIds error:', error.message);
@@ -527,13 +510,11 @@ export async function fetchSavedClasses(userId: string): Promise<DanceClass[]> {
 
 export async function fetchTeacherClasses(teacherId: string): Promise<DanceClass[]> {
   const supabase = await createClient();
-  const { data, error } = await withPublicProfilesFallback(source =>
-    supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('teacher_id', teacherId)
-      .order('created_at', { ascending: false }),
-  );
+  const { data, error } = await supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('teacher_id', teacherId)
+    .order('created_at', { ascending: false });
   if (error) {
     console.error('fetchTeacherClasses error:', error.message);
     return [];
@@ -543,13 +524,11 @@ export async function fetchTeacherClasses(teacherId: string): Promise<DanceClass
 
 export async function fetchSuperuserClasses(): Promise<DanceClass[]> {
   const supabase = await createClient();
-  const { data, error } = await withPublicProfilesFallback(source =>
-    supabase
-      .from('classes')
-      .select(classSelectFor(source))
-      .eq('created_by_superuser', true)
-      .order('created_at', { ascending: false }),
-  );
+  const { data, error } = await supabase
+    .from('classes')
+    .select(CLASS_SELECT)
+    .eq('created_by_superuser', true)
+    .order('created_at', { ascending: false });
   if (error) {
     console.error('fetchSuperuserClasses error:', error.message);
     return [];
