@@ -60,6 +60,9 @@ export default function ClassCard({
   const isFullyBooked = spotsLeft === 0;
   const isAlmostFull = spotsLeft !== undefined && spotsLeft <= 3 && spotsLeft > 0;
   const displayStyle = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
+  const secondaryStyleLabels = (cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)).filter(Boolean);
+  const visibleSecondaryStyles = secondaryStyleLabels.slice(0, 2);
+  const extraSecondaryCount = secondaryStyleLabels.length - visibleSecondaryStyles.length;
   const displayLevel = translateLevel(messages, cls.level);
   const displayType = translateClassType(messages, cls.type);
 
@@ -180,13 +183,32 @@ export default function ClassCard({
 
         {/* Content */}
         <div className="p-5 flex flex-col flex-1 gap-3">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span
-              className="text-[11px] font-semibold bg-pink-50 text-pink-600 border border-pink-100 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0 max-w-[130px] sm:max-w-[160px] truncate"
-              title={displayStyle}
-            >
-              {displayStyle}
-            </span>
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-1 min-w-0">
+              <span
+                className="text-[11px] font-semibold bg-pink-50 text-pink-600 border border-pink-100 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0 max-w-[130px] sm:max-w-[160px] truncate"
+                title={displayStyle}
+              >
+                {displayStyle}
+              </span>
+              {visibleSecondaryStyles.map(label => (
+                <span
+                  key={label}
+                  className="text-[11px] font-medium bg-neutral-100 text-neutral-700 border border-neutral-200 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 max-w-[110px] truncate"
+                  title={label}
+                >
+                  {label}
+                </span>
+              ))}
+              {extraSecondaryCount > 0 && (
+                <span
+                  className="text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0"
+                  title={secondaryStyleLabels.slice(2).join(', ')}
+                >
+                  +{extraSecondaryCount}
+                </span>
+              )}
+            </div>
             {cls.offerPrice ? (
               <span className="flex items-baseline gap-1.5 shrink-0 whitespace-nowrap ml-auto">
                 <span className="text-[12px] text-neutral-500 line-through font-medium whitespace-nowrap">

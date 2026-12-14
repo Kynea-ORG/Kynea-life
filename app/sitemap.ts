@@ -132,7 +132,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const c of classes) {
     if (c.style) activeStyleNames.add(c.style);
     if (c.secondaryStyles) {
-      for (const sec of c.secondaryStyles) activeStyleNames.add(sec);
+      for (const sec of c.secondaryStyles) activeStyleNames.add(sec.name);
     }
   }
 

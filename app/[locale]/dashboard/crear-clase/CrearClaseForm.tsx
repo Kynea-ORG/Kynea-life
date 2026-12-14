@@ -1,10 +1,11 @@
 'use client';
-import { useState, useRef, useTransition, useMemo } from 'react';
+import { useState, useRef, useTransition, useMemo, useEffect } from 'react';
 import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import {
   ChevronLeft, ChevronRight, Plus, Trash2, Save,
   Upload, MapPin, Monitor, Loader2, X, Shield, Building2, UserCheck, ExternalLink,
+  Star, Search, Check,
 } from 'lucide-react';
 import { createClass, updateClassFromForm } from '@/lib/classes/actions';
 import type { AssignableProfile } from '@/lib/classes/queries';
@@ -61,7 +62,8 @@ function buildInitialForm(editClass: DanceClass | null) {
       type: 'taller',
       title: '',
       slug: '',
-      style: '',
+      styles: [] as string[],
+      mainStyle: '',
       level: '',
       shortDesc: '',
       fullDesc: '',
@@ -106,11 +108,19 @@ function buildInitialForm(editClass: DanceClass | null) {
       externalInstagram: '',
     };
   }
+  const initialMainStyle = editClass.style ?? '';
+  const initialStyles = [
+    ...new Set([
+      ...(initialMainStyle ? [initialMainStyle] : []),
+      ...(editClass.secondaryStyles ?? []).map(s => s.name),
+    ]),
+  ];
   return {
     type: editClass.type ?? 'taller',
     title: editClass.title ?? '',
     slug: editClass.slug ?? '',
-    style: editClass.style ?? '',
+    styles: initialStyles,
+    mainStyle: initialMainStyle,
     level: editClass.level ?? '',
     shortDesc: editClass.shortDescription ?? '',
     fullDesc: editClass.fullDescription ?? '',
@@ -215,7 +225,7 @@ function NativeSelect({ children, ...props }: React.SelectHTMLAttributes<HTMLSel
 interface Props {
   classId: string | null;
   editClass: DanceClass | null;
-  danceStyles: Pick<DbDanceStyle, 'name' | 'translations'>[];
+  danceStyles: Pick<DbDanceStyle, 'name' | 'slug' | 'translations'>[];
   levels: string[];
   academiaPending?: boolean;
   isSuperuser?: boolean;
@@ -248,17 +258,44 @@ export default function CrearClaseForm({
   );
 
   const styleOptions = useMemo(() => {
-    const base: Array<{ name: string; translations?: StyleTranslations | null; archived?: boolean }> =
-      danceStyles.map(s => ({ name: s.name, translations: s.translations }));
-    if (isEdit && editClass?.style && !base.some(s => s.name === editClass.style)) {
-      base.unshift({
-        name: editClass.style,
-        translations: editClass.styleTranslations ?? null,
-        archived: true,
-      });
+    const base: Array<{ name: string; slug: string; translations?: StyleTranslations | null; archived?: boolean }> =
+      danceStyles.map(s => ({ name: s.name, slug: s.slug, translations: s.translations }));
+    if (isEdit && editClass) {
+      if (editClass.style && !base.some(s => s.name === editClass.style)) {
+        base.unshift({
+          name: editClass.style,
+          slug: editClass.styleSlug,
+          translations: editClass.styleTranslations ?? null,
+          archived: true,
+        });
+      }
+      for (const sec of editClass.secondaryStyles ?? []) {
+        if (sec.name && !base.some(s => s.name === sec.name)) {
+          base.push({
+            name: sec.name,
+            slug: sec.slug,
+            translations: sec.translations ?? null,
+            archived: true,
+          });
+        }
+      }
     }
     return base;
   }, [danceStyles, isEdit, editClass]);
+  const [styleQuery, setStyleQuery] = useState('');
+  const [styleDropdownOpen, setStyleDropdownOpen] = useState(false);
+  const stylePickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!styleDropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (stylePickerRef.current && !stylePickerRef.current.contains(e.target as Node)) {
+        setStyleDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [styleDropdownOpen]);
   const [step, setStep] = useState(0);
   const [isPending, startTransition] = useTransition();
   const [pendingAction, setPendingAction] = useState<'draft' | 'published' | null>(null);
@@ -289,6 +326,40 @@ export default function CrearClaseForm({
   const canConfigureBookings = useFeatureFlag('bookings');
 
   const set = (k: keyof typeof form, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+
+  const toggleStyle = (name: string) => {
+    setForm(f => {
+      const exists = f.styles.includes(name);
+      if (exists) {
+        const nextStyles = f.styles.filter(s => s !== name);
+        const nextMain = f.mainStyle === name ? (nextStyles[0] ?? '') : f.mainStyle;
+        return { ...f, styles: nextStyles, mainStyle: nextMain };
+      }
+      const nextStyles = [...f.styles, name];
+      const nextMain = f.mainStyle || name;
+      return { ...f, styles: nextStyles, mainStyle: nextMain };
+    });
+  };
+
+  const selectMainStyle = (name: string) => {
+    setForm(f => (f.styles.includes(name) ? { ...f, mainStyle: name } : f));
+  };
+
+  const filteredStyleOptions = useMemo(() => {
+    const norm = (s: string) =>
+      s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const q = norm(styleQuery);
+    if (!q) return styleOptions;
+    return styleOptions.filter(opt => {
+      const label = translateStyleName(opt, locale);
+      return norm(opt.name).includes(q) || norm(label).includes(q);
+    });
+  }, [styleOptions, styleQuery, locale]);
+
+  const previewStyleSlug = useMemo(() => {
+    const opt = styleOptions.find(s => s.name === form.mainStyle);
+    return opt?.slug ?? editClass?.styleSlug ?? '';
+  }, [styleOptions, form.mainStyle, editClass?.styleSlug]);
 
   // URL: al crear una clase se genera sola mientras se escribe el título, y el
   // profesor puede retocarla (ej: mi-clase-02). Una vez que la edita a mano deja de
@@ -373,7 +444,9 @@ export default function CrearClaseForm({
         fd.set('type', form.type);
         fd.set('title', form.title);
         fd.set('slug', form.slug);
-        fd.set('style', form.style);
+        form.styles.forEach(s => fd.append('styles', s));
+        fd.set('mainStyle', form.mainStyle);
+        fd.set('style', form.mainStyle);
         fd.set('level', form.level);
         fd.set('shortDesc', form.shortDesc);
         fd.set('fullDesc', form.fullDesc);
@@ -475,7 +548,7 @@ export default function CrearClaseForm({
             resultAction = await createClass(fd);
           } catch (err) {
             if (isRedirectError(err)) {
-              trackClassCreated({ status, classType: form.type, classStyle: form.style });
+              trackClassCreated({ status, classType: form.type, classStyle: form.mainStyle });
             }
             throw err;
           }
@@ -713,9 +786,9 @@ export default function CrearClaseForm({
               <p className="text-[11px] text-neutral-500 truncate">
                 {t('step0.currentUrl')} /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold text-neutral-700">{editClass.slug}</span>
               </p>
-              {form.slug.trim() && form.slug.trim() !== editClass.slug && (
+              {form.slug.trim() && (form.slug.trim() !== editClass.slug || (previewStyleSlug && previewStyleSlug !== editClass.styleSlug)) && (
                 <p className="text-[11px] text-primary truncate">
-                  {t('step0.newUrl')} /{editClass.styleSlug}/{editClass.type}/<span className="font-semibold">{form.slug.trim()}</span>
+                  {t('step0.newUrl')} /{previewStyleSlug || editClass.styleSlug}/{editClass.type}/<span className="font-semibold">{form.slug.trim()}</span>
                 </p>
               )}
               {!form.slug.trim() && (
@@ -748,16 +821,114 @@ export default function CrearClaseForm({
           </Hint>
         </div>
 
-        <div>
+        <div ref={stylePickerRef} className="relative">
           <FieldLabel>{t('step0.styleLabel')}</FieldLabel>
-          <NativeSelect value={form.style} onChange={e => set('style', e.target.value)}>
-            <option value="">{t('step0.stylePlaceholder')}</option>
-            {styleOptions.map(s => (
-              <option key={s.name} value={s.name}>
-                {translateStyleName(s, locale)}{s.archived ? t('step0.archivedSuffix') : ''}
-              </option>
-            ))}
-          </NativeSelect>
+          {form.styles.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {form.styles.map(styleName => {
+                const opt = styleOptions.find(s => s.name === styleName);
+                const label = opt ? translateStyleName(opt, locale) : styleName;
+                const isMain = form.mainStyle === styleName;
+                return (
+                  <span
+                    key={styleName}
+                    className={`inline-flex items-center gap-1 rounded-full border pl-2 pr-1.5 py-1 text-[12px] font-semibold transition-colors ${
+                      isMain
+                        ? 'bg-primary-bg border-primary/40 text-primary-dark'
+                        : 'bg-neutral-50 border-neutral-200 text-neutral-700'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selectMainStyle(styleName)}
+                      aria-label={t('step0.setMainStyleAria', { style: label })}
+                      aria-pressed={isMain}
+                      title={isMain ? t('step0.styleMainBadge') : t('step0.setMainStyleAria', { style: label })}
+                      className={`p-0.5 rounded-full transition-colors ${
+                        isMain ? 'text-primary' : 'text-neutral-400 hover:text-primary'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isMain ? 'fill-primary' : ''}`} />
+                    </button>
+                    <span>
+                      {label}
+                      {opt?.archived ? t('step0.archivedSuffix') : ''}
+                    </span>
+                    {isMain && form.styles.length > 1 && (
+                      <span className="text-[10px] font-bold uppercase tracking-wide bg-primary/15 text-primary-dark px-1.5 py-0.5 rounded-full">
+                        {t('step0.styleMainBadge')}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleStyle(styleName)}
+                      aria-label={t('step0.removeStyleAria', { style: label })}
+                      className="p-0.5 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          <div className="relative">
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              className="input pl-9"
+              value={styleQuery}
+              onFocus={() => setStyleDropdownOpen(true)}
+              onChange={e => {
+                setStyleQuery(e.target.value);
+                setStyleDropdownOpen(true);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Escape') setStyleDropdownOpen(false);
+              }}
+              placeholder={t('step0.styleSearchPlaceholder')}
+              autoComplete="off"
+            />
+          </div>
+          {styleDropdownOpen && (
+            <div className="absolute z-20 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-neutral-200 bg-white shadow-lg py-1">
+              {filteredStyleOptions.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-neutral-500">{t('step0.styleEmptyResults')}</p>
+              ) : (
+                filteredStyleOptions.map(s => {
+                  const selected = form.styles.includes(s.name);
+                  const isMain = form.mainStyle === s.name;
+                  const label = translateStyleName(s, locale);
+                  return (
+                    <button
+                      key={s.name}
+                      type="button"
+                      onClick={() => {
+                        toggleStyle(s.name);
+                        setStyleQuery('');
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-[13px] transition-colors ${
+                        selected ? 'bg-primary-bg/50 text-neutral-900 font-semibold' : 'text-neutral-700 hover:bg-neutral-50'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {label}{s.archived ? t('step0.archivedSuffix') : ''}
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {isMain && (
+                          <span className="text-[10px] font-bold text-primary-dark bg-primary/15 px-1.5 py-0.5 rounded-full">
+                            {t('step0.styleMainBadge')}
+                          </span>
+                        )}
+                        {selected && <Check className="w-4 h-4 text-primary" />}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+          <Hint>{t('step0.styleHint')}</Hint>
           {fieldErrors.style && <p className="text-xs text-red mt-1">{fieldErrors.style}</p>}
         </div>
         <div>
@@ -1543,8 +1714,16 @@ export default function CrearClaseForm({
             {
               label: t('step3.rows.style'),
               value: (() => {
-                const selected = styleOptions.find(s => s.name === form.style);
-                return selected ? translateStyleName(selected, locale) : (form.style || '—');
+                if (!form.styles.length) return '—';
+                const labelOf = (name: string) => {
+                  const opt = styleOptions.find(s => s.name === name);
+                  return opt ? translateStyleName(opt, locale) : name;
+                };
+                const mainName = form.mainStyle || form.styles[0];
+                const secondaryNames = form.styles.filter(s => s !== mainName);
+                const mainLabel = labelOf(mainName);
+                if (!secondaryNames.length) return mainLabel;
+                return `${mainLabel} (${t('step0.styleMainBadge')}) · ${secondaryNames.map(labelOf).join(', ')}`;
               })(),
             },
             { label: t('step3.rows.level'), value: form.level ? translateLevel(messages, form.level) : '—' },

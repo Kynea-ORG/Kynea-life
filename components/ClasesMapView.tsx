@@ -7,6 +7,7 @@ import GoogleMap, { type MapPin } from '@/components/GoogleMap';
 import { MapPin as MapPinIcon, Building2, X, ChevronRight, List, Navigation, MapPinOff, Loader2 } from 'lucide-react';
 import { formatPrice, formatPriceShort, formatTimeSlots, calculateDistanceKm, formatDistance } from '@/lib/utils';
 import { classUrl } from '@/lib/classes/helpers';
+import { translateStyleName } from '@/lib/i18n/catalog';
 import { useUserLocation } from '@/lib/hooks/useUserLocation';
 import { trackSelectItem, trackSelectProfile } from '@/lib/analytics';
 import type { DanceClass, Teacher } from '@/lib/types';
@@ -207,7 +208,27 @@ export default function ClasesMapView({
                 <SmartImage src={cls.coverImage || '/logo.png'} alt={cls.title} fill sizes="112px" className="object-cover group-hover:scale-105 transition-transform duration-300" />
               </div>
               <div className="flex-1 min-w-0 flex flex-col pr-6">
-                <p className="text-[11px] font-bold text-primary">{cls.style}</p>
+                {(() => {
+                  const mainLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
+                  const secLabels = (cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)).filter(Boolean);
+                  const visibleSec = secLabels.slice(0, 2);
+                  const extraSec = secLabels.length - visibleSec.length;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[11px] font-bold text-primary">{mainLabel}</span>
+                      {visibleSec.map(label => (
+                        <span key={label} className="text-[10px] font-medium bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded-full">
+                          {label}
+                        </span>
+                      ))}
+                      {extraSec > 0 && (
+                        <span className="text-[10px] font-semibold bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded-full" title={secLabels.slice(2).join(', ')}>
+                          +{extraSec}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <h3 className="font-bold text-neutral-900 text-[14px] leading-snug line-clamp-2 mt-0.5 group-hover:text-primary transition-colors">{cls.title}</h3>
                 <p className="text-[12px] text-neutral-600 mt-0.5">
                   {cls.teacher.name} · {cls.district}
@@ -399,7 +420,27 @@ export default function ClasesMapView({
                     <SmartImage src={cls.coverImage || '/logo.png'} alt={cls.title} fill sizes="64px" className="object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-primary-dark bg-primary-bg px-2 py-0.5 rounded-full">{cls.style}</span>
+                    {(() => {
+                      const mainLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
+                      const secLabels = (cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)).filter(Boolean);
+                      const visibleSec = secLabels.slice(0, 2);
+                      const extraSec = secLabels.length - visibleSec.length;
+                      return (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-primary-dark bg-primary-bg px-2 py-0.5 rounded-full">{mainLabel}</span>
+                          {visibleSec.map(label => (
+                            <span key={label} className="text-[10px] font-medium text-neutral-700 bg-neutral-100 px-1.5 py-0.5 rounded-full">
+                              {label}
+                            </span>
+                          ))}
+                          {extraSec > 0 && (
+                            <span className="text-[10px] font-semibold text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded-full" title={secLabels.slice(2).join(', ')}>
+                              +{extraSec}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <Link href={classUrl(cls)} onClick={() => handleSelectClass(cls)} className="block font-bold text-neutral-900 text-[14px] leading-snug hover:underline line-clamp-1 mt-1">
                       {cls.title}
                     </Link>

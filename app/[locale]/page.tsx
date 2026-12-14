@@ -231,7 +231,7 @@ export default async function Page({
   const classesByStyle = new Map<string, typeof classes>();
   for (const cls of classes) {
     if (cls.style) styleNamesWithClasses.add(cls.style);
-    for (const style of [cls.style, ...(cls.secondaryStyles ?? [])]) {
+    for (const style of [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)]) {
       if (!style) continue;
       styleNamesWithClasses.add(style);
       const existing = classesByStyle.get(style);

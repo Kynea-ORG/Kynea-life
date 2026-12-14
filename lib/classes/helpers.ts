@@ -106,15 +106,27 @@ export async function findOrCreateVenue(
   return data.id;
 }
 
-export async function insertClassStyles(supabase: SupabaseClient, classId: string, styleId: number | null): Promise<void> {
-  if (!styleId) return;
+export async function insertClassStyles(
+  supabase: SupabaseClient,
+  classId: string,
+  styleIds: number[],
+  mainStyleId: number | null,
+): Promise<void> {
+  const uniqueIds = [...new Set(styleIds.filter((id): id is number => typeof id === 'number' && !Number.isNaN(id)))];
+  if (!uniqueIds.length) return;
+  const resolvedMainId = mainStyleId !== null && uniqueIds.includes(mainStyleId) ? mainStyleId : uniqueIds[0];
+  const rows = uniqueIds.map(styleId => ({
+    class_id: classId,
+    style_id: styleId,
+    is_main: styleId === resolvedMainId,
+  }));
   // Upsert, not insert: class_styles has PRIMARY KEY (class_id, style_id), so
-  // editing a class without changing its style would otherwise violate that
+  // editing a class without changing its styles would otherwise violate that
   // key on every save — aborting the update before it reaches the schedule
   // cleanup step below and leaking a duplicate class_schedules row per retry.
   const { error } = await supabase
     .from('class_styles')
-    .upsert({ class_id: classId, style_id: styleId, is_main: true }, { onConflict: 'class_id,style_id' });
+    .upsert(rows, { onConflict: 'class_id,style_id' });
   if (error) throw new Error(`No se pudo guardar el estilo de la clase: ${error.message}`);
 }
 
