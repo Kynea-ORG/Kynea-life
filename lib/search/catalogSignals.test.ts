@@ -55,7 +55,7 @@ describe('computeCatalogSignals', () => {
     const s = computeCatalogSignals([
       cls({ id: '1', style: 'Salsa', district: 'Miraflores' }),
       cls({ id: '2', style: 'Salsa', district: 'Lince' }),
-      cls({ id: '3', style: 'Bachata', secondaryStyles: ['Salsa'], district: 'Miraflores' }),
+      cls({ id: '3', style: 'Bachata', secondaryStyles: [{ name: 'Salsa', slug: 'salsa' }], district: 'Miraflores' }),
     ]);
     expect(s.totalClasses).toBe(3);
     expect(s.styles).toEqual([{ name: 'Salsa', count: 3 }, { name: 'Bachata', count: 1 }]);

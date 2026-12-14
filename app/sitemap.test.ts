@@ -18,7 +18,7 @@ describe('sitemap()', () => {
       id: 'cls-1',
       slug: 'salsa-basica-miraflores',
       style: 'Salsa',
-      secondaryStyles: [],
+      secondaryStyles: [{ name: 'Bachata', slug: 'bachata' }],
       publishedAt: '2026-10-01T00:00:00Z',
       createdAt: '2026-10-01T00:00:00Z',
     } as unknown as DanceClass;

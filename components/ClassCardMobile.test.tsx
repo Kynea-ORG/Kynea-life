@@ -122,6 +122,27 @@ describe.each(['carousel', 'row'] as const)('ClassCardMobile · %s', layout => {
     fireEvent.click(screen.getByRole('link', { name: 'Heels Method Principiantes' }));
     expect(trackSelectItem).toHaveBeenCalledWith(expect.objectContaining({ classId: 'c1', listName: 'home_recommended' }));
   });
+
+  it('muestra estilos secundarios como chips y agrupa el excedente en +N cuando hay más de 2', () => {
+    render(
+      <ClassCardMobile
+        cls={makeClass({
+          secondaryStyles: [
+            { name: 'Salsa', slug: 'salsa' },
+            { name: 'Bachata', slug: 'bachata' },
+            { name: 'Timba', slug: 'timba' },
+          ],
+        })}
+        layout={layout}
+        listName="test"
+      />,
+    );
+    expect(screen.getByText('Heels')).toBeInTheDocument();
+    expect(screen.getByText('Salsa')).toBeInTheDocument();
+    expect(screen.getByText('Bachata')).toBeInTheDocument();
+    expect(screen.queryByText('Timba')).not.toBeInTheDocument();
+    expect(screen.getByText('+1')).toBeInTheDocument();
+  });
 });
 
 describe('ClassCardMobile · row', () => {

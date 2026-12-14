@@ -67,6 +67,9 @@ export default function ClassCardMobile({
     : cardPlaceLabel(cls);
   const typeLabel = translateClassType(messages, cls.type);
   const displayStyle = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
+  const secondaryStyleLabels = (cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)).filter(Boolean);
+  const visibleSecondaryStyles = secondaryStyleLabels.slice(0, 2);
+  const extraSecondaryCount = secondaryStyleLabels.length - visibleSecondaryStyles.length;
   const displayLevel = cls.level ? translateLevel(messages, cls.level) : '';
 
   const handleOpen = () =>
@@ -149,8 +152,24 @@ export default function ClassCardMobile({
 
   // "Flamenco · Básico": el estilo es la categoría; el tipo (Taller, Evento…) va sobre la foto.
   const styleLevel = (
-    <div className={`flex items-center gap-1.5 text-[12.5px] text-neutral-500 min-w-0 ${layout === 'row' ? 'pr-8' : ''}`}>
+    <div className={`flex flex-wrap items-center gap-1 text-[12.5px] text-neutral-500 min-w-0 ${layout === 'row' ? 'pr-8' : ''}`}>
       <span className="font-bold text-primary-dark shrink-0">{displayStyle}</span>
+      {visibleSecondaryStyles.map(label => (
+        <span
+          key={label}
+          className="text-[11px] font-medium bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
+        >
+          {label}
+        </span>
+      ))}
+      {extraSecondaryCount > 0 && (
+        <span
+          className="text-[11px] font-semibold bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
+          title={secondaryStyleLabels.slice(2).join(', ')}
+        >
+          +{extraSecondaryCount}
+        </span>
+      )}
       {displayLevel && (
         <>
           <span aria-hidden="true">·</span>
@@ -213,8 +232,24 @@ export default function ClassCardMobile({
       <div className="relative min-w-0 flex-1 flex flex-col justify-center gap-2">
         {/* Grupo 1: Categoría, tipo, nivel y título */}
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-1.5 text-[12px] text-neutral-500 pr-8 min-w-0">
+          <div className="flex flex-wrap items-center gap-1 text-[12px] text-neutral-500 pr-8 min-w-0">
             <span className="font-bold text-primary-dark shrink-0">{displayStyle}</span>
+            {visibleSecondaryStyles.map(label => (
+              <span
+                key={label}
+                className="text-[10.5px] font-medium bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
+              >
+                {label}
+              </span>
+            ))}
+            {extraSecondaryCount > 0 && (
+              <span
+                className="text-[10.5px] font-semibold bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
+                title={secondaryStyleLabels.slice(2).join(', ')}
+              >
+                +{extraSecondaryCount}
+              </span>
+            )}
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-neutral-700 shrink-0">{typeLabel}</span>
             {displayLevel && (

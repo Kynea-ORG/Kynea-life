@@ -9,7 +9,7 @@ import { assertRole } from '@/lib/auth/assertRole';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { checkClassEditGuard, loadBookingStats, translateGuardError } from '@/lib/bookings/guards';
 import { hasFeatureFlag } from '@/lib/flags/server';
-import { lookupLevelId, lookupStyleId } from '@/lib/catalog/lookups';
+import { lookupLevelId, lookupStyleIds } from '@/lib/catalog/lookups';
 import {
   findOrCreateVenue, venueNeedsUpdate, insertClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
 } from './helpers';
@@ -18,7 +18,7 @@ import { createSeriesCopies } from './seriesCopies';
 import { syncClassAccess, fetchClassAccessLink, copyClassAccess } from './classAccess';
 import { generateClassSessions } from '@/lib/bookings/sessions';
 import {
-  validateForPublish, formDataToValidationInput, formDataToMergedValidationInput, dbRowToValidationInput, parsePublishError,
+  validateForPublish, formDataToValidationInput, formDataToMergedValidationInput, dbRowToValidationInput, parsePublishError, extractStylesFromFormData,
 } from './validation';
 import { buildClassUpdatePayload } from './updatePayload';
 import { assertPublishAllowed } from './publishGuard';
@@ -111,7 +111,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     }
   }
 
-  const styleName = formData.get('style')    as string;
+  const { styles: submittedStyles, mainStyle: submittedMainStyle } = extractStylesFromFormData(formData);
   const levelName = formData.get('level')    as string;
   const modality  = formData.get('modality') as string;
   const city      = formData.get('city')     as string;
@@ -126,10 +126,16 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
 
   const isPresencial = modality !== 'Online';
 
-  const [levelId, styleId] = await Promise.all([
+  const [levelId, styleIdMap] = await Promise.all([
     lookupLevelId(supabase, levelName),
-    lookupStyleId(supabase, styleName),
+    lookupStyleIds(supabase, submittedStyles),
   ]);
+  const selectedStyleIds = [...new Set(
+    submittedStyles
+      .map(name => styleIdMap.get(name))
+      .filter((id): id is number => id !== undefined),
+  )];
+  const mainStyleId = (submittedMainStyle ? styleIdMap.get(submittedMainStyle) : undefined) ?? selectedStyleIds[0] ?? null;
 
   let venueId: string | null = null;
   if (isPresencial && address) {
@@ -187,7 +193,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   try {
     await Promise.all([
-      insertClassStyles(supabase, classId, styleId),
+      insertClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
       insertClassSchedules(supabase, classId, slots, cols.start_date),
       isPresencial ? Promise.resolve() : syncClassAccess(supabase, classId, formData.get('accessLink') as string | null),
     ]);
@@ -537,7 +543,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     hasFeatureFlag('bookings'),
   ]);
 
-  const styleName  = formData.get('style')     as string;
+  const { styles: submittedStyles, mainStyle: submittedMainStyle } = extractStylesFromFormData(formData);
   const levelName  = formData.get('level')     as string;
   const modality   = formData.get('modality')  as string;
   const city       = formData.get('city')      as string;
@@ -633,19 +639,28 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const isPresencial = modality !== 'Online';
 
   const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
-    supabase.from('class_styles').select('style_id, dance_styles(name)').eq('class_id', classId),
+    supabase.from('class_styles').select('style_id, is_main, dance_styles(name, deleted_at)').eq('class_id', classId),
     supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
   ]);
 
-  const isPreservingExistingStyle = (oldStyleRows ?? []).some(r => {
+  const preservedStyleNames = new Set<string>();
+  for (const r of oldStyleRows ?? []) {
     const ds = Array.isArray(r.dance_styles) ? r.dance_styles[0] : r.dance_styles;
-    return ds?.name === styleName;
-  });
+    if (ds?.name) preservedStyleNames.add(ds.name);
+  }
 
-  const [levelId, styleId] = await Promise.all([
+  const [levelId, styleIdMap] = await Promise.all([
     lookupLevelId(supabase, levelName),
-    lookupStyleId(supabase, styleName, { includeDeleted: isPreservingExistingStyle }),
+    lookupStyleIds(supabase, submittedStyles, { preservedNames: preservedStyleNames }),
   ]);
+  const selectedStyleIds = [...new Set(
+    submittedStyles
+      .map(name => styleIdMap.get(name))
+      .filter((id): id is number => id !== undefined),
+  )];
+  const selectedStyleIdSet = new Set(selectedStyleIds);
+  const mainStyleId = (submittedMainStyle ? styleIdMap.get(submittedMainStyle) : undefined) ?? selectedStyleIds[0] ?? null;
+  const oldMainRow = (oldStyleRows ?? []).find(r => r.is_main);
 
   // CLASS_SELECT aliases the venue relation as `venue` (to-one FK).
   const currentVenue = storedRow.venue;
@@ -743,8 +758,20 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   let newScheduleKeys: { day_of_week: number; start_time: string; end_time: string }[] = [];
   try {
+    // Bajar is_main en el principal anterior ANTES de subir el nuevo para no
+    // violar el índice único parcial class_styles_one_main_per_class_idx.
+    if (mainStyleId !== null && oldMainRow && oldMainRow.style_id !== mainStyleId) {
+      const { error: demoteError } = await supabase
+        .from('class_styles')
+        .update({ is_main: false })
+        .eq('class_id', classId)
+        .eq('style_id', oldMainRow.style_id);
+      if (demoteError) {
+        throw new Error(`No se pudo actualizar el estilo principal: ${demoteError.message}`);
+      }
+    }
     [, newScheduleKeys] = await Promise.all([
-      insertClassStyles(supabase, classId, styleId),
+      insertClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
       insertClassSchedules(supabase, classId, slots, cols.start_date),
       // Presencial: sin enlace (borra el que hubiera). Online: guarda el del formulario.
       syncClassAccess(supabase, classId, isPresencial ? null : (formData.get('accessLink') as string | null)),
@@ -765,8 +792,16 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // duplicated — only truly stale rows from before this edit need deleting.
   // class_styles has no surrogate id (PK is the composite class_id+style_id),
   // so stale rows are deleted by that composite key, not by an `id` column.
-  const oldStyleIds = styleId !== null
-    ? (oldStyleRows ?? []).filter(r => r.style_id !== styleId).map(r => r.style_id)
+  // Se preservan estilos archivados (dance_styles.deleted_at) para no perderlos
+  // silenciosamente al editar otros campos o estilos activos.
+  const oldStyleIds = selectedStyleIds.length > 0
+    ? (oldStyleRows ?? [])
+        .filter(r => {
+          const ds = Array.isArray(r.dance_styles) ? r.dance_styles[0] : r.dance_styles;
+          const isSoftDeleted = Boolean(ds?.deleted_at);
+          return !isSoftDeleted && !selectedStyleIdSet.has(r.style_id);
+        })
+        .map(r => r.style_id)
     : [];
   // Postgres `time` columns round-trip through PostgREST as "HH:MM:SS", but
   // the client only ever sends "HH:MM" — comparing the raw strings meant an

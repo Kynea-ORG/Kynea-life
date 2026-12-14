@@ -589,3 +589,73 @@ describe('publishError / parsePublishError', () => {
     expect(parsePublishError('some string')).toBeNull();
   });
 });
+
+// ─── Multiselect de estilos ──────────────────────────────────────────────────
+
+describe('validateForPublish — multiselect de estilos', () => {
+  const baseValid = () =>
+    dbRowToValidationInput(
+      makeDbRow({
+        start_date: isoDaysFromToday(1),
+        end_date: isoDaysFromToday(30),
+        cover_image: 'https://storage.example.com/cover.jpg',
+      }),
+      [{ id: 's1', day_of_week: 0, start_time: '19:00', end_time: '20:00' }],
+    );
+
+  it('acepta 3 estilos sin límite superior y permite elegir cualquiera como principal', () => {
+    const res = validateForPublish({
+      ...baseValid(),
+      styles: ['Salsa', 'Bachata', 'Timba'],
+      mainStyle: 'Bachata',
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  it('rechaza styles vacío', () => {
+    const res = validateForPublish({ ...baseValid(), styles: [], mainStyle: '' });
+    expect(res.ok).toBe(false);
+    expect(res.errors.some(e => e.field === 'style')).toBe(true);
+  });
+
+  it('rechaza estilos duplicados', () => {
+    const res = validateForPublish({
+      ...baseValid(),
+      styles: ['Salsa', 'Bachata', 'Salsa'],
+      mainStyle: 'Salsa',
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errors.some(e => e.field === 'style')).toBe(true);
+  });
+
+  it('rechaza mainStyle que no pertenece a styles', () => {
+    const res = validateForPublish({
+      ...baseValid(),
+      styles: ['Salsa', 'Bachata'],
+      mainStyle: 'Kizomba',
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errors.some(e => e.field === 'style')).toBe(true);
+  });
+
+  it('formDataToValidationInput lee campos repetidos styles y mainStyle', () => {
+    const fd = new FormData();
+    fd.append('styles', 'Salsa');
+    fd.append('styles', 'Bachata');
+    fd.append('styles', 'Timba');
+    fd.set('mainStyle', 'Timba');
+    const input = formDataToValidationInput(fd);
+    expect(input.styles).toEqual(['Salsa', 'Bachata', 'Timba']);
+    expect(input.mainStyle).toBe('Timba');
+    expect(input.style).toBe('Timba');
+  });
+
+  it('formDataToValidationInput mantiene compatibilidad cuando solo llega style', () => {
+    const fd = new FormData();
+    fd.set('style', 'Salsa');
+    const input = formDataToValidationInput(fd);
+    expect(input.styles).toEqual(['Salsa']);
+    expect(input.mainStyle).toBe('Salsa');
+    expect(input.style).toBe('Salsa');
+  });
+});

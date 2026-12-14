@@ -153,10 +153,14 @@ export function useClassFilters({ initialClasses, baseUrl, includeStyles }: UseC
       // frase natural como "clases de salsa" no muestra "0 clases" acá
       // mientras se espera el refetch del server, que ya la entiende igual.
       const keywords = searchKeywords(query);
-      const haystack = `${cls.title} ${cls.style} ${cls.teacher.name} ${cls.city} ${cls.district}`;
+      const secondaryStyleNames = (cls.secondaryStyles ?? []).map(s => s.name).join(' ');
+      const haystack = `${cls.title} ${cls.style} ${secondaryStyleNames} ${cls.teacher.name} ${cls.city} ${cls.district}`;
       if (!matchesAllKeywords(keywords, haystack)) return false;
     }
-    if (filters.styles.length && !filters.styles.includes(cls.style)) return false;
+    if (filters.styles.length) {
+      const classStyles = [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)];
+      if (!classStyles.some(s => filters.styles.includes(s))) return false;
+    }
     if (filters.levels.length && !filters.levels.includes(cls.level)) return false;
     if (filters.modalities.length && !filters.modalities.includes(cls.modality)) return false;
     if (filters.types.length && !filters.types.includes(cls.type)) return false;

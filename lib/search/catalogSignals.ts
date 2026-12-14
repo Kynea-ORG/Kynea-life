@@ -39,7 +39,13 @@ export interface CatalogSignals {
 }
 
 function stylesOf(c: DanceClass): string[] {
-  return [...new Set([c.style, ...(c.secondaryStyles ?? [])].map(s => s?.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      [c.style, ...(c.secondaryStyles ?? []).map(s => s.name)]
+        .map(s => s?.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 function rank(counter: Map<string, number>): { name: string; count: number }[] {

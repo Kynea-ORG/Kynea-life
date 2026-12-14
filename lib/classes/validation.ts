@@ -30,7 +30,12 @@ export interface ClassValidationInput {
   status: ClassStatus | string;
   type: ClassType | string;
   title: string;
+  /** Legacy single-style field (kept for backwards compatibility when `styles` is omitted). */
   style: string;
+  /** Selected dance style names (at least 1, no duplicates, no upper limit). */
+  styles?: string[];
+  /** Name of the style chosen as principal (must be included in `styles`). */
+  mainStyle?: string;
   level: string;
   fullDesc: string;
   recurrence: string;
@@ -134,7 +139,23 @@ export function validateForPublish(input: ClassValidationInput, options: Validat
   if (!input.title || !input.title.trim()) {
     errors.push({ field: 'title', message: err('titleRequired') });
   }
-  if (!input.style || !input.style.trim()) {
+  if (Array.isArray(input.styles)) {
+    const trimmedStyles = input.styles.map(s => s.trim()).filter(Boolean);
+    if (trimmedStyles.length === 0) {
+      errors.push({ field: 'style', message: err('styleRequired') });
+    } else {
+      const uniqueStyles = new Set(trimmedStyles);
+      if (uniqueStyles.size !== trimmedStyles.length) {
+        errors.push({ field: 'style', message: err('styleDuplicate') });
+      }
+      const mainCandidate = input.mainStyle !== undefined
+        ? input.mainStyle.trim()
+        : (input.style?.trim() || trimmedStyles[0]);
+      if (!mainCandidate || !uniqueStyles.has(mainCandidate)) {
+        errors.push({ field: 'style', message: err('mainStyleInvalid') });
+      }
+    }
+  } else if (!input.style || !input.style.trim()) {
     errors.push({ field: 'style', message: err('styleRequired') });
   }
   if (!input.level || !input.level.trim()) {
@@ -223,17 +244,55 @@ export function validateForPublish(input: ClassValidationInput, options: Validat
 
 // ─── Adapters (mechanical — zero business rules) ───────────────────────────────
 
+export function extractStylesFromFormData(fd: FormData): {
+  styles: string[];
+  mainStyle: string;
+  hasStylesField: boolean;
+} {
+  const rawStyles = fd
+    .getAll('styles')
+    .filter((v): v is string => typeof v === 'string')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const rawMain = ((fd.get('mainStyle') as string) ?? '').trim();
+  const legacyStyle = ((fd.get('style') as string) ?? '').trim();
+
+  if (fd.has('styles')) {
+    const mainStyle =
+      rawMain ||
+      (legacyStyle && rawStyles.includes(legacyStyle) ? legacyStyle : rawStyles[0] ?? '');
+    return { styles: rawStyles, mainStyle, hasStylesField: true };
+  }
+
+  if (legacyStyle) {
+    return {
+      styles: [legacyStyle],
+      mainStyle: rawMain || legacyStyle,
+      hasStylesField: true,
+    };
+  }
+
+  return {
+    styles: [],
+    mainStyle: rawMain,
+    hasStylesField: fd.has('style') || fd.has('mainStyle'),
+  };
+}
+
 export function formDataToValidationInput(fd: FormData): ClassValidationInput {
   const timeSlots = fd.get('timeSlots') as string | null;
   const slots: ValidationSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   const superuserModeRaw = (fd.get('superuserMode') as string) ?? '';
   const superuserMode = superuserModeRaw === 'assigned' || superuserModeRaw === 'external' ? superuserModeRaw : '';
+  const { styles, mainStyle } = extractStylesFromFormData(fd);
 
   return {
     status: (fd.get('status') as string) ?? 'draft',
     type: (fd.get('type') as string) ?? 'taller',
     title: (fd.get('title') as string) ?? '',
-    style: (fd.get('style') as string) ?? '',
+    style: mainStyle || styles[0] || '',
+    styles,
+    mainStyle,
     level: (fd.get('level') as string) ?? '',
     fullDesc: (fd.get('fullDesc') as string) ?? '',
     recurrence: (fd.get('recurrence') as string) ?? '',
@@ -273,7 +332,16 @@ export function dbRowToValidationInput(
   const recurrence = row.recurrence;
   const slots: ValidationSlot[] = schedules.length ? [{ days, startTime, endTime }] : [];
 
-  const mainStyle = row.class_styles?.find(s => s.is_main) ?? row.class_styles?.[0];
+  const styleRows = row.class_styles ?? [];
+  const mainStyle = styleRows.find(s => s.is_main) ?? styleRows[0];
+  const mainStyleName = mainStyle?.dance_styles?.name ?? '';
+  const allStyleNames = [
+    ...new Set(
+      styleRows
+        .map(s => s.dance_styles?.name?.trim())
+        .filter((n): n is string => Boolean(n)),
+    ),
+  ];
   const superuserMode: 'assigned' | 'external' | '' = row.external_organizer_name
     ? 'external'
     : row.created_by_superuser
@@ -284,7 +352,9 @@ export function dbRowToValidationInput(
     status: row.status,
     type: row.type,
     title: row.title ?? '',
-    style: mainStyle?.dance_styles?.name ?? '',
+    style: mainStyleName,
+    styles: allStyleNames,
+    mainStyle: mainStyleName,
     level: row.level?.name ?? '',
     fullDesc: row.full_description ?? '',
     recurrence,
@@ -323,13 +393,17 @@ export function formDataToMergedValidationInput(fd: FormData, row: DbClassRow): 
   const pick = <K extends keyof ClassValidationInput>(key: K, formField: string): ClassValidationInput[K] =>
     fd.has(formField) ? form[key] : stored[key];
 
+  const hasStyleInForm = fd.has('styles') || fd.has('style') || fd.has('mainStyle');
+
   return {
     ...stored,
     ...form,
     status: pick('status', 'status'),
     type: pick('type', 'type'),
     title: pick('title', 'title'),
-    style: pick('style', 'style'),
+    style: hasStyleInForm ? form.style : stored.style,
+    styles: hasStyleInForm ? form.styles : stored.styles,
+    mainStyle: hasStyleInForm ? form.mainStyle : stored.mainStyle,
     level: pick('level', 'level'),
     fullDesc: pick('fullDesc', 'fullDesc'),
     recurrence: pick('recurrence', 'recurrence'),

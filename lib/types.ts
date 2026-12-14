@@ -7,6 +7,11 @@ export type PriceType = 'Gratis' | 'Por clase' | 'Mensual' | 'Paquete';
 
 // Catalog types returned by fetch functions (DB tables)
 export type StyleTranslations = Partial<Record<string, string>>;
+export interface DanceStyleRef {
+  name: DanceStyle;
+  slug: string;
+  translations?: StyleTranslations;
+}
 export interface DbDanceStyle {
   id: number;
   name: string;
@@ -87,7 +92,7 @@ export interface DanceClass {
   style: DanceStyle;
   styleSlug: string;
   styleTranslations?: StyleTranslations;
-  secondaryStyles?: DanceStyle[];
+  secondaryStyles?: DanceStyleRef[];
   level: Level;
   shortDescription: string;
   fullDescription: string;
