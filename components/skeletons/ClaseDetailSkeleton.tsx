@@ -3,7 +3,7 @@ import Footer from '@/components/Footer';
 
 export default function ClaseDetailSkeleton() {
   return (
-    <div className="min-h-screen bg-white flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-white flex flex-col overflow-x-clip" aria-busy="true" aria-label="Cargando detalle de la clase…">
       {/* Desktop header */}
       <Header className="max-lg:hidden" />
 

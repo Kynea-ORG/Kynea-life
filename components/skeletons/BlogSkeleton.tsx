@@ -3,7 +3,7 @@ import Footer from '@/components/Footer';
 
 export default function BlogSkeleton() {
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col" aria-busy="true" aria-label="Cargando blog…">
       <Header />
 
       <main className="max-w-[1200px] mx-auto px-6 py-12 flex-1 w-full">

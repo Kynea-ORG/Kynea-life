@@ -4,7 +4,7 @@ import ClassCardSkeleton from './ClassCardSkeleton';
 
 export default function ClasesCatalogSkeleton() {
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col" aria-busy="true" aria-label="Cargando catálogo de clases…">
       <Header />
 
       {/* Sticky search & filter bar skeleton */}
