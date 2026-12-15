@@ -101,12 +101,25 @@ export default async function ClaseDetailPage({
   const localizedClassUrl = buildLocalizedUrl(canonical, locale);
   const localizedProfileUrl = buildLocalizedUrl(getProfileUrl(cls.teacher), locale);
 
+  const allStyleLabels = [
+    ...new Set(
+      [
+        translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale),
+        ...(cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)),
+      ].filter(Boolean),
+    ),
+  ];
+
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Course',
     inLanguage: locale,
     name: cls.title,
     description: cls.shortDescription || cls.fullDescription || undefined,
+    ...(allStyleLabels.length > 0 && {
+      keywords: allStyleLabels.join(', '),
+      about: allStyleLabels.map(name => ({ '@type': 'Thing', name })),
+    }),
     provider: cls.externalOrganizer
       ? {
           '@type': 'Organization',

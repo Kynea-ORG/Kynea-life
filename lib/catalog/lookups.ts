@@ -19,3 +19,26 @@ export async function lookupStyleId(
   const { data } = await query.single();
   return data?.id ?? null;
 }
+
+export async function lookupStyleIds(
+  supabase: SupabaseClient,
+  names: string[],
+  options?: { preservedNames?: Set<string> },
+): Promise<Map<string, number>> {
+  const unique = [...new Set(names.map(n => n.trim()).filter(Boolean))];
+  if (!unique.length) return new Map();
+
+  const { data } = await supabase
+    .from('dance_styles')
+    .select('id, name, deleted_at')
+    .in('name', unique);
+
+  const map = new Map<string, number>();
+  for (const row of data ?? []) {
+    const isDeleted = Boolean(row.deleted_at);
+    if (!isDeleted || options?.preservedNames?.has(row.name)) {
+      map.set(row.name, row.id);
+    }
+  }
+  return map;
+}

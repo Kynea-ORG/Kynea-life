@@ -339,4 +339,23 @@ describe('ClaseDetailClient · mobile vs desktop', () => {
     rerender(<ClaseDetailDesktop cls={makeClass({ sourceLocale: 'en' })} />);
     expect(screen.queryByTestId('source-locale-badge')).toBeNull();
   });
+
+  it('muestra estilos secundarios traducidos y agrupa con +N cuando hay más de 2', () => {
+    render(
+      <ClaseDetailDesktop
+        cls={makeClass({
+          secondaryStyles: [
+            { name: 'Salsa', slug: 'salsa', translations: { en: 'Salsa' } },
+            { name: 'Danza Contemporánea', slug: 'danza-contemporanea', translations: { en: 'Contemporary Dance' } },
+            { name: 'Bachata', slug: 'bachata', translations: { en: 'Bachata' } },
+          ],
+        })}
+      />,
+      'en',
+    );
+    expect(screen.getAllByText('Salsa').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Contemporary Dance').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Bachata')).not.toBeInTheDocument();
+    expect(screen.getAllByText('+1').length).toBeGreaterThanOrEqual(1);
+  });
 });

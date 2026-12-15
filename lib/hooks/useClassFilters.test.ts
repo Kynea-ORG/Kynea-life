@@ -175,3 +175,44 @@ describe('useClassFilters — profesoras (?profesoras=1)', () => {
     expect(new URL(url, 'http://x').searchParams.get('profesoras')).toBeNull();
   });
 });
+
+describe('useClassFilters — estilos secundarios', () => {
+  beforeEach(() => {
+    mockSearchParams = new URLSearchParams();
+    mockPush.mockReset();
+    mockReplace.mockReset();
+  });
+
+  const classes = [
+    createSampleClass({
+      id: 'c-fusion',
+      title: 'Fusión Latina',
+      style: 'Salsa',
+      secondaryStyles: [
+        { name: 'Bachata', slug: 'bachata' },
+        { name: 'Timba', slug: 'timba' },
+      ],
+    }),
+    createSampleClass({
+      id: 'c-heels',
+      title: 'Heels Básico',
+      style: 'Heels',
+    }),
+  ];
+
+  it('filtra por estilo secundario cuando el usuario selecciona ?style=Bachata', () => {
+    mockSearchParams = new URLSearchParams({ style: 'Bachata' });
+    const { result } = renderHook(() =>
+      useClassFilters({ initialClasses: classes, baseUrl: '/clases', includeStyles: true })
+    );
+    expect(result.current.results.map(c => c.id)).toEqual(['c-fusion']);
+  });
+
+  it('encuentra la clase por texto libre cuando la palabra coincide con un estilo secundario', () => {
+    mockSearchParams = new URLSearchParams({ q: 'timba' });
+    const { result } = renderHook(() =>
+      useClassFilters({ initialClasses: classes, baseUrl: '/clases', includeStyles: true })
+    );
+    expect(result.current.results.map(c => c.id)).toEqual(['c-fusion']);
+  });
+});

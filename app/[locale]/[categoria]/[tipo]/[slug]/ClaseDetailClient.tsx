@@ -57,6 +57,9 @@ export function ClaseDetailDesktop({
   const t = useTranslations('classDetail');
   const isExpired = isClassExpired(cls);
   const styleLabel = translateStyleName({ name: cls.style, translations: cls.styleTranslations }, locale);
+  const secondaryStyleLabels = (cls.secondaryStyles ?? []).map(s => translateStyleName(s, locale)).filter(Boolean);
+  const visibleSecondaryStyles = secondaryStyleLabels.slice(0, 2);
+  const extraSecondaryCount = secondaryStyleLabels.length - visibleSecondaryStyles.length;
   const typeLabel = translateClassType(messages, cls.type);
   const levelLabel = translateLevel(messages, cls.level);
   const modalityLabel = translateModality(messages, cls.modality);
@@ -372,6 +375,22 @@ export function ClaseDetailDesktop({
                 <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
                   {styleLabel}
                 </span>
+                {visibleSecondaryStyles.map(label => (
+                  <span
+                    key={label}
+                    className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-700 whitespace-nowrap"
+                  >
+                    {label}
+                  </span>
+                ))}
+                {extraSecondaryCount > 0 && (
+                  <span
+                    className="text-[11px] font-semibold px-2 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-600 whitespace-nowrap"
+                    title={secondaryStyleLabels.slice(2).join(', ')}
+                  >
+                    +{extraSecondaryCount}
+                  </span>
+                )}
                 {showSourceLocaleBadge && (
                   <span
                     data-testid="source-locale-badge"
@@ -646,6 +665,22 @@ export function ClaseDetailDesktop({
                   {cls.style && (
                     <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-primary-bg text-primary-dark whitespace-nowrap">
                       {styleLabel}
+                    </span>
+                  )}
+                  {visibleSecondaryStyles.map(label => (
+                    <span
+                      key={label}
+                      className="text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-700 whitespace-nowrap"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                  {extraSecondaryCount > 0 && (
+                    <span
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-600 whitespace-nowrap"
+                      title={secondaryStyleLabels.slice(2).join(', ')}
+                    >
+                      +{extraSecondaryCount}
                     </span>
                   )}
                   {cls.level && (

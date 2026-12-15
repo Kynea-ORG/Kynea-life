@@ -7,7 +7,7 @@ import { normalizeText, searchKeywords } from '@/lib/search/normalize';
 import { DAY_MAP } from './helpers';
 import { fetchClassAccessLink } from './classAccess';
 import type {
-  DanceClass, Teacher, TimeSlot, ClassStatus, ClassType,
+  DanceClass, DanceStyleRef, Teacher, TimeSlot, ClassStatus, ClassType,
   DanceStyle, Level, Modality, PriceType,
 } from '@/lib/types';
 import type { ClassFilters, DbClassRow, DbClassStyle } from './types';
@@ -47,7 +47,7 @@ export function mapDbClassToType(
   options?: { accessLink?: string | null }
 ): DanceClass {
   const stylesRows: DbClassStyle[] = row.class_styles ?? [];
-  const mainStyleRow = stylesRows.find((s) => s.is_main);
+  const mainStyleRow = stylesRows.find((s) => s.is_main) ?? stylesRows[0];
   const style: DanceStyle = mainStyleRow?.dance_styles?.name ?? '';
   const styleSlug = mainStyleRow?.dance_styles?.slug ?? '';
   const rawStyleTranslations = mainStyleRow?.dance_styles?.translations;
@@ -55,10 +55,18 @@ export function mapDbClassToType(
     rawStyleTranslations && Object.keys(rawStyleTranslations).length > 0
       ? rawStyleTranslations
       : undefined;
-  const secondaryStyles = stylesRows
-    .filter((s) => !s.is_main)
-    .map((s) => s.dance_styles?.name as DanceStyle)
-    .filter(Boolean);
+  const secondaryStyles: DanceStyleRef[] = stylesRows
+    .filter((s) => s !== mainStyleRow && Boolean(s.dance_styles?.name))
+    .map((s) => {
+      const ds = s.dance_styles!;
+      const rawT = ds.translations;
+      const translations = rawT && Object.keys(rawT).length > 0 ? rawT : undefined;
+      return {
+        name: ds.name,
+        slug: ds.slug,
+        ...(translations ? { translations } : {}),
+      };
+    });
 
   const venue = row.venue;
   const externalOrganizer = row.external_organizer_name
