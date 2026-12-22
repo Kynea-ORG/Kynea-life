@@ -130,6 +130,23 @@ export async function insertClassStyles(
   if (error) throw new Error(`No se pudo guardar el estilo de la clase: ${error.message}`);
 }
 
+export async function syncClassStyles(
+  supabase: SupabaseClient,
+  classId: string,
+  styleIds: number[],
+  mainStyleId: number | null,
+): Promise<void> {
+  const uniqueIds = [...new Set(styleIds.filter((id): id is number => typeof id === 'number' && !Number.isNaN(id)))];
+  if (!uniqueIds.length) return;
+  const resolvedMainId = mainStyleId !== null && uniqueIds.includes(mainStyleId) ? mainStyleId : uniqueIds[0];
+  const { error } = await supabase.rpc('sync_class_styles', {
+    p_class_id: classId,
+    p_style_ids: uniqueIds,
+    p_main_style_id: resolvedMainId,
+  });
+  if (error) throw new Error(`No se pudo guardar el estilo de la clase: ${error.message}`);
+}
+
 export async function insertClassSchedules(
   supabase: SupabaseClient, classId: string, slots: FormSlot[], startDate?: string | null
 ): Promise<{ day_of_week: number; start_time: string; end_time: string }[]> {

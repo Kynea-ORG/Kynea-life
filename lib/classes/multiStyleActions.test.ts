@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
     is_main: boolean;
     dance_styles: { name: string; deleted_at: string | null };
   }>,
+  classUpdateError: null as { message: string } | null,
+  rpcError: null as { message: string } | null,
   redirectUrl: '' as string,
 }));
 
@@ -47,6 +49,11 @@ vi.mock('./classAccess', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'teacher-1' } } }) },
+    rpc: async (fn: string, params: Record<string, unknown>) => {
+      h.ops.push({ table: `rpc:${fn}`, op: 'rpc', payload: params });
+      if (h.rpcError) return { data: null, error: h.rpcError };
+      return { data: null, error: null };
+    },
     from: (table: string) => {
       const state: {
         op: 'select' | 'insert' | 'upsert' | 'update' | 'delete';
@@ -118,8 +125,10 @@ vi.mock('@/lib/supabase/server', () => ({
         maybeSingle: async () => ({ data: null, error: null }),
         then: (resolve: (v: unknown) => unknown, reject: (r: unknown) => unknown) => {
           h.ops.push({ table, op: state.op, payload: state.payload, filters: { ...state.filters } });
-          let result: { data: unknown; error: null } = { data: [], error: null };
-          if (table === 'dance_styles' && state.op === 'select') {
+          let result: { data: unknown; error: { message: string } | null } = { data: [], error: null };
+          if (table === 'classes' && state.op === 'update' && h.classUpdateError) {
+            result = { data: null, error: h.classUpdateError };
+          } else if (table === 'dance_styles' && state.op === 'select') {
             const names = (state.filters.name as string[] | undefined) ?? [];
             result = {
               data: h.danceStylesCatalog.filter(s => names.includes(s.name)),
@@ -158,6 +167,8 @@ function makeDraftFormData(styles: string[], mainStyle: string): FormData {
 beforeEach(() => {
   h.ops.length = 0;
   h.existingClassStyles = [];
+  h.classUpdateError = null;
+  h.rpcError = null;
   h.redirectUrl = '';
 });
 
@@ -174,7 +185,7 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     ]);
   });
 
-  it('updateClassFromForm quita un estilo deseleccionado y cambia el principal bajando is_main antes del upsert', async () => {
+  it('updateClassFromForm actualiza classes antes de invocar la RPC transaccional sync_class_styles', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
       { style_id: 2, is_main: false, dance_styles: { name: 'Bachata', deleted_at: null } },
@@ -183,38 +194,72 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     const fd = makeDraftFormData(['Salsa', 'Timba'], 'Timba');
     await expect(updateClassFromForm('cls-edit-1', fd)).rejects.toThrow('NEXT_REDIRECT');
 
-    const styleOps = h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select');
-    // 1) Bajar is_main del principal anterior (Salsa = 1)
-    expect(styleOps[0]).toMatchObject({
-      op: 'update',
-      payload: { is_main: false },
-      filters: { class_id: 'cls-edit-1', style_id: 1 },
+    const classUpdateIdx = h.ops.findIndex(o => o.table === 'classes' && o.op === 'update');
+    const rpcIdx = h.ops.findIndex(o => o.table === 'rpc:sync_class_styles');
+
+    expect(classUpdateIdx).toBeGreaterThan(-1);
+    expect(rpcIdx).toBeGreaterThan(classUpdateIdx);
+    expect(h.ops[rpcIdx]?.payload).toEqual({
+      p_class_id: 'cls-edit-1',
+      p_style_ids: [1, 3],
+      p_main_style_id: 3,
     });
-    // 2) Upsert de los seleccionados con Timba (3) como principal
-    expect(styleOps[1]).toMatchObject({
-      op: 'upsert',
-      payload: [
-        { class_id: 'cls-edit-1', style_id: 1, is_main: false },
-        { class_id: 'cls-edit-1', style_id: 3, is_main: true },
-      ],
-    });
-    // 3) Borrar solo el deseleccionado (Bachata = 2)
-    expect(styleOps[2]).toMatchObject({
-      op: 'delete',
-      filters: { class_id: 'cls-edit-1', style_id: [2] },
-    });
+    // No debe haber mutaciones sueltas fuera de la transacción en class_styles.
+    const rawStyleMutations = h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select');
+    expect(rawStyleMutations).toEqual([]);
   });
 
-  it('updateClassFromForm conserva estilos archivados (deleted_at) al editar otros estilos activos', async () => {
+  it('updateClassFromForm no toca class_styles si falla el UPDATE de classes', async () => {
+    h.existingClassStyles = [
+      { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
+    ];
+    h.classUpdateError = { message: 'No puedes modificar los cupos disponibles directamente.' };
+
+    const fd = makeDraftFormData(['Bachata'], 'Bachata');
+    const res = await updateClassFromForm('cls-edit-1', fd);
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe('VALIDATION');
+      expect(res.error.message).toContain('cupos');
+    }
+    expect(h.ops.some(o => o.table === 'rpc:sync_class_styles')).toBe(false);
+    expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
+  });
+
+  it('updateClassFromForm devuelve error sin mutar class_styles parcialmente si la RPC falla', async () => {
+    h.existingClassStyles = [
+      { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
+    ];
+    h.rpcError = { message: 'La clase debe quedar con exactamente un estilo principal' };
+
+    const fd = makeDraftFormData(['Bachata'], 'Bachata');
+    const res = await updateClassFromForm('cls-edit-1', fd);
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe('VALIDATION');
+      expect(res.error.message).toContain('estilo principal');
+    }
+    expect(h.redirectUrl).toBe('');
+    expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
+  });
+
+  it('updateClassFromForm conserva estilos archivados (deleted_at) delegando la limpieza selectiva a la RPC', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
       { style_id: 4, is_main: false, dance_styles: { name: 'Lambada', deleted_at: '2026-01-01T00:00:00Z' } },
     ];
-    const fd = makeDraftFormData(['Bachata'], 'Bachata');
+    const fd = makeDraftFormData(['Bachata', 'Lambada'], 'Bachata');
     await expect(updateClassFromForm('cls-edit-1', fd)).rejects.toThrow('NEXT_REDIRECT');
 
-    const styleDelete = h.ops.find(o => o.table === 'class_styles' && o.op === 'delete');
-    // Se borra Salsa (1), pero Lambada (4, archivado) NO se borra.
-    expect(styleDelete?.filters?.style_id).toEqual([1]);
+    const rpcCall = h.ops.find(o => o.table === 'rpc:sync_class_styles');
+    // Lambada (4, archivado) sigue resolviéndose gracias a preservedNames y llega a la RPC.
+    expect(rpcCall?.payload).toEqual({
+      p_class_id: 'cls-edit-1',
+      p_style_ids: [2, 4],
+      p_main_style_id: 2,
+    });
+    expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
   });
 });

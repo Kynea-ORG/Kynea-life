@@ -11,7 +11,7 @@ import { checkClassEditGuard, loadBookingStats, translateGuardError } from '@/li
 import { hasFeatureFlag } from '@/lib/flags/server';
 import { lookupLevelId, lookupStyleIds } from '@/lib/catalog/lookups';
 import {
-  findOrCreateVenue, venueNeedsUpdate, insertClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
+  findOrCreateVenue, venueNeedsUpdate, insertClassStyles, syncClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
 } from './helpers';
 import { parseSeriesMonths } from './series';
 import { createSeriesCopies } from './seriesCopies';
@@ -658,9 +658,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
       .map(name => styleIdMap.get(name))
       .filter((id): id is number => id !== undefined),
   )];
-  const selectedStyleIdSet = new Set(selectedStyleIds);
   const mainStyleId = (submittedMainStyle ? styleIdMap.get(submittedMainStyle) : undefined) ?? selectedStyleIds[0] ?? null;
-  const oldMainRow = (oldStyleRows ?? []).find(r => r.is_main);
 
   // CLASS_SELECT aliases the venue relation as `venue` (to-one FK).
   const currentVenue = storedRow.venue;
@@ -748,30 +746,28 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   }
   if (cols.status === 'published') updates.published_at = new Date().toISOString();
 
-  // Style/schedule writes run BEFORE the `classes` update, not after: they're
-  // the step most likely to fail (e.g. a UNIQUE violation from overlapping
-  // slots), and doing the riskier work first means a failure here leaves the
-  // `classes` row completely untouched — no partial save, nothing to roll
-  // back. (createClass has an explicit rollback for the same reason; here we
-  // just avoid ever needing one.)
+  // Actualizamos `classes` ANTES de sincronizar estilos/horarios: si el UPDATE
+  // falla (por RLS, guard de reservas o columnas internas), `class_styles` ni
+  // siquiera se toca. Luego `syncClassStyles` ejecuta el swap completo de
+  // `class_styles` (degradar is_main anterior, upsert y borrado de obsoletos
+  // activos preservando archivados) en una sola transacción en Postgres.
+  let updateQuery = supabase
+    .from('classes')
+    .update(updates)
+    .eq('id', classId);
+  if (!isSuperuser) updateQuery = updateQuery.eq('teacher_id', user.id);
+  const { error } = await updateQuery;
+
+  if (error) {
+    console.error('[updateClassFromForm]', error.message);
+    return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
+  }
 
   const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   let newScheduleKeys: { day_of_week: number; start_time: string; end_time: string }[] = [];
   try {
-    // Bajar is_main en el principal anterior ANTES de subir el nuevo para no
-    // violar el índice único parcial class_styles_one_main_per_class_idx.
-    if (mainStyleId !== null && oldMainRow && oldMainRow.style_id !== mainStyleId) {
-      const { error: demoteError } = await supabase
-        .from('class_styles')
-        .update({ is_main: false })
-        .eq('class_id', classId)
-        .eq('style_id', oldMainRow.style_id);
-      if (demoteError) {
-        throw new Error(`No se pudo actualizar el estilo principal: ${demoteError.message}`);
-      }
-    }
     [, newScheduleKeys] = await Promise.all([
-      insertClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
+      syncClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
       insertClassSchedules(supabase, classId, slots, cols.start_date),
       // Presencial: sin enlace (borra el que hubiera). Online: guarda el del formulario.
       syncClassAccess(supabase, classId, isPresencial ? null : (formData.get('accessLink') as string | null)),
@@ -787,22 +783,6 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
     };
   }
 
-  // insertClassStyles/insertClassSchedules upsert on their unique columns, so
-  // a row matching a still-current style/slot was updated in place, not
-  // duplicated — only truly stale rows from before this edit need deleting.
-  // class_styles has no surrogate id (PK is the composite class_id+style_id),
-  // so stale rows are deleted by that composite key, not by an `id` column.
-  // Se preservan estilos archivados (dance_styles.deleted_at) para no perderlos
-  // silenciosamente al editar otros campos o estilos activos.
-  const oldStyleIds = selectedStyleIds.length > 0
-    ? (oldStyleRows ?? [])
-        .filter(r => {
-          const ds = Array.isArray(r.dance_styles) ? r.dance_styles[0] : r.dance_styles;
-          const isSoftDeleted = Boolean(ds?.deleted_at);
-          return !isSoftDeleted && !selectedStyleIdSet.has(r.style_id);
-        })
-        .map(r => r.style_id)
-    : [];
   // Postgres `time` columns round-trip through PostgREST as "HH:MM:SS", but
   // the client only ever sends "HH:MM" — comparing the raw strings meant an
   // unchanged slot's key never matched its own DB row, so every save deleted
@@ -812,25 +792,15 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const oldScheduleIds = (oldScheduleRows ?? [])
     .filter(r => !newScheduleKeySet.has(scheduleKey(r.day_of_week, r.start_time, r.end_time)))
     .map(r => r.id);
-  const [stylesDelete, schedulesDelete] = await Promise.all([
-    oldStyleIds.length ? supabase.from('class_styles').delete().eq('class_id', classId).in('style_id', oldStyleIds) : Promise.resolve({ error: null }),
-    oldScheduleIds.length ? supabase.from('class_schedules').delete().in('id', oldScheduleIds) : Promise.resolve({ error: null }),
-  ]);
-  if (stylesDelete.error || schedulesDelete.error) {
-    console.error('[updateClassFromForm:cleanup]', stylesDelete.error?.message, schedulesDelete.error?.message);
-    return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
-  }
-
-  let updateQuery = supabase
-    .from('classes')
-    .update(updates)
-    .eq('id', classId);
-  if (!isSuperuser) updateQuery = updateQuery.eq('teacher_id', user.id);
-  const { error } = await updateQuery;
-
-  if (error) {
-    console.error('[updateClassFromForm]', error.message);
-    return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
+  if (oldScheduleIds.length) {
+    const { error: schedulesDeleteError } = await supabase
+      .from('class_schedules')
+      .delete()
+      .in('id', oldScheduleIds);
+    if (schedulesDeleteError) {
+      console.error('[updateClassFromForm:cleanup]', schedulesDeleteError.message);
+      return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
+    }
   }
 
   // Clases "por fecha": (re)genera las fechas con el horario y el cupo recién guardados.

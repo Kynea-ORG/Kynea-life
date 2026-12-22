@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 
 const { cfg, pathnameRef, localeRef } = vi.hoisted(() => ({
   cfg: {
@@ -29,7 +30,7 @@ import AdsProvider from './AdsProvider';
 import AdSlot from './AdSlot';
 import ConsentBanner, { isConsentBannerHidden, type ConsentBannerLabels } from './ConsentBanner';
 import AdSenseScript, { isAdRoute, shouldLoadAdSense } from './AdSenseScript';
-import { CONSENT_KEY, writeConsent } from '@/lib/consent';
+import { CONSENT_COOKIE, CONSENT_KEY, writeConsent } from '@/lib/consent';
 
 const LABELS: ConsentBannerLabels = {
   ariaLabel: 'Cookies publicitarias',
@@ -165,6 +166,66 @@ describe('ConsentBanner', () => {
       const { container, unmount } = renderAds(<ConsentBanner labels={LABELS} />);
       expect(container.firstChild).toBeNull();
       unmount();
+    }
+  });
+});
+
+describe('Consentimiento con initialConsent null', () => {
+  it('con cookie aceptada oculta el banner y muestra anuncios tras montar', () => {
+    document.cookie = `${CONSENT_COOKIE}=granted; path=/`;
+    const { container } = renderAds(
+      <>
+        <ConsentBanner labels={LABELS} />
+        <AdSlot placement="blog_index" />
+      </>,
+    );
+    expect(screen.queryByText('Aceptar')).toBeNull();
+    expect(container.querySelector('ins.adsbygoogle')).not.toBeNull();
+  });
+
+  it('con cookie rechazada oculta el banner y no carga anuncios', () => {
+    document.cookie = `${CONSENT_COOKIE}=denied; path=/`;
+    const { container } = renderAds(
+      <>
+        <ConsentBanner labels={LABELS} />
+        <AdSlot placement="blog_index" />
+      </>,
+    );
+    expect(screen.queryByText('Aceptar')).toBeNull();
+    expect(container.querySelector('ins.adsbygoogle')).toBeNull();
+  });
+
+  it('hidrata el HTML SSR con initialConsent null y sincroniza la cookie sin mismatch', async () => {
+    const tree = (
+      <AdsProvider config={cfg} initialConsent={null}>
+        <ConsentBanner labels={LABELS} />
+        <AdSlot placement="blog_index" />
+      </AdsProvider>
+    );
+    const html = renderToString(tree);
+    expect(html).toContain('Aceptar');
+
+    document.cookie = `${CONSENT_COOKIE}=granted; path=/`;
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const recoverableErrors: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, tree, {
+          onRecoverableError: (error) => recoverableErrors.push(error),
+        });
+      });
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(recoverableErrors).toEqual([]);
+      expect(container.textContent).not.toContain('Aceptar');
+      expect(container.querySelector('ins.adsbygoogle')).not.toBeNull();
+    } finally {
+      act(() => root?.unmount());
+      container.remove();
+      consoleError.mockRestore();
     }
   });
 });

@@ -161,10 +161,17 @@ export async function loadBookingActionByToken(
 
   const { data: studentProfile } = await admin
     .from('profiles')
-    .select('name, whatsapp, instagram')
+    .select('name, whatsapp, instagram, show_whatsapp')
     .eq('id', b.user_id)
     .single();
-  const sp = studentProfile as { name?: string | null; whatsapp?: string | null; instagram?: string | null } | null;
+  const sp = studentProfile as {
+    name?: string | null;
+    whatsapp?: string | null;
+    instagram?: string | null;
+    show_whatsapp?: boolean | null;
+  } | null;
+  const isClosed = b.status === 'cancelled' || b.status === 'expired';
+  const profileWhatsapp = sp?.show_whatsapp === true ? sp.whatsapp?.trim() : undefined;
 
   return {
     ok: true,
@@ -172,7 +179,7 @@ export async function loadBookingActionByToken(
     booking: {
       ...baseBooking,
       studentName: sp?.name?.trim() || 'Alumno',
-      studentWhatsapp: b.student_whatsapp?.trim() || sp?.whatsapp?.trim() || undefined,
+      studentWhatsapp: isClosed ? undefined : (b.student_whatsapp?.trim() || profileWhatsapp || undefined),
       studentInstagram: b.student_instagram?.trim() || sp?.instagram?.trim() || undefined,
       studentNote: b.student_note?.trim() || undefined,
     },
@@ -181,10 +188,11 @@ export async function loadBookingActionByToken(
 
 export type ExecuteActionTokenResult =
   | { ok: true; outcome: 'confirmed' | 'released' | 'already_resolved'; currentStatus: BookingStatus; bookingId: string; teacherId: string }
-  | { ok: false; reason: 'invalid' | 'expired' };
+  | { ok: false; reason: 'invalid' | 'expired' | 'db_error' };
 
 /**
- * Consume atómicamente el token y aplica la decisión del profesor (`confirm` o `release`).
+ * Consume atómicamente el token y aplica la decisión del profesor (`confirm` o `release`)
+ * mediante la RPC transaccional `execute_booking_action_token`.
  * Debe invocarse únicamente desde un POST (Server Action / Route Handler).
  */
 export async function executeBookingActionByToken(
@@ -193,86 +201,59 @@ export async function executeBookingActionByToken(
   decision: 'confirm' | 'release',
   now = new Date(),
 ): Promise<ExecuteActionTokenResult> {
-  const loaded = await loadBookingActionByToken(admin, rawToken, now);
-  if (!loaded.ok) {
-    return { ok: false, reason: loaded.reason === 'expired' ? 'expired' : 'invalid' };
-  }
-
-  const { bookingId, teacherId, status } = loaded.booking;
-
-  // Idempotente si la reserva ya salió de pending_confirmation o el token ya fue usado.
-  if (loaded.used || status !== 'pending_confirmation') {
-    return { ok: true, outcome: 'already_resolved', currentStatus: status, bookingId, teacherId };
-  }
-
-  const tokenHash = hashActionToken(rawToken);
-  const { data: claimed, error: claimErr } = await admin
-    .from('booking_action_tokens')
-    .update({ used_at: now.toISOString() })
-    .eq('token_hash', tokenHash)
-    .is('used_at', null)
-    .gt('expires_at', now.toISOString())
-    .select('booking_id')
-    .maybeSingle();
-
-  if (claimErr || !claimed) {
-    const refreshed = await loadBookingActionByToken(admin, rawToken, now);
-    if (refreshed.ok) {
-      return { ok: true, outcome: 'already_resolved', currentStatus: refreshed.booking.status, bookingId, teacherId };
-    }
+  const clean = rawToken?.trim();
+  if (!clean || clean.length < 16) {
     return { ok: false, reason: 'invalid' };
   }
 
-  if (decision === 'confirm') {
-    const { data: updated, error: updErr } = await admin
-      .from('bookings')
-      .update({
-        status: 'confirmed',
-        confirmed_at: now.toISOString(),
-        confirmed_by: teacherId,
-      })
-      .eq('id', bookingId)
-      .eq('status', 'pending_confirmation')
-      .select('status')
-      .maybeSingle();
+  const tokenHash = hashActionToken(clean);
+  const { data, error } = await admin.rpc('execute_booking_action_token', {
+    p_token_hash: tokenHash,
+    p_decision: decision,
+    p_release_reason: decision === 'release' ? TEACHER_RELEASE_REASON : null,
+    p_now: now.toISOString(),
+  });
 
-    if (updErr || !updated) {
-      const refreshed = await loadBookingActionByToken(admin, rawToken, now);
-      return {
-        ok: true,
-        outcome: 'already_resolved',
-        currentStatus: refreshed.ok ? refreshed.booking.status : status,
-        bookingId,
-        teacherId,
-      };
-    }
-
-    return { ok: true, outcome: 'confirmed', currentStatus: 'confirmed', bookingId, teacherId };
+  if (error) {
+    console.error('[executeBookingActionByToken]', error.message);
+    return { ok: false, reason: 'db_error' };
   }
 
-  const { data: updated, error: updErr } = await admin
-    .from('bookings')
-    .update({
-      status: 'cancelled',
-      cancelled_at: now.toISOString(),
-      cancelled_by: teacherId,
-      cancel_reason: TEACHER_RELEASE_REASON,
-    })
-    .eq('id', bookingId)
-    .eq('status', 'pending_confirmation')
-    .select('status')
-    .maybeSingle();
+  type RpcRow = {
+    outcome: string;
+    current_status: string | null;
+    booking_id: string | null;
+    teacher_id: string | null;
+  };
 
-  if (updErr || !updated) {
-    const refreshed = await loadBookingActionByToken(admin, rawToken, now);
+  const row = (Array.isArray(data) ? data[0] : data) as RpcRow | null | undefined;
+  if (!row) {
+    console.error('[executeBookingActionByToken] Empty RPC response');
+    return { ok: false, reason: 'db_error' };
+  }
+
+  if (row.outcome === 'expired') {
+    return { ok: false, reason: 'expired' };
+  }
+  if (row.outcome === 'invalid') {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  if (
+    (row.outcome === 'confirmed' || row.outcome === 'released' || row.outcome === 'already_resolved') &&
+    row.current_status &&
+    row.booking_id &&
+    row.teacher_id
+  ) {
     return {
       ok: true,
-      outcome: 'already_resolved',
-      currentStatus: refreshed.ok ? refreshed.booking.status : status,
-      bookingId,
-      teacherId,
+      outcome: row.outcome,
+      currentStatus: row.current_status as BookingStatus,
+      bookingId: row.booking_id,
+      teacherId: row.teacher_id,
     };
   }
 
-  return { ok: true, outcome: 'released', currentStatus: 'cancelled', bookingId, teacherId };
+  console.error('[executeBookingActionByToken] Unexpected RPC payload', row);
+  return { ok: false, reason: 'db_error' };
 }
