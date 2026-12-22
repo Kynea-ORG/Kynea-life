@@ -248,4 +248,32 @@ describe('booking action tokens', () => {
     }
     expect(admin.from).not.toHaveBeenCalledWith('profiles');
   });
+
+  it('respeta show_whatsapp en el fallback a profiles.whatsapp y oculta studentWhatsapp en cancelled/expired', async () => {
+    const privateNoExplicit = makeMockAdmin({
+      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: null },
+      bookingRow: { ...BASE_BOOKING, student_whatsapp: null },
+      studentProfile: { name: 'Valentina', whatsapp: '+51 999 000 111', instagram: 'vale', show_whatsapp: false },
+    });
+    const rPrivate = await loadBookingActionByToken(privateNoExplicit.admin, VALID_TOKEN, NOW);
+    expect(rPrivate.ok && rPrivate.booking.studentWhatsapp).toBeUndefined();
+
+    const publicNoExplicit = makeMockAdmin({
+      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: null },
+      bookingRow: { ...BASE_BOOKING, student_whatsapp: null },
+      studentProfile: { name: 'Valentina', whatsapp: '+51 999 000 111', instagram: 'vale', show_whatsapp: true },
+    });
+    const rPublic = await loadBookingActionByToken(publicNoExplicit.admin, VALID_TOKEN, NOW);
+    expect(rPublic.ok && rPublic.booking.studentWhatsapp).toBe('+51 999 000 111');
+
+    for (const closedStatus of ['cancelled', 'expired'] as const) {
+      const closed = makeMockAdmin({
+        tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: null },
+        bookingRow: { ...BASE_BOOKING, status: closedStatus, student_whatsapp: '+51 987 654 321' },
+        studentProfile: { name: 'Valentina', whatsapp: '+51 999 000 111', instagram: 'vale', show_whatsapp: true },
+      });
+      const rClosed = await loadBookingActionByToken(closed.admin, VALID_TOKEN, NOW);
+      expect(rClosed.ok && rClosed.booking.studentWhatsapp).toBeUndefined();
+    }
+  });
 });

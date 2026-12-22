@@ -161,10 +161,17 @@ export async function loadBookingActionByToken(
 
   const { data: studentProfile } = await admin
     .from('profiles')
-    .select('name, whatsapp, instagram')
+    .select('name, whatsapp, instagram, show_whatsapp')
     .eq('id', b.user_id)
     .single();
-  const sp = studentProfile as { name?: string | null; whatsapp?: string | null; instagram?: string | null } | null;
+  const sp = studentProfile as {
+    name?: string | null;
+    whatsapp?: string | null;
+    instagram?: string | null;
+    show_whatsapp?: boolean | null;
+  } | null;
+  const isClosed = b.status === 'cancelled' || b.status === 'expired';
+  const profileWhatsapp = sp?.show_whatsapp === true ? sp.whatsapp?.trim() : undefined;
 
   return {
     ok: true,
@@ -172,7 +179,7 @@ export async function loadBookingActionByToken(
     booking: {
       ...baseBooking,
       studentName: sp?.name?.trim() || 'Alumno',
-      studentWhatsapp: b.student_whatsapp?.trim() || sp?.whatsapp?.trim() || undefined,
+      studentWhatsapp: isClosed ? undefined : (b.student_whatsapp?.trim() || profileWhatsapp || undefined),
       studentInstagram: b.student_instagram?.trim() || sp?.instagram?.trim() || undefined,
       studentNote: b.student_note?.trim() || undefined,
     },
