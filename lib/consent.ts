@@ -28,7 +28,7 @@ function defaultStorage(): StorageLike | null {
 
 let memoryConsent: ConsentChoice | null = null;
 
-/** Lee el consentimiento de la cookie (legible en SSR por el layout). */
+/** Lee el consentimiento de la cookie en cliente (se sincroniza tras la hidratación). */
 export function readConsentCookie(): ConsentChoice | null {
   if (typeof document === 'undefined') return null;
   try {
