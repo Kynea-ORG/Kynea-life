@@ -31,12 +31,13 @@ export async function submitBookingTokenAction(
   const admin = createAdminClient();
   const result = await executeBookingActionByToken(admin, token, decision);
   if (!result.ok) {
-    return {
-      ok: false,
-      message: result.reason === 'expired'
+    const message =
+      result.reason === 'expired'
         ? tServerError('booking.tokenExpired', undefined, locale)
-        : tServerError('booking.tokenUnavailable', undefined, locale),
-    };
+        : result.reason === 'db_error'
+          ? tServerError('booking.UNKNOWN', undefined, locale)
+          : tServerError('booking.tokenUnavailable', undefined, locale);
+    return { ok: false, message };
   }
 
   if (result.outcome === 'confirmed') {
