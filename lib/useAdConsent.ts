@@ -16,7 +16,7 @@ function getSnapshot(): ConsentChoice | null {
 
 /**
  * Elección del visitante sobre cookies publicitarias.
- * En SSR devuelve la cookie leída por el layout (`null` = aún no eligió).
+ * En SSR devuelve `initialConsent` (`null` por defecto); tras montar sincroniza localStorage/cookie.
  */
 export function useAdConsent(): ConsentChoice | null | undefined {
   const initial = useContext(AdsConsentContext);

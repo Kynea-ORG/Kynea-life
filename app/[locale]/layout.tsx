@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import localFont from "next/font/local";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
@@ -14,7 +13,6 @@ import AdsProvider from "@/components/ads/AdsProvider";
 import ConsentBanner from "@/components/ads/ConsentBanner";
 import GtmScript from "@/components/GtmScript";
 import { getServerAdsConfig } from "@/lib/ads/server-config";
-import { CONSENT_COOKIE, parseConsent } from "@/lib/consent";
 import { fetchDanceStyles } from "@/lib/catalog/queries";
 import { SITE_URL } from "@/lib/constants";
 import { DEFAULT_LOCALE, routing, type AppLocale } from "@/i18n/routing";
@@ -110,11 +108,9 @@ export default async function LocaleLayout({
     .slice(0, 6)
     .map(({ name, slug, translations }) => ({ name, slug, translations }));
 
-  // Los anuncios y su consentimiento se calculan en servidor: la config nunca llega al cliente
-  // desde `process.env` y la cookie permite que el primer render ya reserve el espacio del anuncio.
+  // Los anuncios se calculan en servidor; el consentimiento se sincroniza en cliente
+  // desde cookie/localStorage para no volver dinámico el layout raíz (rutas estáticas/ISR).
   const adsConfig = getServerAdsConfig();
-  const consentCookie = adsConfig.enabled ? (await cookies()).get(CONSENT_COOKIE)?.value : undefined;
-  const initialConsent = parseConsent(consentCookie ?? null);
   const consentT = await getTranslations({ locale, namespace: "legal.consent" });
   const consentLabels = {
     ariaLabel: consentT("ariaLabel"),
@@ -128,7 +124,7 @@ export default async function LocaleLayout({
     <html lang={locale} className={`${hanken.variable} ${figtree.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
-          <AdsProvider config={adsConfig} initialConsent={initialConsent}>
+          <AdsProvider config={adsConfig} initialConsent={null}>
             <FeaturedStylesProvider styles={footerFeaturedStyles}>
               <RouteProgressBar />
               <ImageProviderHealthCheck />
