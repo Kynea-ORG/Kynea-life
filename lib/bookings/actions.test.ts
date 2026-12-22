@@ -176,6 +176,44 @@ describe('reserveBooking', () => {
     });
   });
 
+  it('no filtra profiles.whatsapp en booking_received cuando show_whatsapp = false, pero sí cuando show_whatsapp = true', async () => {
+    mockAdmin.mockReturnValue({
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            single: table === 'profiles'
+              ? vi.fn().mockResolvedValue({ data: { name: 'Vale', whatsapp: '+51 900 111 222', instagram: 'vale', show_whatsapp: false }, error: null })
+              : mockBookingRow,
+          }),
+        }),
+      }),
+      auth: { admin: { getUserById: mockGetUserById } },
+    });
+    mockBookingRow.mockResolvedValue({ data: { ...BOOKING_ROW, student_whatsapp: null }, error: null });
+
+    await reserveBooking({ classId: 'c1' });
+    const toTeacherPrivate = mockEnqueue.mock.calls.find(c => c[1].template === 'booking_received')![1];
+    expect(toTeacherPrivate.payload.studentWhatsapp).toBeUndefined();
+
+    mockEnqueue.mockClear();
+    mockAdmin.mockReturnValue({
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            single: table === 'profiles'
+              ? vi.fn().mockResolvedValue({ data: { name: 'Vale', whatsapp: '+51 900 111 222', instagram: 'vale', show_whatsapp: true }, error: null })
+              : mockBookingRow,
+          }),
+        }),
+      }),
+      auth: { admin: { getUserById: mockGetUserById } },
+    });
+
+    await reserveBooking({ classId: 'c1' });
+    const toTeacherPublic = mockEnqueue.mock.calls.find(c => c[1].template === 'booking_received')![1];
+    expect(toTeacherPublic.payload.studentWhatsapp).toBe('+51 900 111 222');
+  });
+
   it('si falla el correo, la reserva igual queda hecha', async () => {
     mockEnqueue.mockRejectedValue(new Error('smtp'));
     const r = await reserveBooking({ classId: 'c1' });

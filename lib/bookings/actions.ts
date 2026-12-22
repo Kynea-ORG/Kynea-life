@@ -71,10 +71,15 @@ async function enqueueBookingEmails(
     const admin = createAdminClient();
     const { data: profile } = await admin
       .from('profiles')
-      .select('name, whatsapp, instagram')
+      .select('name, whatsapp, instagram, show_whatsapp')
       .eq('id', student.id)
       .single();
-    const prof = profile as { name?: string | null; whatsapp?: string | null; instagram?: string | null } | null;
+    const prof = profile as {
+      name?: string | null;
+      whatsapp?: string | null;
+      instagram?: string | null;
+      show_whatsapp?: boolean | null;
+    } | null;
     const studentName = prof?.name ?? 'Un alumno';
     const teacherEmailCache = new Map<string, string>();
 
@@ -125,7 +130,9 @@ async function enqueueBookingEmails(
               })
             : null;
 
-          const studentWhatsapp = typed.student_whatsapp?.trim() || prof?.whatsapp?.trim() || undefined;
+          const isClosed = typed.status === 'cancelled' || typed.status === 'expired';
+          const profileWhatsapp = prof?.show_whatsapp === true ? prof.whatsapp?.trim() : undefined;
+          const studentWhatsapp = isClosed ? undefined : (typed.student_whatsapp?.trim() || profileWhatsapp || undefined);
           const studentInstagram = typed.student_instagram?.trim() || prof?.instagram?.trim() || undefined;
 
           await enqueueEmail(admin, {

@@ -239,13 +239,13 @@ export async function processPendingConfirmations(
 
   // Resuelve perfiles de alumnos y correos de profesores en lotes.
   const studentIds = [...new Set(toSend.flatMap(g => g.bookings.map(b => b.user_id)))];
-  const studentProfiles = new Map<string, { name?: string | null; whatsapp?: string | null; instagram?: string | null }>();
+  const studentProfiles = new Map<string, { name?: string | null; whatsapp?: string | null; instagram?: string | null; show_whatsapp?: boolean | null }>();
   if (studentIds.length > 0) {
     const { data: profilesData } = await admin
       .from('profiles')
-      .select('id, name, whatsapp, instagram')
+      .select('id, name, whatsapp, instagram, show_whatsapp')
       .in('id', studentIds);
-    for (const p of (profilesData ?? []) as { id: string; name: string | null; whatsapp: string | null; instagram: string | null }[]) {
+    for (const p of (profilesData ?? []) as { id: string; name: string | null; whatsapp: string | null; instagram: string | null; show_whatsapp?: boolean | null }[]) {
       studentProfiles.set(p.id, p);
     }
   }
@@ -286,7 +286,7 @@ export async function processPendingConfirmations(
           price: Number(b.price_amount),
           currency: b.currency,
           note: b.student_note?.trim() || undefined,
-          studentWhatsapp: b.student_whatsapp?.trim() || sp?.whatsapp?.trim() || undefined,
+          studentWhatsapp: b.student_whatsapp?.trim() || (sp?.show_whatsapp === true ? sp.whatsapp?.trim() : undefined) || undefined,
           studentInstagram: b.student_instagram?.trim() || sp?.instagram?.trim() || undefined,
           actionToken: token ?? undefined,
         };

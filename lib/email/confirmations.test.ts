@@ -172,4 +172,34 @@ describe('processPendingConfirmations', () => {
     expect(admin.rpc).toHaveBeenCalledWith('expire_unconfirmed_bookings', { p_grace_hours: 48 });
     errSpy.mockRestore();
   });
+
+  it('respeta show_whatsapp al hacer fallback a profiles.whatsapp en recordatorios al profesor', async () => {
+    const now = new Date('2026-11-20T22:00:00Z');
+    const admin = makeAdmin({
+      profiles: [
+        { id: 'u1', name: 'Valentina', whatsapp: '+51 900 111 222', instagram: 'vale', show_whatsapp: false },
+        { id: 'u2', name: 'Mateo', whatsapp: '+51 900 333 444', instagram: 'mateo', show_whatsapp: true },
+      ],
+      pendingRows: [
+        {
+          id: 'b1', user_id: 'u1', class_id: 'c1', session_id: 's1', seats: 1, price_amount: 40, currency: 'PEN',
+          student_note: null, student_whatsapp: null, student_instagram: null,
+          class: { id: 'c1', title: 'Salsa', modality: 'Presencial', start_date: '2026-11-01', end_date: null, teacher_id: 't1', reminder_hours_before: 4, class_schedules: [] },
+          session: { id: 's1', session_date: '2026-11-20', start_time: '19:00:00', end_time: '20:00:00' },
+        },
+        {
+          id: 'b2', user_id: 'u2', class_id: 'c1', session_id: 's1', seats: 1, price_amount: 40, currency: 'PEN',
+          student_note: null, student_whatsapp: null, student_instagram: null,
+          class: { id: 'c1', title: 'Salsa', modality: 'Presencial', start_date: '2026-11-01', end_date: null, teacher_id: 't1', reminder_hours_before: 4, class_schedules: [] },
+          session: { id: 's1', session_date: '2026-11-20', start_time: '19:00:00', end_time: '20:00:00' },
+        },
+      ],
+    });
+
+    await processPendingConfirmations(admin, now);
+    const call = mockEnqueue.mock.calls[0]?.[1];
+    const items = call.payload.items as Array<{ bookingId: string; studentWhatsapp?: string }>;
+    expect(items.find(i => i.bookingId === 'b1')?.studentWhatsapp).toBeUndefined();
+    expect(items.find(i => i.bookingId === 'b2')?.studentWhatsapp).toBe('+51 900 333 444');
+  });
 });
