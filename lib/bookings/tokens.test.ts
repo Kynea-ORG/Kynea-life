@@ -9,14 +9,15 @@ import {
 } from './tokens';
 
 function makeMockAdmin(opts: {
-  tokenRow: Record<string, unknown> | null;
-  bookingRow: Record<string, unknown> | null;
+  tokenRow?: Record<string, unknown> | null;
+  bookingRow?: Record<string, unknown> | null;
   studentProfile?: Record<string, unknown> | null;
-  claimOk?: boolean;
-  updateStatus?: string | null;
+  rpcResponse?: { data: unknown; error: { message: string } | null };
 }) {
   const updates: Array<{ table: string; values: Record<string, unknown> }> = [];
+  const rpc = vi.fn(async () => opts.rpcResponse ?? { data: null, error: null });
   const admin = {
+    rpc,
     from: vi.fn((table: string) => {
       if (table === 'booking_action_tokens') {
         return {
@@ -25,20 +26,6 @@ function makeMockAdmin(opts: {
               single: async () => (opts.tokenRow ? { data: opts.tokenRow, error: null } : { data: null, error: { message: 'not found' } }),
             }),
           }),
-          update: (values: Record<string, unknown>) => {
-            updates.push({ table, values });
-            return {
-              eq: () => ({
-                is: () => ({
-                  gt: () => ({
-                    select: () => ({
-                      maybeSingle: async () => (opts.claimOk === false ? { data: null, error: null } : { data: { booking_id: 'b1' }, error: null }),
-                    }),
-                  }),
-                }),
-              }),
-            };
-          },
         };
       }
       if (table === 'bookings') {
@@ -48,18 +35,6 @@ function makeMockAdmin(opts: {
               single: async () => (opts.bookingRow ? { data: opts.bookingRow, error: null } : { data: null, error: { message: 'not found' } }),
             }),
           }),
-          update: (values: Record<string, unknown>) => {
-            updates.push({ table, values });
-            return {
-              eq: () => ({
-                eq: () => ({
-                  select: () => ({
-                    maybeSingle: async () => (opts.updateStatus ? { data: { status: opts.updateStatus }, error: null } : { data: null, error: null }),
-                  }),
-                }),
-              }),
-            };
-          },
         };
       }
       if (table === 'profiles') {
@@ -75,7 +50,7 @@ function makeMockAdmin(opts: {
     }),
   } as unknown as SupabaseClient;
 
-  return { admin, updates };
+  return { admin, rpc, updates };
 }
 
 const VALID_TOKEN = 'abcdefghijklmnopqrstuvwxyz123456';
@@ -123,7 +98,7 @@ describe('booking action tokens', () => {
     expect(updates).toHaveLength(0);
   });
 
-  it('detecta tokens vencidos o faltantes', async () => {
+  it('detecta tokens vencidos o faltantes en loadBookingActionByToken', async () => {
     const { admin } = makeMockAdmin({
       tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-19T00:00:00Z', used_at: null },
       bookingRow: BASE_BOOKING,
@@ -132,43 +107,124 @@ describe('booking action tokens', () => {
     expect(await loadBookingActionByToken(admin, VALID_TOKEN, NOW)).toEqual({ ok: false, reason: 'expired' });
   });
 
-  it('executeBookingActionByToken confirma atómicamente una reserva pendiente', async () => {
-    const { admin, updates } = makeMockAdmin({
-      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: null },
-      bookingRow: BASE_BOOKING,
-      updateStatus: 'confirmed',
+  it('executeBookingActionByToken confirma atómicamente vía RPC una reserva pendiente', async () => {
+    const { admin, rpc } = makeMockAdmin({
+      rpcResponse: {
+        data: [{ outcome: 'confirmed', current_status: 'confirmed', booking_id: 'b1', teacher_id: 't1' }],
+        error: null,
+      },
     });
     const res = await executeBookingActionByToken(admin, VALID_TOKEN, 'confirm', NOW);
-    expect(res).toEqual({ ok: true, outcome: 'confirmed', currentStatus: 'confirmed', bookingId: 'b1', teacherId: 't1' });
-    expect(updates.find(u => u.table === 'bookings')?.values).toMatchObject({
-      status: 'confirmed',
-      confirmed_by: 't1',
+    expect(res).toEqual({
+      ok: true,
+      outcome: 'confirmed',
+      currentStatus: 'confirmed',
+      bookingId: 'b1',
+      teacherId: 't1',
+    });
+    expect(rpc).toHaveBeenCalledWith('execute_booking_action_token', {
+      p_token_hash: hashActionToken(VALID_TOKEN),
+      p_decision: 'confirm',
+      p_release_reason: null,
+      p_now: NOW.toISOString(),
     });
   });
 
-  it('executeBookingActionByToken libera el cupo cuando el profesor elige release', async () => {
-    const { admin, updates } = makeMockAdmin({
-      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: null },
-      bookingRow: BASE_BOOKING,
-      updateStatus: 'cancelled',
+  it('executeBookingActionByToken libera el cupo vía RPC cuando el profesor elige release', async () => {
+    const { admin, rpc } = makeMockAdmin({
+      rpcResponse: {
+        data: [{ outcome: 'released', current_status: 'cancelled', booking_id: 'b1', teacher_id: 't1' }],
+        error: null,
+      },
     });
     const res = await executeBookingActionByToken(admin, VALID_TOKEN, 'release', NOW);
-    expect(res).toEqual({ ok: true, outcome: 'released', currentStatus: 'cancelled', bookingId: 'b1', teacherId: 't1' });
-    expect(updates.find(u => u.table === 'bookings')?.values).toMatchObject({
-      status: 'cancelled',
-      cancelled_by: 't1',
-      cancel_reason: TEACHER_RELEASE_REASON,
+    expect(res).toEqual({
+      ok: true,
+      outcome: 'released',
+      currentStatus: 'cancelled',
+      bookingId: 'b1',
+      teacherId: 't1',
+    });
+    expect(rpc).toHaveBeenCalledWith('execute_booking_action_token', {
+      p_token_hash: hashActionToken(VALID_TOKEN),
+      p_decision: 'release',
+      p_release_reason: TEACHER_RELEASE_REASON,
+      p_now: NOW.toISOString(),
     });
   });
 
-  it('es idempotente si el token ya fue usado o la reserva ya estaba confirmada', async () => {
-    const { admin, updates } = makeMockAdmin({
-      tokenRow: { booking_id: 'b1', teacher_id: 't1', expires_at: '2026-11-26T00:00:00Z', used_at: '2026-11-20T14:00:00Z' },
-      bookingRow: { ...BASE_BOOKING, status: 'confirmed' },
+  it('es idempotente si la reserva ya salió de pending_confirmation o el token ya fue usado', async () => {
+    const { admin } = makeMockAdmin({
+      rpcResponse: {
+        data: [{ outcome: 'already_resolved', current_status: 'confirmed', booking_id: 'b1', teacher_id: 't1' }],
+        error: null,
+      },
     });
     const res = await executeBookingActionByToken(admin, VALID_TOKEN, 'confirm', NOW);
-    expect(res).toEqual({ ok: true, outcome: 'already_resolved', currentStatus: 'confirmed', bookingId: 'b1', teacherId: 't1' });
-    expect(updates).toHaveLength(0);
+    expect(res).toEqual({
+      ok: true,
+      outcome: 'already_resolved',
+      currentStatus: 'confirmed',
+      bookingId: 'b1',
+      teacherId: 't1',
+    });
+  });
+
+  it('devuelve reason=expired o reason=invalid según el resultado de la RPC o token corto', async () => {
+    const expiredMock = makeMockAdmin({
+      rpcResponse: {
+        data: [{ outcome: 'expired', current_status: null, booking_id: null, teacher_id: null }],
+        error: null,
+      },
+    });
+    expect(await executeBookingActionByToken(expiredMock.admin, VALID_TOKEN, 'confirm', NOW)).toEqual({
+      ok: false,
+      reason: 'expired',
+    });
+
+    const invalidMock = makeMockAdmin({
+      rpcResponse: {
+        data: [{ outcome: 'invalid', current_status: null, booking_id: null, teacher_id: null }],
+        error: null,
+      },
+    });
+    expect(await executeBookingActionByToken(invalidMock.admin, VALID_TOKEN, 'confirm', NOW)).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+
+    const shortMock = makeMockAdmin({});
+    expect(await executeBookingActionByToken(shortMock.admin, 'short', 'confirm', NOW)).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+    expect(shortMock.rpc).not.toHaveBeenCalled();
+  });
+
+  it('devuelve reason=db_error (nunca already_resolved) cuando falla la RPC o devuelve vacío', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const rpcErrMock = makeMockAdmin({
+        rpcResponse: {
+          data: null,
+          error: { message: 'BOOKING_UPDATE_FAILED' },
+        },
+      });
+      expect(await executeBookingActionByToken(rpcErrMock.admin, VALID_TOKEN, 'confirm', NOW)).toEqual({
+        ok: false,
+        reason: 'db_error',
+      });
+
+      const emptyMock = makeMockAdmin({
+        rpcResponse: { data: [], error: null },
+      });
+      expect(await executeBookingActionByToken(emptyMock.admin, VALID_TOKEN, 'release', NOW)).toEqual({
+        ok: false,
+        reason: 'db_error',
+      });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('cuando used_at IS NOT NULL, loadBookingActionByToken devuelve solo estado sin PII del alumno', async () => {
