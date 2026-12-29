@@ -216,10 +216,12 @@
       "spots": "Vagas",
       "price": "Preço",
       "views": "Visualizações",
+      "bookings": "Reservas",
       "status": "Status",
       "actions": "Ações"
     },
     "viewsCount": "{count, plural, one {# visualização} other {# visualizações}}",
+    "bookingsCount": "{count, plural, one {# reserva} other {# reservas}}",
     "externalOrganizer": "Organizador externo: {name}",
     "assignedTo": "Atribuída a: {name}",
     "deleteConfirm": "Excluir?",
