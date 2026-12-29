@@ -216,10 +216,12 @@
       "spots": "Spots",
       "price": "Price",
       "views": "Views",
+      "bookings": "Bookings",
       "status": "Status",
       "actions": "Actions"
     },
     "viewsCount": "{count, plural, one {# view} other {# views}}",
+    "bookingsCount": "{count, plural, one {# booking} other {# bookings}}",
     "externalOrganizer": "External organizer: {name}",
     "assignedTo": "Assigned to: {name}",
     "deleteConfirm": "Delete?",
