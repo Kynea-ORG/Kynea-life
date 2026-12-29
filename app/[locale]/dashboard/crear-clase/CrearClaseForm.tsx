@@ -229,6 +229,7 @@ interface Props {
   danceStyles: Pick<DbDanceStyle, 'name' | 'slug' | 'translations'>[];
   levels: string[];
   academiaPending?: boolean;
+  showWhatsapp?: boolean;
   isSuperuser?: boolean;
   assignableProfiles?: AssignableProfile[];
 }
@@ -239,6 +240,7 @@ export default function CrearClaseForm({
   danceStyles,
   levels,
   academiaPending = false,
+  showWhatsapp = true,
   isSuperuser = false,
   assignableProfiles = [],
 }: Props) {
@@ -302,7 +304,7 @@ export default function CrearClaseForm({
   const [pendingAction, setPendingAction] = useState<'draft' | 'published' | null>(null);
   const [submitError, setSubmitError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [contactGateError, setContactGateError] = useState<{ message: string; href: string } | null>(null);
+  const [contactGateError, setContactGateError] = useState<{ message: string; href: string; linkLabel?: string } | null>(null);
   // Starts optimistic (assumes Google will load) — PlacesAddressField flips
   // this via onFallbackChange as soon as it knows better (synchronously for
   // "no API key", async for "script/widget failed to load").
@@ -573,6 +575,16 @@ export default function CrearClaseForm({
             setStep(2);
             return;
           }
+          if (payload.code === 'WHATSAPP_HIDDEN') {
+            trackCreateClassBlocked({ isEdit: Boolean(classId) });
+            setContactGateError({
+              message: payload.message,
+              href: '/dashboard/configuracion',
+              linkLabel: t('footer.openSettings'),
+            });
+            setStep(2);
+            return;
+          }
           if (payload.code === 'ACADEMIA_NOT_APPROVED') {
             trackCreateClassBlocked({ isEdit: Boolean(classId) });
             setSubmitError(payload.message);
@@ -597,6 +609,16 @@ export default function CrearClaseForm({
         if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
           trackCreateClassBlocked({ isEdit: Boolean(classId) });
           setContactGateError({ message: payload.message, href: profileFixHref(payload.missing ?? []) });
+          setStep(2);
+          return;
+        }
+        if (payload?.code === 'WHATSAPP_HIDDEN') {
+          trackCreateClassBlocked({ isEdit: Boolean(classId) });
+          setContactGateError({
+            message: payload.message,
+            href: '/dashboard/configuracion',
+            linkLabel: t('footer.openSettings'),
+          });
           setStep(2);
           return;
         }
@@ -1603,6 +1625,14 @@ export default function CrearClaseForm({
                   ? t('step2.contactHintSuperuser')
                   : t('step2.contactHintSelf')}
               </Hint>
+              {!isSuperuser && !showWhatsapp && (form.contactMode === 'whatsapp' || form.contactMode === 'both') && (
+                <div role="status" className="mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 leading-relaxed">
+                  <span>{t('step2.whatsappHiddenWarning')} </span>
+                  <Link href="/dashboard/configuracion" className="font-bold underline whitespace-nowrap">
+                    {t('footer.openSettings')}
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1852,7 +1882,7 @@ export default function CrearClaseForm({
         <p className="text-[13px] text-red font-medium flex items-center gap-1.5 animate-fade-in">
           {contactGateError.message}
           <Link href={contactGateError.href} className="underline font-bold whitespace-nowrap">
-            {t('footer.completeProfile')}
+            {contactGateError.linkLabel ?? t('footer.completeProfile')}
           </Link>
         </p>
       )}

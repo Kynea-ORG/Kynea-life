@@ -285,7 +285,8 @@
       "duplicating": "Duplicando…",
       "duplicated": "Clase duplicada",
       "duplicateError": "Error al duplicar",
-      "viewFallback": "Ver"
+      "viewFallback": "Ver",
+      "openSettings": "Ir a Configuración"
     }
   },
   "wizard": {
@@ -521,7 +522,8 @@
         "Mat": "Mat",
         "Otro": "Otro"
       },
-      "customToBringPlaceholder": "Especificar qué llevar…"
+      "customToBringPlaceholder": "Especificar qué llevar…",
+      "whatsappHiddenWarning": "Tu WhatsApp está oculto en tu perfil público. Para publicar con este canal, actívalo en Configuración o elige Instagram."
     },
     "step3": {
       "presaleArrow": " → preventa {price}",
@@ -567,7 +569,8 @@
       "inReview": "En revisión",
       "savingAndPublishing": "Guardando y publicando…",
       "publishingClass": "Publicando clase…",
-      "saveAndPublish": "Guardar y publicar"
+      "saveAndPublish": "Guardar y publicar",
+      "openSettings": "Ir a Configuración"
     },
     "booking": {
       "title": "Reservas en Kynea",
@@ -710,7 +713,8 @@
       "requiredNote": "Al menos WhatsApp o Instagram es obligatorio",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Solo números locales, sin código de país, espacios ni guiones. {example}",
-      "websiteLabel": "Sitio web"
+      "websiteLabel": "Sitio web",
+      "whatsappPrivacyStudent": "Tu número es privado. Solo se usa para coordinar tus reservas con el profesor."
     }
   },
   "importarCsv": {
@@ -1161,7 +1165,8 @@
       "deleteActiveBookings": "Esta clase tiene reservas activas o por confirmar. Cancela primero las reservas y luego podrás eliminarla.",
       "deleteHasBookingsHistory": "No se puede eliminar: la clase tiene reservas. Archívala para que deje de mostrarse.",
       "deleteError": "No se pudo eliminar la clase. Intenta de nuevo.",
-      "copyAccessLinkError": "No se pudo copiar el enlace de acceso de la clase"
+      "copyAccessLinkError": "No se pudo copiar el enlace de acceso de la clase",
+      "whatsappHidden": "Tu WhatsApp está oculto en tu perfil público. Actívalo en Configuración o elige Instagram como canal de contacto para publicar esta clase."
     },
     "image": {
       "tooLarge": "La imagen supera 5MB.",

@@ -285,7 +285,8 @@
       "duplicating": "Duplicating…",
       "duplicated": "Class duplicated",
       "duplicateError": "Error duplicating class",
-      "viewFallback": "View"
+      "viewFallback": "View",
+      "openSettings": "Go to Settings"
     }
   },
   "wizard": {
@@ -521,7 +522,8 @@
         "Mat": "Mat",
         "Otro": "Other"
       },
-      "customToBringPlaceholder": "Specify what to bring…"
+      "customToBringPlaceholder": "Specify what to bring…",
+      "whatsappHiddenWarning": "Your WhatsApp is hidden on your public profile. To publish with this channel, enable it in Settings or choose Instagram."
     },
     "step3": {
       "presaleArrow": " → presale {price}",
@@ -567,7 +569,8 @@
       "inReview": "Under review",
       "savingAndPublishing": "Saving & publishing…",
       "publishingClass": "Publishing class…",
-      "saveAndPublish": "Save & publish"
+      "saveAndPublish": "Save & publish",
+      "openSettings": "Go to Settings"
     },
     "booking": {
       "title": "Kynea bookings",
@@ -710,7 +713,8 @@
       "requiredNote": "At least WhatsApp or Instagram is required",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Local digits only, without country code, spaces, or dashes. {example}",
-      "websiteLabel": "Website"
+      "websiteLabel": "Website",
+      "whatsappPrivacyStudent": "Your number is private. It is only used to coordinate your bookings with the teacher."
     }
   },
   "importarCsv": {
@@ -1161,7 +1165,8 @@
       "deleteActiveBookings": "This class has active or pending bookings. Cancel the bookings first, then you can delete it.",
       "deleteHasBookingsHistory": "Cannot delete: this class has bookings. Archive it so it stops showing.",
       "deleteError": "Could not delete the class. Please try again.",
-      "copyAccessLinkError": "The class access link could not be copied"
+      "copyAccessLinkError": "The class access link could not be copied",
+      "whatsappHidden": "Your WhatsApp is hidden on your public profile. Enable it in Settings or choose Instagram as your contact channel to publish this class."
     },
     "image": {
       "tooLarge": "Image exceeds 5MB.",

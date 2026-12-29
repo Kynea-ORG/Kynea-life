@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const getUserMock = vi.fn();
+const updateUserMock = vi.fn();
 const profileMaybeSingleMock = vi.fn();
 const fromMock = vi.fn();
 const checkRateLimitMock = vi.fn();
@@ -16,6 +17,7 @@ vi.mock('@supabase/ssr', () => ({
         }
         return getUserMock();
       },
+      updateUser: (...args: unknown[]) => updateUserMock(...args),
     },
     from: (...args: unknown[]) => {
       fromMock(...args);
@@ -54,6 +56,7 @@ describe('proxy.ts + next-intl integration', () => {
     delete process.env.COMING_SOON_MODE;
     checkRateLimitMock.mockResolvedValue({ success: true, reset: Date.now() + 60_000 });
     getUserMock.mockResolvedValue({ data: { user: null } });
+    updateUserMock.mockResolvedValue({ data: {}, error: null });
     profileMaybeSingleMock.mockResolvedValue({
       data: { whatsapp: '+51999888777', is_admin: false },
       error: null,
@@ -299,5 +302,40 @@ describe('proxy.ts + next-intl integration', () => {
     });
     const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
     expect(adminRes.headers.get('location')).toBeNull();
+    expect(updateUserMock).toHaveBeenCalledWith({
+      data: { onboarding_done: true, whatsapp_completed: true },
+    });
+  });
+
+  it('exempts admin accounts from onboarding_done !== true redirect and syncs metadata', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u-admin-2', user_metadata: { onboarding_done: false } } },
+    });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: null, is_admin: true },
+      error: null,
+    });
+
+    const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
+    expect(adminRes.headers.get('location')).toBeNull();
+    expect(updateUserMock).toHaveBeenCalledWith({
+      data: { onboarding_done: true, whatsapp_completed: true },
+    });
+  });
+
+  it('syncs whatsapp_completed metadata once for legacy users who already have profiles.whatsapp', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u-legacy', user_metadata: { onboarding_done: true } } },
+    });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: '+51987654321', is_admin: false },
+      error: null,
+    });
+
+    const res = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard'));
+    expect(res.headers.get('location')).toBeNull();
+    expect(updateUserMock).toHaveBeenCalledWith({
+      data: { whatsapp_completed: true },
+    });
   });
 });

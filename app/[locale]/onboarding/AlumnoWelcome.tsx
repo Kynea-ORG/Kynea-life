@@ -64,9 +64,17 @@ export default function AlumnoWelcome({ redirectTo = '/clases' }: { redirectTo?:
         show_whatsapp: false,
       });
       const supabase = createClient();
-      await supabase.auth.updateUser({
+      const { error: authError } = await supabase.auth.updateUser({
         data: { onboarding_done: true, whatsapp_completed: true },
       });
+      if (authError) {
+        const { error: retryError } = await supabase.auth.updateUser({
+          data: { onboarding_done: true, whatsapp_completed: true },
+        });
+        if (retryError) {
+          throw new Error(tErrors('syncSessionError'));
+        }
+      }
       trackOnboardingComplete({ role: 'alumno', skipped: skippedIntro });
       router.push(stripLocaleFromPath(redirectTo));
     } catch (err: unknown) {

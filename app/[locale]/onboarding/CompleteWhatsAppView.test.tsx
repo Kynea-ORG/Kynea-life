@@ -68,13 +68,31 @@ describe('CompleteWhatsAppView', () => {
     expect(mockPush).toHaveBeenCalledWith('/clases');
   });
 
-  it('for profesor, defaults show_whatsapp=false and respects explicit opt-in checkbox', async () => {
+  it('for profesor, defaults show_whatsapp=true (opt-out) and preserves explicit opt-out checkbox', async () => {
     render(<CompleteWhatsAppView role="profesor" redirectTo="/dashboard" />);
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(checkbox.checked).toBe(false);
+    expect(checkbox.checked).toBe(true);
 
     fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(/^WhatsApp/i), { target: { value: '912345678' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar y continuar/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledWith({
+        whatsapp: '+51912345678',
+        show_whatsapp: false,
+      });
+    });
+    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('for profesor with initialShowWhatsapp=true, does not overwrite show_whatsapp to false', async () => {
+    render(<CompleteWhatsAppView role="profesor" redirectTo="/dashboard" initialShowWhatsapp={true} />);
+
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
 
     fireEvent.change(screen.getByLabelText(/^WhatsApp/i), { target: { value: '912345678' } });
@@ -87,6 +105,20 @@ describe('CompleteWhatsAppView', () => {
       });
     });
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('shows error and does not redirect when supabase.auth.updateUser fails', async () => {
+    mockUpdateUser.mockResolvedValue({ data: null, error: { message: 'session sync failed' } });
+    render(<CompleteWhatsAppView role="academia" redirectTo="/dashboard" />);
+
+    fireEvent.change(screen.getByLabelText(/^WhatsApp/i), { target: { value: '912345678' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar y continuar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('actualizar tu sesión');
+    });
+    expect(mockUpdateUser).toHaveBeenCalledTimes(2);
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('rejects empty WhatsApp without saving', () => {

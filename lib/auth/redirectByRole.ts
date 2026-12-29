@@ -29,9 +29,29 @@ export async function redirectByRole(
   }
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, whatsapp, is_admin')
     .eq('id', user.id)
     .single();
+
+  // Sync metadata on email login so proxy.ts avoids querying profiles on subsequent navigations.
+  const hasWhatsapp = Boolean(profile?.whatsapp && profile.whatsapp.trim());
+  const isAdmin = profile?.is_admin === true;
+  if (
+    (hasWhatsapp || isAdmin) &&
+    (user.user_metadata?.whatsapp_completed !== true || (isAdmin && user.user_metadata?.onboarding_done !== true)) &&
+    typeof supabase.auth.updateUser === 'function'
+  ) {
+    try {
+      await supabase.auth.updateUser({
+        data: {
+          whatsapp_completed: true,
+          ...(isAdmin ? { onboarding_done: true } : {}),
+        },
+      });
+    } catch {
+      // Best-effort sync; never block login navigation
+    }
+  }
 
   options.refresh?.();
   // If profile is missing (trigger failed), fall back to /clases to avoid dashboard loop

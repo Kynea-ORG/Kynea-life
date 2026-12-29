@@ -52,6 +52,7 @@ function OnboardingContent() {
   // simplemente termina su onboarding normal, tal cual.
   const [pendingRoleFlip, setPendingRoleFlip] = useState(false);
   const [whatsappOnlyMode, setWhatsappOnlyMode] = useState(false);
+  const [initialShowWhatsapp, setInitialShowWhatsapp] = useState(true);
   const [upgradeModalStage, setUpgradeModalStage] = useState<'idle' | 'preparing' | 'success'>('idle');
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('');
@@ -89,7 +90,7 @@ function OnboardingContent() {
   });
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
-  const [showWhatsappPublic, setShowWhatsappPublic] = useState(false);
+  const [showWhatsappPublic, setShowWhatsappPublic] = useState(true);
 
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoPosition, setPhotoPosition] = useState('50% 50%');
@@ -132,7 +133,7 @@ function OnboardingContent() {
       if (!user) { setInitializing(false); return; }
       const { data: profile } = await supabase
         .from('profiles')
-        .select('role, name, bio, whatsapp, instagram, tiktok, youtube, website, years_experience, nationality, photo_url, photo_position, photo_zoom')
+        .select('role, name, bio, whatsapp, show_whatsapp, instagram, tiktok, youtube, website, years_experience, nationality, photo_url, photo_position, photo_zoom')
         .eq('id', user.id)
         .single();
       if (profile?.role) {
@@ -169,6 +170,7 @@ function OnboardingContent() {
             }
             // Existing alumno who completed onboarding before WhatsApp was mandatory:
             // show simplified WhatsApp completion card instead of replaying the carousel.
+            setInitialShowWhatsapp(false);
             setWhatsappOnlyMode(true);
             setInitializing(false);
             return;
@@ -183,13 +185,25 @@ function OnboardingContent() {
           Boolean(profile.bio || profile.whatsapp || profile.years_experience);
         if (!isAlumnoUpgrade && alreadyOnboarded) {
           if (hasWhatsapp) {
-            await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+            const { error: syncErr } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+            if (syncErr) {
+              const { error: retryErr } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+              if (retryErr && user.user_metadata?.onboarding_done !== true) {
+                setError(t('errors.syncSessionError'));
+                setInitializing(false);
+                return;
+              }
+            }
             router.replace(redirectTarget ?? '/dashboard');
             return;
           }
+          setInitialShowWhatsapp(profile.show_whatsapp ?? true);
           setWhatsappOnlyMode(true);
           setInitializing(false);
           return;
+        }
+        if (!isAlumnoUpgrade && typeof profile.show_whatsapp === 'boolean') {
+          setShowWhatsappPublic(profile.show_whatsapp);
         }
         // Pre-fill fields from existing profile (especially valuable in alumno->profesor upgrade)
         setForm(f => ({
@@ -360,7 +374,13 @@ function OnboardingContent() {
         });
 
         // Mark onboarding & WhatsApp as done so proxy.ts allows full navigation
-        await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+        const { error: authError } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+        if (authError) {
+          const { error: retryError } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+          if (retryError) {
+            throw new Error(t('errors.syncSessionError'));
+          }
+        }
 
         // Academia-only: solicitud de aprobación. Se crea siempre, aunque la
         // dirección quede vacía — sin esta fila el admin nunca vería que esta
@@ -417,6 +437,7 @@ function OnboardingContent() {
       <CompleteWhatsAppView
         role={role}
         redirectTo={redirectTarget ?? (role === 'alumno' ? '/clases' : '/dashboard')}
+        initialShowWhatsapp={initialShowWhatsapp}
       />
     );
   }

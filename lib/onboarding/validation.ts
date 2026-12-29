@@ -1,5 +1,6 @@
 import { tServerError } from '@/lib/i18n/actionErrors';
 import { validateBookingWhatsApp } from '@/lib/bookings/contact';
+import { parsePhonePrefix } from '@/lib/countries';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,6 +44,42 @@ export function validateOnboardingWhatsApp(
     };
   }
   return { ok: true, errors: [] };
+}
+
+/**
+ * Server-side WhatsApp validator for full profile payloads (accepts either
+ * `+<dialCode><localDigits>` or `<localDigits>`). Rejects empty strings, URLs,
+ * letters, spaces, and numbers whose local part is outside 7–15 digits.
+ */
+export function validateProfileWhatsApp(
+  rawWhatsapp: string | null | undefined,
+  locale?: string,
+): ValidationResult {
+  const trimmed = (rawWhatsapp ?? '').trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      errors: [{
+        field: 'whatsapp',
+        message: tServerError('onboarding.whatsappRequired', undefined, locale),
+      }],
+    };
+  }
+  if (trimmed.startsWith('+')) {
+    if (!/^\+\d+$/.test(trimmed)) {
+      return {
+        ok: false,
+        errors: [{
+          field: 'whatsapp',
+          message: tServerError('onboarding.whatsappInvalid', undefined, locale),
+        }],
+      };
+    }
+    const parsed = parsePhonePrefix(trimmed);
+    const localDigits = trimmed.startsWith(parsed.code) ? parsed.number : trimmed.slice(1);
+    return validateOnboardingWhatsApp(localDigits, locale);
+  }
+  return validateOnboardingWhatsApp(trimmed, locale);
 }
 
 // ─── Validator ──────────────────────────────────────────────────────────────

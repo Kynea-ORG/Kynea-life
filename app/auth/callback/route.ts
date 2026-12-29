@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       if (user) {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('role')
+          .select('role, whatsapp, is_admin')
           .eq('id', user.id)
           .single();
 
@@ -105,6 +105,21 @@ export async function GET(request: Request) {
             ? `${origin}${completarPath}?redirect=${encodeURIComponent(redirectTarget)}`
             : `${origin}${completarPath}`;
           return NextResponse.redirect(completarUrl);
+        }
+
+        // Sync metadata for existing users so proxy.ts can skip repeated profiles queries.
+        const hasWhatsapp = Boolean(profile.whatsapp && profile.whatsapp.trim());
+        const isAdmin = profile.is_admin === true;
+        if (
+          (hasWhatsapp || isAdmin) &&
+          (user.user_metadata?.whatsapp_completed !== true || (isAdmin && user.user_metadata?.onboarding_done !== true))
+        ) {
+          await supabase.auth.updateUser({
+            data: {
+              whatsapp_completed: true,
+              ...(isAdmin ? { onboarding_done: true } : {}),
+            },
+          });
         }
 
         // Existing user with a role — redirect to their area, or back to
