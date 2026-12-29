@@ -16,13 +16,16 @@
 --         revierte `classes` y `class_styles`.
 --   5. Superusuario / admin: `public.is_admin()` puede actualizar clases ajenas
 --      y clases de organizador externo (`teacher_id IS NULL`).
+--   6. Borrado de `class_access` al pasar `p_access_link => NULL`.
+--   7. Validación estricta de entero en `day_of_week` (rechaza decimales,
+--      strings y booleanos con `invalid_parameter_value` / 22023 sin mutar).
 --
 -- Ejecutar con: supabase test db
 -- ============================================================
 
 BEGIN;
 
-SELECT plan(19);
+SELECT plan(25);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -323,6 +326,98 @@ SELECT is(
   (SELECT external_organizer_name FROM public.classes WHERE id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb22'::uuid),
   'Festival Lima',
   'la clase externa actualizada por admin refleja external_organizer_name'
+);
+
+-- ── 20..21: Borrado de class_access cuando p_access_link => NULL ───────────
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa21', true);
+
+SELECT lives_ok(
+  $test$
+    SELECT public.update_class_atomic(
+      p_class_id      => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid,
+      p_updates       => '{"modality":"Presencial"}'::jsonb,
+      p_style_ids     => ARRAY[30011, 30013],
+      p_main_style_id => 30013,
+      p_schedules     => '[{"day_of_week":0,"start_time":"19:00","end_time":"20:00"}]'::jsonb,
+      p_sync_access   => true,
+      p_access_link   => NULL
+    );
+  $test$,
+  'pasar p_access_link => NULL se ejecuta sin error'
+);
+
+RESET ROLE;
+
+SELECT is(
+  (SELECT count(*) FROM public.class_access WHERE class_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid),
+  0::bigint,
+  'p_access_link => NULL elimina el registro preexistente de class_access'
+);
+
+-- ── 22..25: Validación estricta de entero en day_of_week (migración 108) ───
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa21', true);
+
+SELECT throws_ok(
+  $test$
+    SELECT public.update_class_atomic(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid,
+      '{"title":"No Debe Persistir Decimal"}'::jsonb,
+      ARRAY[30011],
+      30011,
+      '[{"day_of_week":1.5,"start_time":"10:00","end_time":"11:00"}]'::jsonb,
+      false,
+      NULL
+    );
+  $test$,
+  '22023',
+  NULL,
+  'day_of_week decimal (1.5) falla con invalid_parameter_value (22023)'
+);
+
+SELECT throws_ok(
+  $test$
+    SELECT public.update_class_atomic(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid,
+      '{"title":"No Debe Persistir String"}'::jsonb,
+      ARRAY[30011],
+      30011,
+      '[{"day_of_week":"1","start_time":"10:00","end_time":"11:00"}]'::jsonb,
+      false,
+      NULL
+    );
+  $test$,
+  '22023',
+  NULL,
+  'day_of_week string ("1") falla con invalid_parameter_value (22023)'
+);
+
+SELECT throws_ok(
+  $test$
+    SELECT public.update_class_atomic(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid,
+      '{"title":"No Debe Persistir Bool"}'::jsonb,
+      ARRAY[30011],
+      30011,
+      '[{"day_of_week":true,"start_time":"10:00","end_time":"11:00"}]'::jsonb,
+      false,
+      NULL
+    );
+  $test$,
+  '22023',
+  NULL,
+  'day_of_week booleano (true) falla con invalid_parameter_value (22023)'
+);
+
+RESET ROLE;
+
+SELECT is(
+  (SELECT title FROM public.classes WHERE id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb21'::uuid),
+  'Clase KYN-25 Actualizada',
+  'rollback: classes.title permanece intacto tras rechazar day_of_week no entero'
 );
 
 SELECT * FROM finish();

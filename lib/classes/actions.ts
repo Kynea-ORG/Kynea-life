@@ -24,7 +24,7 @@ import {
 import { buildClassUpdatePayload } from './updatePayload';
 import { assertPublishAllowed } from './publishGuard';
 import { CLASS_SELECT } from './queries';
-import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
+import type { ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
 import { classCreationRateLimiter, checkRateLimit } from '@/lib/ratelimit';
 
 export async function createClass(formData: FormData): Promise<ClassActionResult> {
@@ -49,6 +49,34 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     isSuperuserModeActive(),
     hasFeatureFlag('bookings'),
   ]);
+
+  const parsedTimeSlots = parseTimeSlots(formData.get('timeSlots'));
+  if (!parsedTimeSlots.ok) {
+    const message = tServerError('classes.invalidTimeSlots', undefined, locale);
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message,
+        errors: [{ field: 'schedule', message }],
+      },
+    };
+  }
+  const parsedSlots = parsedTimeSlots.slots;
+
+  if (
+    !parseJsonStringArray(formData.get('footwear')).ok ||
+    !parseJsonStringArray(formData.get('prerequisites')).ok ||
+    !parseJsonStringArray(formData.get('toBring')).ok
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: tServerError('classes.invalidFormData', undefined, locale),
+      },
+    };
+  }
 
   if (formData.get('status') === 'published') {
     const validationInput = formDataToValidationInput(formData);
@@ -120,7 +148,6 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   const country   = (formData.get('country') as string) || undefined;
   const address   = formData.get('address')  as string;
   const reference = formData.get('reference') as string;
-  const timeSlots = formData.get('timeSlots') as string;
   const placeId   = (formData.get('placeId') as string) || null;
   const lat       = parseFloat(formData.get('lat') as string) || null;
   const lng       = parseFloat(formData.get('lng') as string) || null;
@@ -191,11 +218,10 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   }
 
   const classId = newClass.id;
-  const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   try {
     await Promise.all([
       insertClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
-      insertClassSchedules(supabase, classId, slots, cols.start_date),
+      insertClassSchedules(supabase, classId, parsedSlots, cols.start_date),
       isPresencial ? Promise.resolve() : syncClassAccess(supabase, classId, formData.get('accessLink') as string | null),
     ]);
   } catch {
