@@ -26,9 +26,13 @@ vi.mock('@/lib/classes/queries', () => ({
   fetchTeacherClasses: vi.fn(),
   fetchSuperuserClasses: vi.fn(),
 }));
-vi.mock('@/lib/bookings/queries', () => ({
-  fetchSuperuserUpcomingBookingsSummary: vi.fn(),
-}));
+vi.mock('@/lib/bookings/queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/bookings/queries')>();
+  return {
+    ...actual,
+    fetchSuperuserUpcomingBookingsSummary: vi.fn(),
+  };
+});
 vi.mock('@/components/skeletons/DashboardTableSkeleton', () => ({
   default: () => null,
 }));
@@ -56,6 +60,7 @@ function makeClass(overrides: Partial<DanceClass> = {}): DanceClass {
     level: 'Principiante',
     status: 'published',
     modality: 'Presencial',
+    bookingMode: 'class',
     priceType: 'Por clase',
     price: 35,
     currency: 'PEN',
@@ -75,8 +80,10 @@ beforeEach(() => {
 
 describe('MisClasesPage — contador de reservas solo para superusuario', () => {
   it('consulta y pasa el mapa de reservas próximas cuando isSuperuser es true', async () => {
-    const c1 = makeClass({ id: 'cls-1' });
-    const c2 = makeClass({ id: 'cls-2' });
+    const c1 = makeClass({ id: 'cls-1', bookingMode: 'class' });
+    const c2 = makeClass({ id: 'cls-2', bookingMode: 'session' });
+    const cNone = makeClass({ id: 'cls-none', bookingMode: 'none' });
+    const cExt = makeClass({ id: 'cls-ext', bookingMode: 'class', externalOrganizer: { name: 'Ext', infoUrl: '' } });
 
     vi.mocked(getCurrentProfile).mockResolvedValue({
       id: 'u1',
@@ -85,7 +92,7 @@ describe('MisClasesPage — contador de reservas solo para superusuario', () => 
       is_admin: true,
     } as Awaited<ReturnType<typeof getCurrentProfile>>);
     vi.mocked(isSuperuserModeActive).mockResolvedValue(true);
-    vi.mocked(fetchSuperuserClasses).mockResolvedValue([c1, c2]);
+    vi.mocked(fetchSuperuserClasses).mockResolvedValue([c1, c2, cNone, cExt]);
     vi.mocked(fetchSuperuserUpcomingBookingsSummary).mockResolvedValue({
       total: 7,
       byClassId: { 'cls-1': 5, 'cls-2': 2 },
