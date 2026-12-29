@@ -119,6 +119,8 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
           const payload = res.error;
           if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
             showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
+          } else if (payload?.code === 'WHATSAPP_HIDDEN') {
+            showToast(payload.message, 'error', '/dashboard/configuracion', t('toasts.openSettings'));
           } else if (payload?.code === 'VALIDATION') {
             showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
           } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {
@@ -135,6 +137,8 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
         const payload = parsePublishError(err);
         if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
           showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
+        } else if (payload?.code === 'WHATSAPP_HIDDEN') {
+          showToast(payload.message, 'error', '/dashboard/configuracion', t('toasts.openSettings'));
         } else if (payload?.code === 'VALIDATION') {
           showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
         } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {

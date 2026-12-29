@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { missingContactChannels, assertPublishAllowed } from './publishGuard';
+import { missingContactChannels, isWhatsappBlockedByPrivacy, assertPublishAllowed } from './publishGuard';
 import { parsePublishError } from './validation';
 
 // ─── missingContactChannels (pure decision logic) ────────────────────────────
@@ -39,11 +39,25 @@ describe('missingContactChannels', () => {
   });
 });
 
+describe('isWhatsappBlockedByPrivacy', () => {
+  it('returns true when show_whatsapp is false and contactMode uses whatsapp', () => {
+    expect(isWhatsappBlockedByPrivacy('whatsapp', { whatsapp: '+51999999999', instagram: null, show_whatsapp: false })).toBe(true);
+    expect(isWhatsappBlockedByPrivacy('both', { whatsapp: '+51999999999', instagram: '@user', show_whatsapp: false })).toBe(true);
+  });
+
+  it('returns false when contactMode is instagram or show_whatsapp is not false', () => {
+    expect(isWhatsappBlockedByPrivacy('instagram', { whatsapp: '+51999999999', instagram: '@user', show_whatsapp: false })).toBe(false);
+    expect(isWhatsappBlockedByPrivacy('whatsapp', { whatsapp: '+51999999999', instagram: null, show_whatsapp: true })).toBe(false);
+    expect(isWhatsappBlockedByPrivacy('whatsapp', { whatsapp: '+51999999999', instagram: null, show_whatsapp: null })).toBe(false);
+  });
+});
+
 // ─── assertPublishAllowed (DB-touching guard, mocked supabase) ──────────────
 
 type MockProfile = {
   whatsapp: string | null;
   instagram: string | null;
+  show_whatsapp?: boolean | null;
   role?: string | null;
   academia_approved_at?: string | null;
 } | null;
@@ -124,5 +138,24 @@ describe('assertPublishAllowed', () => {
       expect(parsePublishError(err)).toBeNull();
       expect(err).toBeInstanceOf(Error);
     }
+  });
+
+  it('throws WHATSAPP_HIDDEN when show_whatsapp is false and contactMode is whatsapp or both', async () => {
+    const supabase = mockSupabase({ whatsapp: '+51999999999', instagram: '@user', show_whatsapp: false });
+    for (const mode of ['whatsapp', 'both']) {
+      try {
+        await assertPublishAllowed(supabase, 'user-1', mode);
+        expect.fail(`expected assertPublishAllowed to throw for ${mode}`);
+      } catch (err) {
+        const payload = parsePublishError(err);
+        expect(payload?.code).toBe('WHATSAPP_HIDDEN');
+        expect(payload?.message).toContain('WhatsApp');
+      }
+    }
+  });
+
+  it('resolves when show_whatsapp is false but contactMode is instagram', async () => {
+    const supabase = mockSupabase({ whatsapp: '+51999999999', instagram: '@user', show_whatsapp: false });
+    await expect(assertPublishAllowed(supabase, 'user-1', 'instagram')).resolves.toBeUndefined();
   });
 });

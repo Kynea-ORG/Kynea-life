@@ -254,38 +254,66 @@ export async function proxy(request: NextRequest) {
       ONBOARDING_FREE.some(p => pathWithoutLocale.startsWith(p));
 
     if (!isAllowed) {
-      // 1. User hasn't completed onboarding yet (fast path, no DB query).
-      if (user.user_metadata?.onboarding_done !== true) {
-        const redirectRes = NextResponse.redirect(
-          new URL(localizePath('/onboarding', activeLocale), request.url),
-        );
-        copyResponseCookies(intlResponse, redirectRes);
-        return applyCookies(redirectRes, supabaseCookies);
-      }
+      const onboardingDone = user.user_metadata?.onboarding_done === true;
+      const whatsappCompleted = user.user_metadata?.whatsapp_completed === true;
 
-      // 2. Existing user who completed onboarding before WhatsApp was mandatory:
-      // skip DB query when metadata already confirms WhatsApp is saved.
-      if (user.user_metadata?.whatsapp_completed !== true && typeof supabase.from === 'function') {
+      // Only query `profiles` when user_metadata has not yet confirmed onboarding + WhatsApp.
+      if ((!onboardingDone || !whatsappCompleted) && typeof supabase.from === 'function') {
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('whatsapp, is_admin')
           .eq('id', user.id)
           .maybeSingle();
 
-        const hasWhatsapp = Boolean(profile?.whatsapp && profile.whatsapp.trim());
-        const isAdmin = profile?.is_admin === true;
+        const isAdmin = !profileError && profile?.is_admin === true;
+        const hasWhatsapp = !profileError && Boolean(profile?.whatsapp && profile.whatsapp.trim());
 
-        if (!profileError && profile && !isAdmin && !hasWhatsapp) {
-          const onboardingUrl = new URL(localizePath('/onboarding', activeLocale), request.url);
-          onboardingUrl.searchParams.set('complete', 'whatsapp');
-          const originalTarget = `${pathWithoutLocale}${request.nextUrl.search}`;
-          if (originalTarget && originalTarget !== '/') {
-            onboardingUrl.searchParams.set('redirect', originalTarget);
+        // Admins are exempt from both onboarding_done and mandatory WhatsApp gates.
+        if (isAdmin) {
+          if (typeof supabase.auth.updateUser === 'function') {
+            try {
+              await supabase.auth.updateUser({
+                data: { onboarding_done: true, whatsapp_completed: true },
+              });
+            } catch {
+              // Best-effort metadata sync so subsequent requests skip the DB query.
+            }
           }
-          const redirectRes = NextResponse.redirect(onboardingUrl);
+        } else if (!onboardingDone) {
+          const redirectRes = NextResponse.redirect(
+            new URL(localizePath('/onboarding', activeLocale), request.url),
+          );
           copyResponseCookies(intlResponse, redirectRes);
           return applyCookies(redirectRes, supabaseCookies);
+        } else if (!profileError && profile) {
+          if (hasWhatsapp) {
+            // Existing user who already has profiles.whatsapp but lacks metadata flag:
+            // sync user_metadata once so future navigations avoid querying profiles.
+            if (typeof supabase.auth.updateUser === 'function') {
+              try {
+                await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
+              } catch {
+                // Best-effort metadata sync
+              }
+            }
+          } else {
+            const onboardingUrl = new URL(localizePath('/onboarding', activeLocale), request.url);
+            onboardingUrl.searchParams.set('complete', 'whatsapp');
+            const originalTarget = `${pathWithoutLocale}${request.nextUrl.search}`;
+            if (originalTarget && originalTarget !== '/') {
+              onboardingUrl.searchParams.set('redirect', originalTarget);
+            }
+            const redirectRes = NextResponse.redirect(onboardingUrl);
+            copyResponseCookies(intlResponse, redirectRes);
+            return applyCookies(redirectRes, supabaseCookies);
+          }
         }
+      } else if (!onboardingDone) {
+        const redirectRes = NextResponse.redirect(
+          new URL(localizePath('/onboarding', activeLocale), request.url),
+        );
+        copyResponseCookies(intlResponse, redirectRes);
+        return applyCookies(redirectRes, supabaseCookies);
       }
     }
   }

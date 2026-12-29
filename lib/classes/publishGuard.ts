@@ -7,6 +7,7 @@ export type ContactChannel = 'whatsapp' | 'instagram';
 export interface ContactProfile {
   whatsapp: string | null;
   instagram: string | null;
+  show_whatsapp?: boolean | null;
 }
 
 // ─── Pure decision logic ────────────────────────────────────────────────────
@@ -21,6 +22,11 @@ export function missingContactChannels(contactMode: string, profile: ContactProf
     if (!profile.instagram || !profile.instagram.trim()) missing.push('instagram');
   }
   return missing;
+}
+
+export function isWhatsappBlockedByPrivacy(contactMode: string, profile: ContactProfile): boolean {
+  if (contactMode !== 'whatsapp' && contactMode !== 'both') return false;
+  return profile.show_whatsapp === false;
 }
 
 function missingChannelMessage(missing: ContactChannel[], locale?: string): string {
@@ -53,7 +59,7 @@ export async function assertPublishAllowed(
 ): Promise<void> {
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('whatsapp, instagram, role, academia_approved_at')
+    .select('whatsapp, instagram, show_whatsapp, role, academia_approved_at')
     .eq('id', userId)
     .single();
 
@@ -71,12 +77,22 @@ export async function assertPublishAllowed(
     });
   }
 
-  const missing = missingContactChannels(contactMode, {
+  const contactProfile: ContactProfile = {
     whatsapp: profile?.whatsapp ?? null,
     instagram: profile?.instagram ?? null,
-  });
+    show_whatsapp: profile?.show_whatsapp ?? null,
+  };
+
+  const missing = missingContactChannels(contactMode, contactProfile);
 
   if (missing.length > 0) {
     throw publishError({ code: 'MISSING_CONTACT_CHANNEL', missing, message: missingChannelMessage(missing, locale) });
+  }
+
+  if (isWhatsappBlockedByPrivacy(contactMode, contactProfile)) {
+    throw publishError({
+      code: 'WHATSAPP_HIDDEN',
+      message: tServerError('classes.whatsappHidden', undefined, locale),
+    });
   }
 }

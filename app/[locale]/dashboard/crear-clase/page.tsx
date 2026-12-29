@@ -51,6 +51,7 @@ export default async function CrearClasePage({ params: routeParams, searchParams
       danceStyles={danceStyles}
       levels={levels.map(l => l.name)}
       academiaPending={isAcademiaPending}
+      showWhatsapp={profile?.show_whatsapp ?? true}
       isSuperuser={isSuperuser}
       assignableProfiles={assignableProfiles}
     />

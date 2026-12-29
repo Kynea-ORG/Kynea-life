@@ -101,4 +101,20 @@ describe('AlumnoWelcome', () => {
     expect(mockTrackOnboardingComplete).toHaveBeenCalledWith({ role: 'alumno', skipped: true });
     expect(mockPush).toHaveBeenCalledWith('/clases/salsa-1');
   });
+
+  it('shows error and does not redirect when supabase.auth.updateUser fails', async () => {
+    mockUpdateUser.mockResolvedValue({ data: null, error: { message: 'auth failure' } });
+    render(<AlumnoWelcome redirectTo="/clases" />);
+    fireEvent.click(screen.getByRole('button', { name: /Omitir/i }));
+
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), { target: { value: '999888777' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar y explorar clases/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('actualizar tu sesión');
+    });
+    expect(mockUpdateUser).toHaveBeenCalledTimes(2);
+    expect(mockTrackOnboardingComplete).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
 });

@@ -15,22 +15,24 @@ import { stripLocaleFromPath } from '@/lib/i18n/paths';
 interface CompleteWhatsAppViewProps {
   role: string;
   redirectTo: string;
+  initialShowWhatsapp?: boolean;
 }
 
-export default function CompleteWhatsAppView({ role, redirectTo }: CompleteWhatsAppViewProps) {
+export default function CompleteWhatsAppView({ role, redirectTo, initialShowWhatsapp }: CompleteWhatsAppViewProps) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('auth.onboarding');
   const tCommon = useTranslations('auth.common');
   const tErrors = useTranslations('auth.errors');
+  const isTeacherOrAcademy = role === 'profesor' || role === 'academia';
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
-  const [showWhatsappPublic, setShowWhatsappPublic] = useState(false);
+  const [showWhatsappPublic, setShowWhatsappPublic] = useState(
+    isTeacherOrAcademy ? (initialShowWhatsapp ?? true) : false,
+  );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { baseColor, revealId, revealStyle, shift } = useFunFocusBackground();
-
-  const isTeacherOrAcademy = role === 'profesor' || role === 'academia';
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,9 +52,17 @@ export default function CompleteWhatsAppView({ role, redirectTo }: CompleteWhats
         show_whatsapp: isTeacherOrAcademy ? showWhatsappPublic : false,
       });
       const supabase = createClient();
-      await supabase.auth.updateUser({
+      const { error: authError } = await supabase.auth.updateUser({
         data: { onboarding_done: true, whatsapp_completed: true },
       });
+      if (authError) {
+        const { error: retryError } = await supabase.auth.updateUser({
+          data: { onboarding_done: true, whatsapp_completed: true },
+        });
+        if (retryError) {
+          throw new Error(tErrors('syncSessionError'));
+        }
+      }
       router.push(stripLocaleFromPath(redirectTo));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : tErrors('saveProfileError'));
