@@ -1113,6 +1113,8 @@
       "classNotFound": "Clase no encontrada",
       "classNotFoundOrNotAllowed": "No encontramos esta clase o no tienes permiso para modificarla.",
       "invalidStatus": "Estado de clase inválido.",
+      "invalidTimeSlots": "El formato de los horarios es inválido.",
+      "invalidFormData": "Algunos campos del formulario tienen un formato inválido.",
       "createError": "Error al crear clase",
       "attachSchedulesError": "Error al asociar horarios a la clase",
       "verifyPublishError": "Error al verificar publicación",

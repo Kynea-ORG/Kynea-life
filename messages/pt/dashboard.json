@@ -1113,6 +1113,8 @@
       "classNotFound": "Aula não encontrada",
       "classNotFoundOrNotAllowed": "Não encontramos esta aula ou você não tem permissão para modificá-la.",
       "invalidStatus": "Status de aula inválido.",
+      "invalidTimeSlots": "O formato dos horários é inválido.",
+      "invalidFormData": "Alguns campos do formulário têm um formato inválido.",
       "createError": "Erro ao criar aula",
       "attachSchedulesError": "Erro ao associar horários à aula",
       "verifyPublishError": "Erro ao verificar publicação",

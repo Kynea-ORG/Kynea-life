@@ -1,6 +1,6 @@
 import type { ClassStatus, ClassType, Modality, PriceType } from '@/lib/types';
 import { tServerError } from '@/lib/i18n/actionErrors';
-import { DAY_MAP } from './helpers';
+import { DAY_MAP, parseTimeSlots } from './helpers';
 import type { DbClassRow, DbClassSchedule } from './types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -280,8 +280,8 @@ export function extractStylesFromFormData(fd: FormData): {
 }
 
 export function formDataToValidationInput(fd: FormData): ClassValidationInput {
-  const timeSlots = fd.get('timeSlots') as string | null;
-  const slots: ValidationSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
+  const parsedTimeSlots = parseTimeSlots(fd.get('timeSlots'));
+  const slots: ValidationSlot[] = parsedTimeSlots.ok ? parsedTimeSlots.slots : [];
   const superuserModeRaw = (fd.get('superuserMode') as string) ?? '';
   const superuserMode = superuserModeRaw === 'assigned' || superuserModeRaw === 'external' ? superuserModeRaw : '';
   const { styles, mainStyle } = extractStylesFromFormData(fd);
