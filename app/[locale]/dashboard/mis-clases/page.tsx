@@ -8,7 +8,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { fetchTeacherClasses, fetchSuperuserClasses } from '@/lib/classes/queries';
-import { fetchSuperuserUpcomingBookingsSummary } from '@/lib/bookings/queries';
+import { fetchSuperuserUpcomingBookingsSummary, filterBookableClassIds } from '@/lib/bookings/queries';
 import DashboardTableSkeleton from '@/components/skeletons/DashboardTableSkeleton';
 import MisClasesClient from './MisClasesClient';
 
@@ -36,7 +36,7 @@ export default async function MisClasesPage({
   const isAcademiaPending = !isSuperuser && profile?.role === 'academia' && !profile?.academia_approved_at;
   const classes = isSuperuser ? await fetchSuperuserClasses() : await fetchTeacherClasses(user.id);
   const upcomingBookingsByClassId = isSuperuser
-    ? (await fetchSuperuserUpcomingBookingsSummary(classes.map(c => c.id))).byClassId
+    ? (await fetchSuperuserUpcomingBookingsSummary(filterBookableClassIds(classes))).byClassId
     : undefined;
 
   // MisClasesClient reads ?published=1 via useSearchParams (publish success

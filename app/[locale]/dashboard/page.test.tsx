@@ -48,9 +48,13 @@ vi.mock('@/lib/classes/queries', () => ({
   fetchTeacherClasses: vi.fn(),
   fetchSuperuserClasses: vi.fn(),
 }));
-vi.mock('@/lib/bookings/queries', () => ({
-  fetchSuperuserUpcomingBookingsSummary: vi.fn(),
-}));
+vi.mock('@/lib/bookings/queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/bookings/queries')>();
+  return {
+    ...actual,
+    fetchSuperuserUpcomingBookingsSummary: vi.fn(),
+  };
+});
 vi.mock('./AcademiaConversionCard', () => ({
   default: () => null,
 }));
@@ -73,6 +77,7 @@ function makeClass(overrides: Partial<DanceClass> = {}): DanceClass {
     level: 'Principiante',
     status: 'published',
     modality: 'Presencial',
+    bookingMode: 'class',
     priceType: 'Por clase',
     price: 35,
     currency: 'PEN',
@@ -101,8 +106,10 @@ beforeEach(() => {
 
 describe('DashboardPage — contador de reservas solo para superusuario', () => {
   it('muestra la tarjeta KPI y el contador por clase únicamente cuando isSuperuser es true', async () => {
-    const c1 = makeClass({ id: 'cls-1', title: 'Salsa Básico', metrics: { views: 42, contacts: 5, saved: 1 } });
-    const c2 = makeClass({ id: 'cls-2', title: 'Bachata Intermedio', metrics: { views: 10, contacts: 2, saved: 0 } });
+    const c1 = makeClass({ id: 'cls-1', title: 'Salsa Básico', bookingMode: 'class', metrics: { views: 42, contacts: 5, saved: 1 } });
+    const c2 = makeClass({ id: 'cls-2', title: 'Bachata Intermedio', bookingMode: 'session', metrics: { views: 10, contacts: 2, saved: 0 } });
+    const cNone = makeClass({ id: 'cls-none', title: 'Sin Reservas', bookingMode: 'none' });
+    const cExt = makeClass({ id: 'cls-ext', title: 'Externo', bookingMode: 'class', externalOrganizer: { name: 'Ext', infoUrl: '' } });
 
     vi.mocked(getCurrentProfile).mockResolvedValue({
       id: 'u1',
@@ -112,7 +119,7 @@ describe('DashboardPage — contador de reservas solo para superusuario', () => 
       views_count: 100,
     } as Awaited<ReturnType<typeof getCurrentProfile>>);
     vi.mocked(isSuperuserModeActive).mockResolvedValue(true);
-    vi.mocked(fetchSuperuserClasses).mockResolvedValue([c1, c2]);
+    vi.mocked(fetchSuperuserClasses).mockResolvedValue([c1, c2, cNone, cExt]);
     vi.mocked(fetchSuperuserUpcomingBookingsSummary).mockResolvedValue({
       total: 7,
       byClassId: { 'cls-1': 5, 'cls-2': 2 },

@@ -136,7 +136,9 @@ export function hasClassEndedLima(
   today: string,
   now?: Date | string,
 ): boolean {
-  const diff = daysUntil(endDate, today);
+  const endDateTime = classEndDateLima(endDate, endTime, startTime);
+  const effectiveEndDate = toLimaDateString(endDateTime);
+  const diff = daysUntil(effectiveEndDate, today);
   if (diff < 0) return true;
   if (diff > 0) return false;
   if (!endTime && !startTime) return false;
@@ -147,12 +149,11 @@ export function hasClassEndedLima(
   // Si `now` no fue pasado explícitamente (ej. tests legacy con `today` sintético),
   // solo evaluamos la hora cuando el reloj actual corresponde al mismo día Lima.
   if (now === undefined) {
-    const nowLimaDate = new Date(nowDate.getTime() - LIMA_OFFSET_HOURS * 3_600_000).toISOString().slice(0, 10);
+    const nowLimaDate = toLimaDateString(nowDate);
     if (nowLimaDate !== today) return false;
   }
 
-  const endMs = classEndDateLima(endDate, endTime, startTime).getTime();
-  return nowDate.getTime() >= endMs;
+  return nowDate.getTime() >= endDateTime.getTime();
 }
 
 /**
@@ -169,7 +170,7 @@ export function classEndDateLima(
 ): Date {
   if (endTime) {
     let endMs = limaToDate(endDate, endTime).getTime();
-    if (startTime && endTime < startTime) {
+    if (startTime && endTime.slice(0, 5) < startTime.slice(0, 5)) {
       endMs += MS_PER_DAY;
     }
     return new Date(endMs);

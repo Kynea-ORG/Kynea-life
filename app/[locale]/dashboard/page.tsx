@@ -12,7 +12,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { fetchTeacherClasses, fetchSuperuserClasses } from '@/lib/classes/queries';
-import { fetchSuperuserUpcomingBookingsSummary } from '@/lib/bookings/queries';
+import { fetchSuperuserUpcomingBookingsSummary, filterBookableClassIds } from '@/lib/bookings/queries';
 import { classUrl } from '@/lib/classes/helpers';
 import { getStatusColor } from '@/lib/utils';
 import { formatLocalizedPrice, formatLocalizedTimeSlots } from '@/lib/i18n/catalog';
@@ -57,7 +57,7 @@ export default async function DashboardPage({
   ]);
   const conversionStatus: 'pending' | 'approved' | 'rejected' | null = conversionRequestResult.data?.status ?? null;
   const upcomingBookings = isSuperuser
-    ? await fetchSuperuserUpcomingBookingsSummary(classes.map(c => c.id))
+    ? await fetchSuperuserUpcomingBookingsSummary(filterBookableClassIds(classes))
     : { total: 0, byClassId: {} as Record<string, number> };
   const publishedClasses = classes.filter(c => c.status === 'published');
   const draftClasses = classes.filter(c => c.status === 'draft');

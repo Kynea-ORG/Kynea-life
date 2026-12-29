@@ -4,7 +4,8 @@ import { safeCache } from '@/lib/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mapTeacher } from '@/lib/profiles/queries';
 import { normalizeText, searchKeywords } from '@/lib/search/normalize';
-import { DAY_MAP, isClassExpired } from './helpers';
+import { DAY_MAP, getTodayLima, isClassExpired } from './helpers';
+import { addDays } from '@/lib/bookings/dates';
 import { fetchClassAccessLink } from './classAccess';
 import type {
   DanceClass, DanceStyleRef, Teacher, TimeSlot, ClassStatus, ClassType,
@@ -373,13 +374,18 @@ async function queryPublishedClasses(filters?: ClassFilters): Promise<DanceClass
     return [];
   }
 
+  const now = new Date();
+  const todayLima = getTodayLima(now);
+  const yesterdayLima = addDays(todayLima, -1);
+
   let q = supabase
     .from('classes')
     .select(CLASS_SELECT)
     .eq('status', 'published')
-    // Talleres/clases con fecha de fin ya vencida no deben listarse — una
-    // clase recurrente sin end_date (null) sigue activa indefinidamente.
-    .or('end_date.is.null,end_date.gte.today')
+    // Usa yesterdayLima como cota inferior en SQL (evita que Postgres 'today'
+    // en UTC corte a las 19:00 Lima y mantiene visibles eventos nocturnos aún
+    // en curso tras la medianoche); luego filtramos exacto con isClassExpired.
+    .or(`end_date.is.null,end_date.gte.${yesterdayLima}`)
     .order('published_at', { ascending: false });
 
   // Direct-column filters
@@ -406,7 +412,9 @@ async function queryPublishedClasses(filters?: ClassFilters): Promise<DanceClass
     console.error('fetchPublishedClasses error:', error.message);
     return [];
   }
-  return (data ?? []).map(row => mapDbClassToType(row as unknown as DbClassRow));
+  return (data ?? [])
+    .map(row => mapDbClassToType(row as unknown as DbClassRow))
+    .filter(cls => !isClassExpired(cls, todayLima, now));
 }
 
 const getCachedPublishedClasses = safeCache(
@@ -434,24 +442,18 @@ export interface SitemapClass {
   updatedAt?: string;
 }
 
+const SITEMAP_PAGE_SIZE = 1000;
+
 /**
  * Clases publicadas activas y finalizadas, con solo los campos que necesita
  * sitemap.xml (no reemplaza a fetchPublishedClasses, que excluye las vencidas
  * de los listados públicos). Las finalizadas se incluyen con menor prioridad;
  * las categorías del sitemap se siguen derivando solo de clases activas.
+ * Pagina en lotes de 1000 para nunca truncar al superar el tope por defecto de PostgREST.
  */
 export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass[]> {
   const supabase = getPublicClient();
-  const { data, error } = await supabase
-    .from('classes')
-    .select('id, slug, type, end_date, updated_at, created_at, class_styles(is_main, dance_styles(name, slug))')
-    .eq('status', 'published')
-    .order('published_at', { ascending: false });
-  if (error) {
-    console.error('fetchAllPublishedClassesForSitemap error:', error.message);
-    return [];
-  }
-  const rows = (data ?? []) as unknown as Array<{
+  type SitemapRow = {
     id: string;
     slug: string | null;
     type: string;
@@ -462,7 +464,25 @@ export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass
       is_main: boolean | null;
       dance_styles: { name: string | null; slug: string | null } | null;
     }> | null;
-  }>;
+  };
+
+  const rows: SitemapRow[] = [];
+  for (let from = 0; ; from += SITEMAP_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('classes')
+      .select('id, slug, type, end_date, updated_at, created_at, class_styles(is_main, dance_styles(name, slug))')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + SITEMAP_PAGE_SIZE - 1);
+    if (error) {
+      console.error('fetchAllPublishedClassesForSitemap error:', error.message);
+      return [];
+    }
+    const page = (data ?? []) as unknown as SitemapRow[];
+    rows.push(...page);
+    if (page.length < SITEMAP_PAGE_SIZE) break;
+  }
   return rows.map(row => {
     const styles = (row.class_styles ?? []).filter(s => Boolean(s.dance_styles));
     const main = styles.find(s => s.is_main) ?? styles[0];
@@ -509,6 +529,7 @@ export async function fetchSimilarActiveClasses(
       if (targetDistrict && normalizeForMatch(c.district) === targetDistrict) score += 2;
       return { c, score };
     })
+    .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map(({ c }) => c);

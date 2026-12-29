@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ClassStatus, ClassType, DanceClass, PriceType, Modality } from '@/lib/types';
 import type { FormSlot, ClassUpdatePayload } from './types';
 import { generateAndCacheVenueMapImage } from '@/lib/maps/staticMap';
+import { addDays, hasClassEndedLima, isoWeekday } from '@/lib/bookings/dates';
 
 // Canonical detail URL: /{categoria}/{tipo}/{slug} — categoria is the class's
 // main dance style slug, tipo is the raw ClassType column value.
@@ -323,15 +324,83 @@ export function getTodayLima(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(now);
 }
 
-/** Returns true if the class has a defined endDate that is strictly before today (in Lima timezone). */
-export function isClassExpired(cls: { endDate?: string | null }, today = getTodayLima()): boolean {
-  return Boolean(cls.endDate && cls.endDate < today);
+export interface ExpirableSlot {
+  days?: string[];
+  day_of_week?: number;
+  dayOfWeek?: number;
+  startTime?: string;
+  endTime?: string;
+  start_time?: string;
+  end_time?: string;
+}
+
+export interface ExpirableClass {
+  endDate?: string | null;
+  timeSlots?: readonly ExpirableSlot[] | null;
+  class_schedules?: readonly ExpirableSlot[] | null;
+}
+
+function slotAppliesToEndDate(slot: ExpirableSlot, endDate: string): boolean {
+  const targetDay = isoWeekday(endDate);
+  const rawDay = slot.day_of_week ?? slot.dayOfWeek;
+  if (typeof rawDay === 'number') return rawDay === targetDay;
+  if (slot.days && slot.days.length > 0) {
+    return slot.days.some(day => DAY_MAP[day] === targetDay);
+  }
+  return true;
+}
+
+/**
+ * Returns true if the class has a defined endDate that has already passed in America/Lima.
+ * Handles overnight schedules (`endTime < startTime`) so a class ending at e.g. 03:00 on
+ * `endDate + 1` stays active until 03:00 Lima rather than expiring at midnight.
+ */
+export function isClassExpired(
+  cls: ExpirableClass,
+  today?: string,
+  now?: Date,
+): boolean {
+  if (!cls.endDate) return false;
+  const effectiveNow = now ?? new Date();
+  const effectiveToday = today ?? getTodayLima(effectiveNow);
+  if (cls.endDate >= effectiveToday) return false;
+
+  // Solo si `endDate` fue ayer respecto a `effectiveToday` puede seguir vigente un horario
+  // con cruce de medianoche (endTime < startTime).
+  if (addDays(cls.endDate, 1) !== effectiveToday) return true;
+
+  const slots = cls.timeSlots ?? cls.class_schedules;
+  if (!slots?.length) return true;
+
+  const overnightSlots = slots.filter(slot => {
+    const startTime = (slot.startTime ?? slot.start_time)?.slice(0, 5);
+    const endTime = (slot.endTime ?? slot.end_time)?.slice(0, 5);
+    return Boolean(
+      startTime &&
+      endTime &&
+      endTime < startTime &&
+      slotAppliesToEndDate(slot, cls.endDate!),
+    );
+  });
+
+  if (overnightSlots.length === 0) return true;
+
+  // Sigue activa mientras algún bloque nocturno del día `endDate` no haya terminado aún.
+  return overnightSlots.every(slot => {
+    const startTime = (slot.startTime ?? slot.start_time)!.slice(0, 5);
+    const endTime = (slot.endTime ?? slot.end_time)!.slice(0, 5);
+    return hasClassEndedLima(cls.endDate!, endTime, startTime, effectiveToday, now ?? (today === undefined ? effectiveNow : undefined));
+  });
 }
 
 /**
  * Returns true if the class is published and has not expired (either no endDate or endDate >= today).
  */
-export function isClassActive(cls: { status: string; endDate?: string | null }, today = getTodayLima()): boolean {
-  return cls.status === 'published' && !isClassExpired(cls, today);
+export function isClassActive(
+  cls: ExpirableClass & { status: string },
+  today?: string,
+  now?: Date,
+): boolean {
+  return cls.status === 'published' && !isClassExpired(cls, today, now);
 }
 

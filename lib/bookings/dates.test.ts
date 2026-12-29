@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   addDays, daysUntil, countdownLabel, classTimingLabel, cancellationDeadline, canStillCancel,
   googleCalendarUrl, buildIcs, formatLongDate, pickInitialSchedule, hasStartPassedLima, formatDeadlineLima,
-  BOOKING_AUTO_CLOSE_HOURS, autoCloseCountdown, limaToDate,
+  BOOKING_AUTO_CLOSE_HOURS, autoCloseCountdown, limaToDate, hasClassEndedLima,
 } from './dates';
 
 describe('addDays', () => {
@@ -204,5 +204,22 @@ describe('autoCloseCountdown', () => {
       shortLabel: '30 min',
       urgent: true,
     });
+  });
+});
+
+describe('hasClassEndedLima', () => {
+  it('mantiene activo un evento con cruce de medianoche (22:00-03:00) entre 00:00 y 02:59 Lima del día siguiente', () => {
+    // Sábado 2026-11-21 22:00 -> Domingo 2026-11-22 03:00 Lima
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-21', limaToDate('2026-11-21', '23:30'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '00:00'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '02:59'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '03:00'))).toBe(true);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-23', limaToDate('2026-11-23', '00:00'))).toBe(true);
+  });
+
+  it('corta en endTime para eventos del mismo día sin cruce de medianoche', () => {
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-21', limaToDate('2026-11-21', '20:29'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-21', limaToDate('2026-11-21', '20:30'))).toBe(true);
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-22', limaToDate('2026-11-22', '00:00'))).toBe(true);
   });
 });

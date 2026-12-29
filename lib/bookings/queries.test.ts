@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   summarizeUpcomingBookings,
   fetchSuperuserUpcomingBookingsSummary,
+  filterBookableClassIds,
   type UpcomingBookingCountRow,
 } from './queries';
 
@@ -14,6 +15,20 @@ vi.mock('@/lib/supabase/server', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('filterBookableClassIds', () => {
+  it('excluye clases con bookingMode none/ausente y clases de organizador externo', () => {
+    expect(
+      filterBookableClassIds([
+        { id: 'c1', bookingMode: 'class' },
+        { id: 'c2', bookingMode: 'session' },
+        { id: 'c3', bookingMode: 'none' },
+        { id: 'c4' },
+        { id: 'c5', bookingMode: 'class', externalOrganizer: { name: 'Externo', infoUrl: '' } },
+      ]),
+    ).toEqual(['c1', 'c2']);
+  });
 });
 
 describe('summarizeUpcomingBookings', () => {
@@ -115,7 +130,65 @@ describe('summarizeUpcomingBookings', () => {
       byClassId: {},
     });
   });
+
+  it('evalúa todos los horarios del día en modo class, incluyendo cruce de medianoche (14:00-16:00 y 22:00-03:00)', () => {
+    // 2026-11-21 es sábado (day_of_week = 5)
+    const rows: UpcomingBookingCountRow[] = [
+      {
+        class_id: 'c-multi',
+        session_id: null,
+        status: 'confirmed',
+        class: {
+          start_date: '2026-11-21',
+          end_date: '2026-11-21',
+          class_schedules: [
+            { day_of_week: 5, start_time: '14:00:00', end_time: '16:00:00' },
+            { day_of_week: 5, start_time: '22:00:00', end_time: '03:00:00' },
+          ],
+        },
+      },
+    ];
+
+    // Sábado 17:00 Lima: terminó 14:00-16:00 pero sigue pendiente 22:00-03:00 -> activa
+    expect(summarizeUpcomingBookings(rows, new Date('2026-11-21T22:00:00Z'))).toEqual({
+      total: 1,
+      byClassId: { 'c-multi': 1 },
+    });
+
+    // Domingo 01:30 Lima: 22:00-03:00 aún en curso -> activa
+    expect(summarizeUpcomingBookings(rows, new Date('2026-11-22T06:30:00Z'))).toEqual({
+      total: 1,
+      byClassId: { 'c-multi': 1 },
+    });
+
+    // Domingo 03:00 Lima: ambos horarios terminaron -> excluida
+    expect(summarizeUpcomingBookings(rows, new Date('2026-11-22T08:00:00Z'))).toEqual({
+      total: 0,
+      byClassId: {},
+    });
+  });
 });
+
+function mockBookingsChain(handler: (chunk: string[], from: number, to: number) => Promise<{ data: unknown; error: { message: string } | null }>) {
+  const calls: Array<{ chunk: string[]; from: number; to: number }> = [];
+  mockFrom.mockImplementation(() => {
+    let currentChunk: string[] = [];
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      in: vi.fn((col: string, values: string[]) => {
+        if (col === 'class_id') currentChunk = values;
+        return chain;
+      }),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn((from: number, to: number) => {
+        calls.push({ chunk: currentChunk, from, to });
+        return handler(currentChunk, from, to);
+      }),
+    };
+    return chain;
+  });
+  return calls;
+}
 
 describe('fetchSuperuserUpcomingBookingsSummary', () => {
   it('devuelve ceros sin consultar Supabase si classIds está vacío', async () => {
@@ -125,7 +198,7 @@ describe('fetchSuperuserUpcomingBookingsSummary', () => {
   });
 
   it('consulta bookings filtrando por class_id y estados activos y resume el resultado', async () => {
-    const mockStatusIn = vi.fn().mockResolvedValue({
+    const calls = mockBookingsChain(async () => ({
       data: [
         {
           class_id: 'c1',
@@ -141,32 +214,79 @@ describe('fetchSuperuserUpcomingBookingsSummary', () => {
         },
       ],
       error: null,
-    });
-    const mockClassIn = vi.fn().mockReturnValue({ in: mockStatusIn });
-    const mockSelect = vi.fn().mockReturnValue({ in: mockClassIn });
-    mockFrom.mockReturnValue({ select: mockSelect });
+    }));
 
     const now = new Date('2026-11-21T20:00:00Z');
     const result = await fetchSuperuserUpcomingBookingsSummary(['c1', 'c2'], now);
 
     expect(mockFrom).toHaveBeenCalledWith('bookings');
-    expect(mockClassIn).toHaveBeenCalledWith('class_id', ['c1', 'c2']);
-    expect(mockStatusIn).toHaveBeenCalledWith('status', ['pending_confirmation', 'confirmed']);
+    expect(calls).toEqual([{ chunk: ['c1', 'c2'], from: 0, to: 999 }]);
     expect(result).toEqual({ total: 2, byClassId: { c1: 2 } });
   });
 
-  it('retorna ceros de forma segura si Supabase devuelve error', async () => {
+  it('trocea >100 classIds en chunks de 100 y pagina >1000 filas con .range()', async () => {
+    const classIds = Array.from({ length: 250 }, (_, i) => `c-${i}`);
+    const calls = mockBookingsChain(async (chunk, from) => {
+      if (chunk[0] === 'c-0' && from === 0) {
+        return {
+          data: Array.from({ length: 1000 }, () => ({
+            class_id: 'c-0',
+            session_id: 's1',
+            status: 'confirmed',
+            session: { session_date: '2026-12-10', start_time: '19:00:00', end_time: '20:00:00', status: 'open' },
+          })),
+          error: null,
+        };
+      }
+      if (chunk[0] === 'c-0' && from === 1000) {
+        return {
+          data: Array.from({ length: 250 }, () => ({
+            class_id: 'c-0',
+            session_id: 's2',
+            status: 'pending_confirmation',
+            session: { session_date: '2026-12-11', start_time: '19:00:00', end_time: '20:00:00', status: 'open' },
+          })),
+          error: null,
+        };
+      }
+      return {
+        data: [
+          {
+            class_id: chunk[0],
+            session_id: 's3',
+            status: 'confirmed',
+            session: { session_date: '2026-12-12', start_time: '19:00:00', end_time: '20:00:00', status: 'open' },
+          },
+        ],
+        error: null,
+      };
+    });
+
+    const now = new Date('2026-11-21T20:00:00Z');
+    const result = await fetchSuperuserUpcomingBookingsSummary(classIds, now);
+
+    expect(calls.map(c => ({ len: c.chunk.length, from: c.from, to: c.to }))).toEqual([
+      { len: 100, from: 0, to: 999 },
+      { len: 100, from: 1000, to: 1999 },
+      { len: 100, from: 0, to: 999 },
+      { len: 50, from: 0, to: 999 },
+    ]);
+    expect(result).toEqual({
+      total: 1252,
+      byClassId: { 'c-0': 1250, 'c-100': 1, 'c-200': 1 },
+    });
+  });
+
+  it('registra error y retorna ceros de forma segura si Supabase devuelve error', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const mockStatusIn = vi.fn().mockResolvedValue({
+    mockBookingsChain(async () => ({
       data: null,
       error: { message: 'permission denied' },
-    });
-    const mockClassIn = vi.fn().mockReturnValue({ in: mockStatusIn });
-    const mockSelect = vi.fn().mockReturnValue({ in: mockClassIn });
-    mockFrom.mockReturnValue({ select: mockSelect });
+    }));
 
     const result = await fetchSuperuserUpcomingBookingsSummary(['c1']);
     expect(result).toEqual({ total: 0, byClassId: {} });
+    expect(errorSpy).toHaveBeenCalledWith('[fetchSuperuserUpcomingBookingsSummary]', 'permission denied');
     errorSpy.mockRestore();
   });
 });
