@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateStep, type OnboardingForm } from './validation';
+import { validateStep, validateOnboardingWhatsApp, type OnboardingForm } from './validation';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -16,6 +16,40 @@ function validForm(overrides: Partial<OnboardingForm> = {}): OnboardingForm {
 function validContact(overrides: Partial<{ waNumber: string }> = {}): { waNumber: string } {
   return { waNumber: '999999999', ...overrides };
 }
+
+// ─── Shared WhatsApp validator ──────────────────────────────────────────────
+
+describe('validateOnboardingWhatsApp', () => {
+  it('accepts valid local numbers with 7 to 15 digits', () => {
+    expect(validateOnboardingWhatsApp('999888777')).toEqual({ ok: true, errors: [] });
+    expect(validateOnboardingWhatsApp('1234567')).toEqual({ ok: true, errors: [] });
+    expect(validateOnboardingWhatsApp('123456789012345')).toEqual({ ok: true, errors: [] });
+  });
+
+  it('rejects empty or whitespace-only numbers', () => {
+    expect(validateOnboardingWhatsApp('')).toEqual({
+      ok: false,
+      errors: [{ field: 'whatsapp', message: 'Ingresa tu número de WhatsApp para continuar.' }],
+    });
+    expect(validateOnboardingWhatsApp('   ')).toEqual({
+      ok: false,
+      errors: [{ field: 'whatsapp', message: 'Ingresa tu número de WhatsApp para continuar.' }],
+    });
+  });
+
+  it('rejects numbers with fewer than 7 digits, more than 15 digits, or non-digits', () => {
+    for (const bad of ['123456', '1234567890123456', 'abc12345', 'https://wa.me/51999888777']) {
+      const result = validateOnboardingWhatsApp(bad);
+      expect(result.ok, bad).toBe(false);
+      expect(result.errors[0]?.field).toBe('whatsapp');
+    }
+  });
+
+  it('returns localized messages for en and pt', () => {
+    expect(validateOnboardingWhatsApp('', 'en').errors[0]?.message).toContain('WhatsApp');
+    expect(validateOnboardingWhatsApp('123', 'pt').errors[0]?.message).toContain('WhatsApp');
+  });
+});
 
 // ─── Step 0: Datos públicos ─────────────────────────────────────────────────
 
@@ -50,28 +84,35 @@ describe('validateStep — step 0 (Datos públicos)', () => {
   });
 });
 
-// ─── Step 1: Contacto (ported inline rule) ──────────────────────────────────
+// ─── Step 1: Contacto (WhatsApp obligatorio) ────────────────────────────────
 
 describe('validateStep — step 1 (Contacto)', () => {
   it('rejects when both waNumber and instagram are empty', () => {
     const result = validateStep(1, validForm({ instagram: '' }), validContact({ waNumber: '' }));
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
-      { field: 'whatsapp', message: 'Ingresa al menos tu WhatsApp o Instagram para que los alumnos puedan contactarte.' },
+      { field: 'whatsapp', message: 'Ingresa tu número de WhatsApp para continuar.' },
     ]);
   });
 
-  it('passes when only waNumber is set', () => {
+  it('rejects when only instagram is set and waNumber is empty', () => {
+    const result = validateStep(1, validForm({ instagram: '@tuperfil' }), validContact({ waNumber: '' }));
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]?.field).toBe('whatsapp');
+  });
+
+  it('rejects when waNumber is too short even if instagram is set', () => {
+    const result = validateStep(1, validForm({ instagram: '@tuperfil' }), validContact({ waNumber: '12345' }));
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]?.field).toBe('whatsapp');
+  });
+
+  it('passes when valid waNumber is set without instagram', () => {
     const result = validateStep(1, validForm({ instagram: '' }), validContact({ waNumber: '999999999' }));
     expect(result).toEqual({ ok: true, errors: [] });
   });
 
-  it('passes when only instagram is set', () => {
-    const result = validateStep(1, validForm({ instagram: '@tuperfil' }), validContact({ waNumber: '' }));
-    expect(result).toEqual({ ok: true, errors: [] });
-  });
-
-  it('passes when both are set', () => {
+  it('passes when both valid waNumber and instagram are set', () => {
     const result = validateStep(1, validForm({ instagram: '@tuperfil' }), validContact({ waNumber: '999999999' }));
     expect(result).toEqual({ ok: true, errors: [] });
   });

@@ -1190,7 +1190,9 @@
     "onboarding": {
       "publicNameRequired": "Public name is required.",
       "nationalityRequired": "Nationality is required.",
-      "contactRequired": "Enter at least your WhatsApp or Instagram so students can contact you.",
+      "contactRequired": "Enter your WhatsApp number to continue.",
+      "whatsappRequired": "Enter your WhatsApp number to continue.",
+      "whatsappInvalid": "Enter a valid WhatsApp number (7 to 15 local digits, without country code).",
       "stylesRequired": "Select at least one style you teach."
     },
     "admin": {

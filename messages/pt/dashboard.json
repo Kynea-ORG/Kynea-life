@@ -1190,7 +1190,9 @@
     "onboarding": {
       "publicNameRequired": "O nome público é obrigatório.",
       "nationalityRequired": "A nacionalidade é obrigatória.",
-      "contactRequired": "Informe pelo menos seu WhatsApp ou Instagram para que os alunos possam entrar em contato.",
+      "contactRequired": "Informe seu número de WhatsApp para continuar.",
+      "whatsappRequired": "Informe seu número de WhatsApp para continuar.",
+      "whatsappInvalid": "Informe um número de WhatsApp válido (entre 7 e 15 dígitos locais, sem prefixo).",
       "stylesRequired": "Selecione pelo menos um estilo que você ensina."
     },
     "admin": {

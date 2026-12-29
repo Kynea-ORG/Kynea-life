@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
-import { ChevronRight, ChevronLeft, Upload, Loader2, PartyPopper } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Upload, Loader2, PartyPopper, Lock } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { updateProfile, upgradeToProfesor } from '@/lib/profiles/actions';
 import { uploadProfileImage } from '@/lib/profiles/imageActions';
@@ -25,6 +25,7 @@ import SmartImage from '@/components/SmartImage';
 import PlacesAddressField from '@/components/PlacesAddressField';
 import SocialHandleInput from '@/components/SocialHandleInput';
 import AlumnoWelcome from './AlumnoWelcome';
+import CompleteWhatsAppView from './CompleteWhatsAppView';
 import ProfesorUpgradeModal, { TOTAL_PREPARING_MIN_TIME_MS } from './ProfesorUpgradeModal';
 
 const STEP_KEYS_PROFESOR = ['publicData', 'contact', 'specialty', 'validation'] as const;
@@ -50,6 +51,7 @@ function OnboardingContent() {
   // mano, handleFinish no intenta voltear un rol que no corresponde y
   // simplemente termina su onboarding normal, tal cual.
   const [pendingRoleFlip, setPendingRoleFlip] = useState(false);
+  const [whatsappOnlyMode, setWhatsappOnlyMode] = useState(false);
   const [upgradeModalStage, setUpgradeModalStage] = useState<'idle' | 'preparing' | 'success'>('idle');
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('');
@@ -59,7 +61,7 @@ function OnboardingContent() {
   const translateValidationError = (field: string, fallback: string) => {
     if (field === 'publicName') return t('onboarding.validation.publicNameRequired');
     if (field === 'nationality') return t('onboarding.validation.nationalityRequired');
-    if (field === 'whatsapp') return t('onboarding.validation.contactRequired');
+    if (field === 'whatsapp') return fallback;
     if (field === 'styles') return t('onboarding.validation.stylesRequired');
     return fallback;
   };
@@ -87,6 +89,7 @@ function OnboardingContent() {
   });
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
+  const [showWhatsappPublic, setShowWhatsappPublic] = useState(false);
 
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoPosition, setPhotoPosition] = useState('50% 50%');
@@ -154,25 +157,38 @@ function OnboardingContent() {
           // AlumnoWelcome should send the user once they finish.
           router.replace(redirectTarget ? `/onboarding?redirect=${encodeURIComponent(redirectTarget)}` : '/onboarding');
         }
+        const hasWhatsapp = Boolean(profile.whatsapp && profile.whatsapp.trim());
         if (profile.role === 'alumno' && !isUpgradeToProfesor) {
-          // Alumno's onboarding is a pure intro carousel (AlumnoWelcome) with
-          // no fields to backfill or validate — the only thing worth checking
-          // is whether they've already seen it, to avoid replaying it on a
-          // direct visit to /onboarding after finishing.
           if (user.user_metadata?.onboarding_done === true) {
-            router.replace(redirectTarget ?? '/clases');
+            if (hasWhatsapp) {
+              if (user.user_metadata?.whatsapp_completed !== true) {
+                await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
+              }
+              router.replace(redirectTarget ?? '/clases');
+              return;
+            }
+            // Existing alumno who completed onboarding before WhatsApp was mandatory:
+            // show simplified WhatsApp completion card instead of replaying the carousel.
+            setWhatsappOnlyMode(true);
+            setInitializing(false);
             return;
           }
           setInitializing(false);
           return;
         }
-        // Always check: if the profile is already filled, onboarding is done
-        // (excluye modo upgrade: un alumno que llenó bio/whatsapp previamente no debe ser expulsado)
-        if (!isAlumnoUpgrade && (profile.bio || profile.whatsapp || profile.years_experience)) {
-          // Backfill the metadata flag for users who completed onboarding before
-          // this enforcement was added (self-healing one-time redirect)
-          await supabase.auth.updateUser({ data: { onboarding_done: true } });
-          router.replace('/dashboard');
+        // Existing profesor/academia who already completed onboarding:
+        // redirect to dashboard if WhatsApp is saved, or show simplified WhatsApp card.
+        const alreadyOnboarded =
+          user.user_metadata?.onboarding_done === true ||
+          Boolean(profile.bio || profile.whatsapp || profile.years_experience);
+        if (!isAlumnoUpgrade && alreadyOnboarded) {
+          if (hasWhatsapp) {
+            await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+            router.replace(redirectTarget ?? '/dashboard');
+            return;
+          }
+          setWhatsappOnlyMode(true);
+          setInitializing(false);
           return;
         }
         // Pre-fill fields from existing profile (especially valuable in alumno->profesor upgrade)
@@ -258,7 +274,7 @@ function OnboardingContent() {
   }
 
   function handleNext() {
-    const result = validateStep(step, form, { waNumber });
+    const result = validateStep(step, form, { waNumber }, locale);
     if (!result.ok) {
       setError(translateValidationError(result.errors[0].field, result.errors[0].message));
       return;
@@ -278,7 +294,7 @@ function OnboardingContent() {
     // saber de role: ese paso no tiene campos obligatorios, así que pasa
     // trivialmente igual que el resto de índices sin case explícito.
     for (let s = 0; s < STEPS.length - 1; s++) {
-      const result = validateStep(s, form, { waNumber });
+      const result = validateStep(s, form, { waNumber }, locale);
       if (!result.ok) {
         const msg = translateValidationError(result.errors[0].field, result.errors[0].message);
         setError(t('errors.reviewStep', { step: s + 1, message: msg }));
@@ -310,8 +326,6 @@ function OnboardingContent() {
         if (role === 'academia' && form.representante) {
           await supabase.auth.updateUser({ data: { representante: form.representante } });
         }
-        // Mark onboarding as done so proxy.ts allows full navigation
-        await supabase.auth.updateUser({ data: { onboarding_done: true } });
         const yearsMap: Record<string, number> = { '1-2': 1, '3-5': 3, '5-10': 5, '10+': 10 };
         const expKey = form.experience ? form.experience.split(' ')[0] : '';
         await updateProfile({
@@ -319,7 +333,8 @@ function OnboardingContent() {
           bio:              form.bio || undefined,
           nationality:      form.nationality || undefined,
           ruc:              role === 'academia' && form.ruc ? form.ruc : undefined,
-          whatsapp:         waNumber ? `${waCode}${waNumber}` : undefined,
+          whatsapp:         waNumber ? `${waCode}${waNumber.trim()}` : undefined,
+          show_whatsapp:    showWhatsappPublic,
           instagram:        form.instagram ? extractSocialHandle(form.instagram, 'instagram') : undefined,
           tiktok:           form.tiktok ? extractSocialHandle(form.tiktok, 'tiktok') : undefined,
           youtube:          form.youtube ? extractSocialHandle(form.youtube, 'youtube') : undefined,
@@ -343,6 +358,9 @@ function OnboardingContent() {
             lng: form.lng ? Number(form.lng) : undefined,
           } : undefined,
         });
+
+        // Mark onboarding & WhatsApp as done so proxy.ts allows full navigation
+        await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
 
         // Academia-only: solicitud de aprobación. Se crea siempre, aunque la
         // dirección quede vacía — sin esta fila el admin nunca vería que esta
@@ -391,6 +409,15 @@ function OnboardingContent() {
       <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-neutral-400" />
       </div>
+    );
+  }
+
+  if (whatsappOnlyMode) {
+    return (
+      <CompleteWhatsAppView
+        role={role}
+        redirectTo={redirectTarget ?? (role === 'alumno' ? '/clases' : '/dashboard')}
+      />
     );
   }
 
@@ -564,9 +591,26 @@ function OnboardingContent() {
                     />
                   </div>
                   <p className="text-xs text-neutral-400 mt-1">{t('onboarding.step1.whatsappHint', { example: getPhoneExample(waCode) })}</p>
+                  <div className="flex items-start gap-2.5 p-3 bg-neutral-50 border border-neutral-200 rounded-xl mt-2.5">
+                    <Lock className="w-4 h-4 text-neutral-500 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      {t('onboarding.step1.whatsappPrivacy')}
+                    </p>
+                  </div>
+                  <label className="flex items-center gap-2.5 cursor-pointer mt-2.5 select-none">
+                    <input
+                      type="checkbox"
+                      checked={showWhatsappPublic}
+                      onChange={e => setShowWhatsappPublic(e.target.checked)}
+                      className="w-4 h-4 accent-neutral-900 shrink-0"
+                    />
+                    <span className="text-xs text-neutral-700">
+                      {t('onboarding.step1.showWhatsappPublic')}
+                    </span>
+                  </label>
                 </div>
                 {[
-                  { key: 'instagram' as const, label: t('onboarding.step1.instagram'), required: true, platform: 'instagram' as const },
+                  { key: 'instagram' as const, label: t('onboarding.step1.instagram'), platform: 'instagram' as const },
                   { key: 'tiktok' as const, label: t('onboarding.step1.tiktok'), platform: 'tiktok' as const },
                   { key: 'youtube' as const, label: t('onboarding.step1.youtube'), platform: 'youtube' as const },
                   { key: 'website' as const, label: t('onboarding.step1.website'), platform: 'website' as const },
@@ -575,13 +619,12 @@ function OnboardingContent() {
                     key={f.key}
                     platform={f.platform}
                     label={f.label}
-                    required={f.required}
                     value={form[f.key]}
                     onChange={val => { set(f.key, val); setError(''); }}
                   />
                 ))}
               </div>
-              <p className="text-xs text-neutral-400 mt-4"><span className="text-red">*</span> {t('onboarding.step1.atLeastOneRequired')}</p>
+              <p className="text-xs text-neutral-400 mt-4"><span className="text-red">*</span> {t('onboarding.step1.whatsappRequiredNote')}</p>
             </div>
           )}
 
