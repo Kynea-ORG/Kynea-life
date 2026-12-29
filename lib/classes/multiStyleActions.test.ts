@@ -185,6 +185,39 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     ]);
   });
 
+  it('createClass rechaza timeSlots con JSON malformado o estructura inválida antes de escribir en DB', async () => {
+    for (const badValue of ['{not-valid-json', '{"days":["Lunes"]}', '[{"days":["Lunes"],"startTime":"25:99","endTime":"20:00"}]']) {
+      h.ops.length = 0;
+      const fd = makeDraftFormData(['Salsa'], 'Salsa');
+      fd.set('timeSlots', badValue);
+
+      const res = await createClass(fd);
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('VALIDATION');
+        expect(res.error.errors?.[0]?.field).toBe('schedule');
+      }
+      expect(h.redirectUrl).toBe('');
+      expect(h.ops).toEqual([]);
+    }
+  });
+
+  it('createClass rechaza footwear/prerequisites/toBring con JSON inválido antes de escribir en DB', async () => {
+    for (const field of ['footwear', 'prerequisites', 'toBring'] as const) {
+      h.ops.length = 0;
+      const fd = makeDraftFormData(['Salsa'], 'Salsa');
+      fd.set(field, '{bad');
+
+      const res = await createClass(fd);
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe('VALIDATION');
+      expect(h.redirectUrl).toBe('');
+      expect(h.ops).toEqual([]);
+    }
+  });
+
   it('updateClassFromForm delega classes, estilos, horarios y acceso en una sola RPC update_class_atomic', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
