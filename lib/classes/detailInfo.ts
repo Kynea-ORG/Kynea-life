@@ -122,9 +122,11 @@ export function weekdayInitials(slots: Slot[], messages?: MessagesMap): WeekdayC
 
 /** "1 hora por sesión" · "1 h 30 min por sesión" · "45 min por sesión". Vacío si las horas no cuadran. */
 export function sessionDuration(slot: Pick<Slot, 'startTime' | 'endTime'>, messages?: MessagesMap): string {
+  if (!slot.startTime || !slot.endTime) return '';
   const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const diff = mins(slot.endTime) - mins(slot.startTime);
-  if (!Number.isFinite(diff) || diff <= 0) return '';
+  let diff = mins(slot.endTime) - mins(slot.startTime);
+  if (!Number.isFinite(diff) || diff === 0) return '';
+  if (diff < 0) diff += 24 * 60;
   const h = Math.floor(diff / 60);
   const m = diff % 60;
   if (h === 0) {
@@ -140,6 +142,23 @@ export function sessionDuration(slot: Pick<Slot, 'startTime' | 'endTime'>, messa
   }
   const tpl = readMsg(messages, ['classDetail', 'schedule', 'durationHoursMinutes']) ?? '{h} h {m} min por sesión';
   return interpolate(tpl, { h, m });
+}
+
+/**
+ * Si el horario cruza la medianoche (`endTime < startTime`), devuelve la duración compacta
+ * (ej. "5 h", "4 h 30 min", "45 min"); en caso contrario devuelve `null`.
+ */
+export function overnightDurationLabel(slot: Pick<Slot, 'startTime' | 'endTime'>): string | null {
+  if (!slot.startTime || !slot.endTime) return null;
+  if (slot.endTime.slice(0, 5) >= slot.startTime.slice(0, 5)) return null;
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const diff = mins(slot.endTime) - mins(slot.startTime) + 24 * 60;
+  if (!Number.isFinite(diff) || diff <= 0) return null;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} min`;
 }
 
 /** "Del Dom 6 Set al Dom 29 Nov" · "Inicia el Dom 6 Set" · "". */

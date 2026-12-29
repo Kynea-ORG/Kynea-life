@@ -176,7 +176,7 @@ export function validateForPublish(input: ClassValidationInput, options: Validat
       }
     }
     for (const slot of slots) {
-      if (slot.startTime && slot.endTime && slot.endTime <= slot.startTime) {
+      if (slot.startTime && slot.endTime && slot.endTime.slice(0, 5) === slot.startTime.slice(0, 5)) {
         errors.push({ field: 'schedule', message: err('scheduleEndAfterStart') });
       }
     }

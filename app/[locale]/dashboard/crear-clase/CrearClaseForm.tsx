@@ -18,6 +18,7 @@ import { compressImage } from '@/lib/images/compressImage';
 import {
   MAX_FULL_DESC, validateForPublish, formDataToValidationInput, parsePublishError, profileFixHref,
 } from '@/lib/classes/validation';
+import { overnightDurationLabel } from '@/lib/classes/detailInfo';
 import PlacesAddressField from '@/components/PlacesAddressField';
 import CurrencySelect from '@/components/CurrencySelect';
 import { getCurrencySymbol } from '@/lib/currencies';
@@ -1081,6 +1082,15 @@ export default function CrearClaseForm({
                 onChange={e => updateSlot(0, 'endTime', e.target.value)} />
             </div>
           </div>
+          {(() => {
+            const nextDayDuration = overnightDurationLabel(slots[0]);
+            return nextDayDuration ? (
+              <p className="text-xs font-medium text-amber-text bg-amber-bg border border-amber rounded-lg px-2.5 py-1.5 inline-flex items-center gap-1.5">
+                <span aria-hidden="true">🌙</span>
+                {t('step1.nextDayEndNotice', { duration: nextDayDuration })}
+              </p>
+            ) : null;
+          })()}
           {form.startDate && (
             <p className="text-xs text-neutral-600">
               {t('step1.singleSessionSummary', {
@@ -1148,6 +1158,15 @@ export default function CrearClaseForm({
                     </div>
                   </div>
                 </div>
+                {(() => {
+                  const nextDayDuration = overnightDurationLabel(slot);
+                  return nextDayDuration ? (
+                    <p className="text-xs font-medium text-amber-text bg-amber-bg border border-amber rounded-lg px-2.5 py-1.5 inline-flex items-center gap-1.5">
+                      <span aria-hidden="true">🌙</span>
+                      {t('step1.nextDayEndNotice', { duration: nextDayDuration })}
+                    </p>
+                  ) : null;
+                })()}
                 {slot.days.length > 0 && (
                   <p className="text-xs text-neutral-600">
                     {t('step1.monthlySummary', {
@@ -1253,6 +1272,15 @@ export default function CrearClaseForm({
                         onChange={e => updateSlot(i, 'endTime', e.target.value)} />
                     </div>
                   </div>
+                  {(() => {
+                    const nextDayDuration = overnightDurationLabel(slot);
+                    return nextDayDuration ? (
+                      <p className="text-xs font-medium text-amber-text bg-amber-bg border border-amber rounded-lg px-2.5 py-1.5 inline-flex items-center gap-1.5">
+                        <span aria-hidden="true">🌙</span>
+                        {t('step1.nextDayEndNotice', { duration: nextDayDuration })}
+                      </p>
+                    ) : null;
+                  })()}
                   {(slot.startDate || slot.days.length > 0) && (
                     <p className="text-xs text-neutral-600 bg-white px-3 py-2.5 rounded-lg border border-neutral-200">
                       {slot.startDate && t('step1.segmentDateRange', { start: slot.startDate, end: slot.endDate || slot.startDate })}

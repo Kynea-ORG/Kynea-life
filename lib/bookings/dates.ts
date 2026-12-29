@@ -297,10 +297,11 @@ export interface CalendarEvent {
 const compact = (date: string, time: string) => `${date.replaceAll('-', '')}T${time.replace(':', '')}00`;
 
 export function googleCalendarUrl(ev: CalendarEvent): string {
+  const endDate = ev.endTime.slice(0, 5) < ev.startTime.slice(0, 5) ? addDays(ev.date, 1) : ev.date;
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: ev.title,
-    dates: `${compact(ev.date, ev.startTime)}/${compact(ev.date, ev.endTime)}`,
+    dates: `${compact(ev.date, ev.startTime)}/${compact(endDate, ev.endTime)}`,
     ctz: 'America/Lima',
   });
   if (ev.location) params.set('location', ev.location);
@@ -313,6 +314,7 @@ const icsUtc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3
 
 /** Archivo .ics (funciona con Apple Calendar, Outlook y Google). */
 export function buildIcs(ev: CalendarEvent, uid: string): string {
+  const endDate = ev.endTime.slice(0, 5) < ev.startTime.slice(0, 5) ? addDays(ev.date, 1) : ev.date;
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -321,7 +323,7 @@ export function buildIcs(ev: CalendarEvent, uid: string): string {
     `UID:${uid}@kynea.dance`,
     `DTSTAMP:${icsUtc(new Date())}`,
     `DTSTART:${icsUtc(limaToDate(ev.date, ev.startTime))}`,
-    `DTEND:${icsUtc(limaToDate(ev.date, ev.endTime))}`,
+    `DTEND:${icsUtc(limaToDate(endDate, ev.endTime))}`,
     `SUMMARY:${icsText(ev.title)}`,
     ...(ev.location ? [`LOCATION:${icsText(ev.location)}`] : []),
     ...(ev.details ? [`DESCRIPTION:${icsText(ev.details)}`] : []),

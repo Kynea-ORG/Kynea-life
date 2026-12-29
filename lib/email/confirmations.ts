@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BOOKING_AUTO_CLOSE_HOURS, limaToDate, pickInitialSchedule } from '@/lib/bookings/dates';
+import { addDays, BOOKING_AUTO_CLOSE_HOURS, limaToDate, pickInitialSchedule } from '@/lib/bookings/dates';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
 import { createBookingActionToken } from '@/lib/bookings/tokens';
 import { buildBookingEmailPayload, enqueueEmail } from './outbox';
@@ -179,8 +179,9 @@ export async function processPendingConfirmations(
     const endTime = hhmm(sample.session?.end_time ?? fallbackSlot?.end_time);
     const startMs = limaToDate(date, startTime ?? '00:00').getTime();
     const endDate = sample.session ? date : (cls.end_date ?? date);
+    const effectiveEndDate = endTime && startTime && endTime < startTime ? addDays(endDate, 1) : endDate;
     const endMs = endTime
-      ? limaToDate(endDate, endTime).getTime()
+      ? limaToDate(effectiveEndDate, endTime).getTime()
       : startMs + 3_600_000;
 
     const rawReminder = Number(cls.reminder_hours_before ?? 24);
