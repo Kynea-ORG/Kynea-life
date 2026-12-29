@@ -41,7 +41,7 @@ const LABELS: ConsentBannerLabels = {
 };
 
 function renderAds(ui: React.ReactNode) {
-  return render(<AdsProvider config={cfg} initialConsent={null}>{ui}</AdsProvider>);
+  return render(<AdsProvider config={cfg} initialConsent={undefined}>{ui}</AdsProvider>);
 }
 
 let rectSpy: ReturnType<typeof vi.spyOn>;
@@ -125,14 +125,18 @@ describe('AdSlot en modo simulación', () => {
 });
 
 describe('ConsentBanner', () => {
-  it('se renderiza en SSR cuando hay anuncios y aún no hay consentimiento (sin flash)', () => {
-    expect(
-      renderToStaticMarkup(
-        <AdsProvider config={cfg} initialConsent={null}>
-          <ConsentBanner labels={LABELS} />
-        </AdsProvider>,
-      ),
-    ).toContain('Aceptar');
+  it('no se renderiza en SSR con initialConsent undefined (sin flash antes de hidratar)', () => {
+    for (const cookie of ['', `${CONSENT_COOKIE}=granted; path=/`, `${CONSENT_COOKIE}=denied; path=/`]) {
+      document.cookie = cookie;
+      expect(
+        renderToStaticMarkup(
+          <AdsProvider config={cfg} initialConsent={undefined}>
+            <ConsentBanner labels={LABELS} />
+          </AdsProvider>,
+        ),
+      ).not.toContain('Aceptar');
+    }
+    document.cookie = `${CONSENT_COOKIE}=; path=/; max-age=0`;
   });
 
   it('pregunta una vez y guarda la elección', () => {
@@ -170,7 +174,33 @@ describe('ConsentBanner', () => {
   });
 });
 
-describe('Consentimiento con initialConsent null', () => {
+describe('Consentimiento con initialConsent undefined', () => {
+  it('tras hidratar sin elección muestra el banner y los anuncios siguen ocultos', async () => {
+    const tree = (
+      <AdsProvider config={cfg} initialConsent={undefined}>
+        <ConsentBanner labels={LABELS} />
+        <AdSlot placement="blog_index" />
+      </AdsProvider>
+    );
+    const html = renderToString(tree);
+    expect(html).not.toContain('Aceptar');
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, tree);
+      });
+      expect(container.textContent).toContain('Aceptar');
+      expect(container.querySelector('ins.adsbygoogle')).toBeNull();
+    } finally {
+      act(() => root?.unmount());
+      container.remove();
+    }
+  });
+
   it('con cookie aceptada oculta el banner y muestra anuncios tras montar', () => {
     document.cookie = `${CONSENT_COOKIE}=granted; path=/`;
     const { container } = renderAds(
@@ -195,15 +225,15 @@ describe('Consentimiento con initialConsent null', () => {
     expect(container.querySelector('ins.adsbygoogle')).toBeNull();
   });
 
-  it('hidrata el HTML SSR con initialConsent null y sincroniza la cookie sin mismatch', async () => {
+  it('hidrata el HTML SSR con initialConsent undefined y sincroniza la cookie sin mismatch', async () => {
     const tree = (
-      <AdsProvider config={cfg} initialConsent={null}>
+      <AdsProvider config={cfg} initialConsent={undefined}>
         <ConsentBanner labels={LABELS} />
         <AdSlot placement="blog_index" />
       </AdsProvider>
     );
     const html = renderToString(tree);
-    expect(html).toContain('Aceptar');
+    expect(html).not.toContain('Aceptar');
 
     document.cookie = `${CONSENT_COOKIE}=granted; path=/`;
     const container = document.createElement('div');

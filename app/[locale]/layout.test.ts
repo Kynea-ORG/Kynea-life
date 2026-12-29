@@ -11,7 +11,8 @@ describe('app/[locale]/layout.tsx consentimiento de anuncios', () => {
     expect(layoutSource).not.toMatch(/\bCONSENT_COOKIE\b|\bparseConsent\b/);
   });
 
-  it('pasa initialConsent null al AdsProvider', () => {
-    expect(layoutSource).toMatch(/<AdsProvider\b[^>]*\bconfig=\{adsConfig\}[^>]*\binitialConsent=\{null\}/);
+  it('pasa initialConsent undefined al AdsProvider para no pintar el banner en SSR', () => {
+    expect(layoutSource).toMatch(/<AdsProvider\b[^>]*\bconfig=\{adsConfig\}[^>]*\binitialConsent=\{undefined\}/);
+    expect(layoutSource).not.toMatch(/<AdsProvider\b[^>]*\binitialConsent=\{null\}/);
   });
 });
