@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abbrevDays, detailWhenTile, detailVenueTile, detailChips, buildPrepLines, needsReadMore, weekdayInitials, sessionDuration, overnightDurationLabel, scheduleRangeText, contactNote } from './detailInfo';
+import { abbrevDays, detailWhenTile, detailVenueTile, detailChips, buildPrepLines, needsReadMore, weekdayInitials, sessionDuration, formatSlotDuration, uniformSlotDuration, overnightDurationLabel, scheduleRangeText, contactNote } from './detailInfo';
 import { formatFriendlyDate } from '@/lib/utils';
 
 const slot = (days: string[], start = '11:00:00', end = '12:00:00') => ({ days, startTime: start, endTime: end });
@@ -91,6 +91,43 @@ describe('sessionDuration', () => {
     ['19:00:00', '19:00:00', ''],
   ])('%s – %s → "%s"', (a, b, expected) => {
     expect(sessionDuration(slot(['Lunes'], a, b))).toBe(expected);
+  });
+});
+
+describe('formatSlotDuration', () => {
+  it.each([
+    ['11:00:00', '12:00:00', '1 h'],
+    ['19:00:00', '20:30:00', '1 h 30 min'],
+    ['19:00:00', '19:45:00', '45 min'],
+    ['22:00:00', '03:00:00', '5 h'],
+    ['22:30', '03:00', '4 h 30 min'],
+    ['23:30:00', '00:15:00', '45 min'],
+    ['19:00:00', '19:00:00', null],
+    ['', '20:00:00', null],
+  ])('%s – %s → %s', (a, b, expected) => {
+    expect(formatSlotDuration({ startTime: a, endTime: b })).toBe(expected);
+  });
+});
+
+describe('uniformSlotDuration', () => {
+  it('devuelve la duración cuando hay un horario o varios con la misma duración', () => {
+    expect(uniformSlotDuration([slot(['Martes'], '22:00:00', '03:00:00')])).toBe('5 h');
+    expect(
+      uniformSlotDuration([
+        slot(['Lunes'], '19:00:00', '20:30:00'),
+        slot(['Miércoles'], '19:00:00', '20:30:00'),
+      ]),
+    ).toBe('1 h 30 min');
+  });
+
+  it('devuelve null cuando hay horarios con duraciones distintas o sin horarios', () => {
+    expect(
+      uniformSlotDuration([
+        slot(['Lunes'], '19:00:00', '20:30:00'),
+        slot(['Martes'], '22:00:00', '03:00:00'),
+      ]),
+    ).toBeNull();
+    expect(uniformSlotDuration([])).toBeNull();
   });
 });
 

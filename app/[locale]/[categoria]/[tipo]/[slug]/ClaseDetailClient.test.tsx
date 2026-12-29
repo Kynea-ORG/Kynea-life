@@ -398,3 +398,38 @@ describe('ClaseDetailClient · clases activas similares (finalizadas)', () => {
     expect(screen.getAllByTestId('similar-classes')).toHaveLength(2);
   });
 });
+
+describe('ClaseDetailClient · duración de sesión (incluye cruce de medianoche)', () => {
+  it('muestra "5 h" para horario 22:00 – 03:00 en desktop y mobile', () => {
+    render(
+      <ClaseDetailClient
+        cls={makeClass({
+          type: 'evento',
+          timeSlots: [{ days: ['Martes'], startTime: '22:00:00', endTime: '03:00:00' }],
+        })}
+      />,
+    );
+    expect(within(screen.getByTestId('class-schedule')).getByText('5 h')).toBeInTheDocument();
+    expect(within(screen.getByTestId('booking-when')).getByTestId('booking-when-duration')).toHaveTextContent('5 h');
+    expect(within(screen.getByTestId('legacy-booking-when')).getByTestId('legacy-booking-when-duration')).toHaveTextContent('5 h');
+    expect(within(screen.getByTestId('when-tile')).getByTestId('when-tile-duration')).toHaveTextContent('5 h');
+  });
+
+  it('muestra duraciones mixtas en cada fila de horario y omite el badge ambiguo en el resumen de una línea', () => {
+    render(
+      <ClaseDetailClient
+        cls={makeClass({
+          timeSlots: [
+            { days: ['Lunes'], startTime: '19:00:00', endTime: '20:30:00' },
+            { days: ['Martes'], startTime: '22:00:00', endTime: '03:00:00' },
+          ],
+        })}
+      />,
+    );
+    const schedule = screen.getByTestId('class-schedule');
+    expect(within(schedule).getByText('1 h 30 min')).toBeInTheDocument();
+    expect(within(schedule).getByText('5 h')).toBeInTheDocument();
+    expect(within(screen.getByTestId('booking-when')).queryByTestId('booking-when-duration')).toBeNull();
+    expect(within(screen.getByTestId('legacy-booking-when')).queryByTestId('legacy-booking-when-duration')).toBeNull();
+  });
+});

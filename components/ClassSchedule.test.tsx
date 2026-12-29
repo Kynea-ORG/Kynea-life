@@ -53,4 +53,21 @@ describe('ClassSchedule ("Horario", solo desktop)', () => {
     render(<ClassSchedule cls={makeClass({ endDate: undefined })} />);
     expect(screen.getByText(`Inicia el ${formatFriendlyDate('2099-09-06')}`)).toBeInTheDocument();
   });
+
+  it('muestra la duración por horario incluyendo cruce de medianoche', () => {
+    render(
+      <ClassSchedule
+        cls={makeClass({
+          timeSlots: [
+            { days: ['Martes'], startTime: '22:00:00', endTime: '03:00:00' },
+            { days: ['Jueves'], startTime: '19:00:00', endTime: '19:45:00' },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Martes · 22:00 – 03:00')).toBeInTheDocument();
+    expect(screen.getByText('5 h')).toBeInTheDocument();
+    expect(screen.getByText('Jueves · 19:00 – 19:45')).toBeInTheDocument();
+    expect(screen.getByText('45 min')).toBeInTheDocument();
+  });
 });

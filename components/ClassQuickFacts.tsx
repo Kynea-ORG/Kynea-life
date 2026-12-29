@@ -4,7 +4,7 @@ import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { Calendar, Clock, MapPin, Maximize2 } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
 import GoogleMap from '@/components/GoogleMap';
-import { detailWhenTile, detailVenueTile } from '@/lib/classes/detailInfo';
+import { detailWhenTile, detailVenueTile, formatSlotDuration } from '@/lib/classes/detailInfo';
 import type { DanceClass } from '@/lib/types';
 
 // Dos recuadros bajo la foto del detalle en mobile (solo mobile, como los de Vrbo):
@@ -35,6 +35,8 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
   if (!when && !hasMap) return null;
 
   const venue = detailVenueTile(cls);
+  const firstSlot = cls.timeSlots?.[0];
+  const firstSlotDuration = firstSlot ? formatSlotDuration(firstSlot) : null;
   const multi = !!when && when.extraSlots.length > 0;
   const goToLocation = () => document.getElementById('donde-es')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -58,12 +60,25 @@ export default function ClassQuickFacts({ cls, isExpired }: { cls: DanceClass; i
           <span className={label}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{t('schedule.scheduleLabel')}</span>
           {showAllSlots ? (
             <span className="flex flex-col gap-0.5 text-[12.5px] font-semibold leading-snug text-neutral-700">
-              {when.extraSlots.map(s => <span key={s}>{s}</span>)}
+              {when.extraSlots.map((s, idx) => {
+                const dur = cls.timeSlots?.[idx] ? formatSlotDuration(cls.timeSlots[idx]) : null;
+                return (
+                  <span key={`${s}-${idx}`} className="flex flex-wrap items-center gap-x-1.5">
+                    <span>{s}</span>
+                    {dur && <span className="text-[11px] font-semibold text-neutral-500">({dur})</span>}
+                  </span>
+                );
+              })}
             </span>
           ) : (
             <>
               <span className="block text-[13px] font-semibold leading-tight text-neutral-600">{when.schedule.days}</span>
               <span className="block text-[16px] font-extrabold leading-tight text-neutral-900 whitespace-nowrap">{when.schedule.time}</span>
+              {firstSlotDuration && (
+                <span data-testid="when-tile-duration" className="block text-[12px] font-semibold leading-tight text-neutral-600">
+                  {firstSlotDuration}
+                </span>
+              )}
               {when.schedule.more > 0 && (
                 <span className="self-start mt-0.5 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-primary-dark">
                   {when.schedule.more === 1
