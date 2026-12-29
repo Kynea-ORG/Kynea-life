@@ -4,7 +4,7 @@ import { safeCache } from '@/lib/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mapTeacher } from '@/lib/profiles/queries';
 import { normalizeText, searchKeywords } from '@/lib/search/normalize';
-import { DAY_MAP } from './helpers';
+import { DAY_MAP, isClassExpired } from './helpers';
 import { fetchClassAccessLink } from './classAccess';
 import type {
   DanceClass, DanceStyleRef, Teacher, TimeSlot, ClassStatus, ClassType,
@@ -421,6 +421,97 @@ const getCachedPublishedClasses = safeCache(
 export async function fetchPublishedClasses(filters?: ClassFilters): Promise<DanceClass[]> {
   const filterKey = serializeFilters(filters);
   return getCachedPublishedClasses(filterKey);
+}
+
+export interface SitemapClass {
+  id: string;
+  slug: string;
+  type: ClassType;
+  style: string;
+  styleSlug: string;
+  secondaryStyles?: DanceStyleRef[];
+  endDate?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Clases publicadas activas y finalizadas, con solo los campos que necesita
+ * sitemap.xml (no reemplaza a fetchPublishedClasses, que excluye las vencidas
+ * de los listados públicos). Las finalizadas se incluyen con menor prioridad;
+ * las categorías del sitemap se siguen derivando solo de clases activas.
+ */
+export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass[]> {
+  const supabase = getPublicClient();
+  const { data, error } = await supabase
+    .from('classes')
+    .select('id, slug, type, end_date, updated_at, created_at, class_styles(is_main, dance_styles(name, slug))')
+    .eq('status', 'published')
+    .order('published_at', { ascending: false });
+  if (error) {
+    console.error('fetchAllPublishedClassesForSitemap error:', error.message);
+    return [];
+  }
+  const rows = (data ?? []) as unknown as Array<{
+    id: string;
+    slug: string | null;
+    type: string;
+    end_date: string | null;
+    updated_at: string | null;
+    created_at: string | null;
+    class_styles?: Array<{
+      is_main: boolean | null;
+      dance_styles: { name: string | null; slug: string | null } | null;
+    }> | null;
+  }>;
+  return rows.map(row => {
+    const styles = (row.class_styles ?? []).filter(s => Boolean(s.dance_styles));
+    const main = styles.find(s => s.is_main) ?? styles[0];
+    const secondaryStyles: DanceStyleRef[] = styles
+      .filter(s => s !== main && s.dance_styles?.name && s.dance_styles?.slug)
+      .map(s => ({ name: s.dance_styles!.name!, slug: s.dance_styles!.slug! }));
+    return {
+      id: row.id,
+      slug: row.slug ?? row.id,
+      type: row.type as ClassType,
+      style: main?.dance_styles?.name ?? '',
+      styleSlug: main?.dance_styles?.slug ?? '',
+      ...(secondaryStyles.length ? { secondaryStyles } : {}),
+      ...(row.end_date ? { endDate: row.end_date } : {}),
+      ...((row.updated_at ?? row.created_at) ? { updatedAt: (row.updated_at ?? row.created_at)! } : {}),
+    };
+  });
+}
+
+const normalizeForMatch = (value?: string) => (value ?? '').trim().toLowerCase();
+
+/**
+ * Hasta `limit` clases activas similares a una finalizada: prioriza mismo
+ * estilo principal (o estilo secundario compartido) y misma ciudad/distrito,
+ * excluyendo la clase actual. Se apoya en el listado cacheado de activas.
+ */
+export async function fetchSimilarActiveClasses(
+  cls: Pick<DanceClass, 'id' | 'style' | 'secondaryStyles' | 'city' | 'district'>,
+  limit = 4
+): Promise<DanceClass[]> {
+  const active = await fetchPublishedClasses();
+  const targetStyles = new Set(
+    [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)].filter(Boolean),
+  );
+  const targetCity = normalizeForMatch(cls.city);
+  const targetDistrict = normalizeForMatch(cls.district);
+  return active
+    .filter(c => c.id !== cls.id && !isClassExpired(c))
+    .map(c => {
+      let score = 0;
+      if (targetStyles.has(c.style)) score += 3;
+      else if ((c.secondaryStyles ?? []).some(s => targetStyles.has(s.name))) score += 1;
+      if (targetCity && normalizeForMatch(c.city) === targetCity) score += 1;
+      if (targetDistrict && normalizeForMatch(c.district) === targetDistrict) score += 2;
+      return { c, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ c }) => c);
 }
 
 // Distinct countries with at least one published class — for the "País"

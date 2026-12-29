@@ -19,6 +19,7 @@ import { detailVenueTile, detailWhenTile } from '@/lib/classes/detailInfo';
 import { useSavedClass } from '@/lib/hooks/useSavedClass';
 import { trackGenerateLead, trackTeacherSocialClick, trackSelectProfile } from '@/lib/analytics';
 import ClampedText from '@/components/ClampedText';
+import SimilarActiveClasses from './SimilarActiveClasses';
 
 function triggerContactIncrement(classId: string) {
   try {
@@ -41,11 +42,13 @@ function triggerContactIncrement(classId: string) {
  */
 export default function ClaseDetailMobileLegacy({
   cls,
+  similarClasses = [],
   bookingsOpenForStudents = true,
   bookingsDisabled = false,
   resolvedBookingsAccess,
 }: {
   cls: DanceClass;
+  similarClasses?: DanceClass[];
   bookingsOpenForStudents?: boolean;
   bookingsDisabled?: boolean;
   resolvedBookingsAccess?: boolean;
@@ -314,6 +317,9 @@ export default function ClaseDetailMobileLegacy({
                   </Link>
                 </div>
               </div>
+            )}
+            {isExpired && similarClasses.length > 0 && (
+              <SimilarActiveClasses classes={similarClasses} className="mb-8" />
             )}
 
 
