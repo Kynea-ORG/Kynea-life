@@ -88,6 +88,7 @@
     "metrics": {
       "managedTotal": "Total gestionadas",
       "classViews": "Vistas de las clases",
+      "upcomingBookings": "Reservas próximas",
       "yourClassViews": "Vistas de tus clases",
       "profileViews": "Visitas a tu perfil",
       "published": "Publicadas"
@@ -99,6 +100,7 @@
     "noPublished": "Aún no tienes clases publicadas",
     "viewsCount": "{count} vistas",
     "contactsCount": "{count} contactos",
+    "bookingsCount": "{count, plural, one {# reserva} other {# reservas}}",
     "view": "Ver",
     "quickActions": {
       "createTitle": "Crear nueva clase",

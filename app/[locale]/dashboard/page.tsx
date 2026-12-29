@@ -1,7 +1,7 @@
 import { hasLocale } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import {
-  PlusCircle, Upload, BookOpen, Clock, Eye, Users,
+  PlusCircle, Upload, BookOpen, Clock, Eye, Users, CalendarCheck,
   MessageCircle, ChevronRight, ArrowUpRight, Hand,
 } from 'lucide-react';
 import SmartImage from '@/components/SmartImage';
@@ -12,6 +12,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { getCurrentProfile } from '@/lib/profiles/queries';
 import { isSuperuserModeActive } from '@/lib/auth/superuser';
 import { fetchTeacherClasses, fetchSuperuserClasses } from '@/lib/classes/queries';
+import { fetchSuperuserUpcomingBookingsSummary } from '@/lib/bookings/queries';
 import { classUrl } from '@/lib/classes/helpers';
 import { getStatusColor } from '@/lib/utils';
 import { formatLocalizedPrice, formatLocalizedTimeSlots } from '@/lib/i18n/catalog';
@@ -55,6 +56,9 @@ export default async function DashboardPage({
     isSuperuser ? fetchSuperuserClasses() : fetchTeacherClasses(user.id),
   ]);
   const conversionStatus: 'pending' | 'approved' | 'rejected' | null = conversionRequestResult.data?.status ?? null;
+  const upcomingBookings = isSuperuser
+    ? await fetchSuperuserUpcomingBookingsSummary(classes.map(c => c.id))
+    : { total: 0, byClassId: {} as Record<string, number> };
   const publishedClasses = classes.filter(c => c.status === 'published');
   const draftClasses = classes.filter(c => c.status === 'draft');
   const totalViews = publishedClasses.reduce((acc, c) => acc + c.metrics.views, 0);
@@ -62,9 +66,10 @@ export default async function DashboardPage({
 
   const METRICS = isSuperuser
     ? [
-        { label: t('metrics.managedTotal'), value: classes.length,          icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: t('metrics.classViews'),   value: totalViews,              icon: Eye,      bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
-        { label: t('metrics.published'),    value: publishedClasses.length, icon: BookOpen, bg: 'bg-neutral-50',     text: 'text-neutral-700',      iconBg: 'bg-neutral-200' },
+        { label: t('metrics.managedTotal'),     value: classes.length,          icon: Users,         bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.classViews'),       value: totalViews,              icon: Eye,           bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.upcomingBookings'), value: upcomingBookings.total,  icon: CalendarCheck, bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
+        { label: t('metrics.published'),        value: publishedClasses.length, icon: BookOpen,      bg: 'bg-neutral-50',     text: 'text-neutral-700',      iconBg: 'bg-neutral-200' },
       ]
     : [
         { label: t('metrics.profileViews'),   value: profile?.views_count ?? 0, icon: Users,    bg: 'bg-blue-pastel-bg', text: 'text-blue-pastel-text', iconBg: 'bg-blue-pastel/30' },
@@ -101,11 +106,11 @@ export default async function DashboardPage({
       {!isSuperuser && profile?.role === 'profesor' && <AcademiaConversionCard initialStatus={conversionStatus} />}
 
       {/* Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
+      <div className={`grid grid-cols-2 ${isSuperuser ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-4 mb-8`}>
         {METRICS.map(m => {
           const Icon = m.icon;
           return (
-            <div key={m.label} className={`${m.bg} card-dash p-5 last:col-span-2 sm:last:col-span-1`}>
+            <div key={m.label} className={`${m.bg} card-dash p-5${isSuperuser ? '' : ' last:col-span-2 sm:last:col-span-1'}`}>
               <div className={`w-10 h-10 ${m.iconBg} rounded-lg flex items-center justify-center mb-3`}>
                 <Icon className={`w-[18px] h-[18px] ${m.text}`} />
               </div>
@@ -166,6 +171,11 @@ export default async function DashboardPage({
                   <span className="text-[13px] text-neutral-600 flex items-center gap-1">
                     <MessageCircle className="w-3 h-3" /> {t('contactsCount', { count: cls.metrics.contacts })}
                   </span>
+                  {isSuperuser && (
+                    <span className="text-[13px] text-neutral-600 flex items-center gap-1 tabular-nums">
+                      <CalendarCheck className="w-3 h-3" /> {t('bookingsCount', { count: upcomingBookings.byClassId[cls.id] ?? 0 })}
+                    </span>
+                  )}
                   <span className="text-[13px] font-semibold text-neutral-900">{formatLocalizedPrice(cls.priceType, cls.price, cls.currency, messages)}</span>
                 </div>
                 <div className="sm:hidden mt-1.5">
