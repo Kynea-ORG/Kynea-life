@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const getUserMock = vi.fn();
+const profileMaybeSingleMock = vi.fn();
+const fromMock = vi.fn();
 const checkRateLimitMock = vi.fn();
 let cookiesToTriggerInGetUser: Array<{ name: string; value: string; options?: Record<string, unknown> }> = [];
 
@@ -14,6 +16,16 @@ vi.mock('@supabase/ssr', () => ({
         }
         return getUserMock();
       },
+    },
+    from: (...args: unknown[]) => {
+      fromMock(...args);
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => profileMaybeSingleMock(),
+          }),
+        }),
+      };
     },
   }),
 }));
@@ -42,6 +54,10 @@ describe('proxy.ts + next-intl integration', () => {
     delete process.env.COMING_SOON_MODE;
     checkRateLimitMock.mockResolvedValue({ success: true, reset: Date.now() + 60_000 });
     getUserMock.mockResolvedValue({ data: { user: null } });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: '+51999888777', is_admin: false },
+      error: null,
+    });
   });
 
   afterEach(() => {
@@ -228,5 +244,60 @@ describe('proxy.ts + next-intl integration', () => {
     const allowedTerms = await proxy(new NextRequest('https://www.kynea.dance/pt/terminos'));
     expect(allowedTerms.status).toBe(200);
     expect(allowedTerms.headers.get('location')).toBeNull();
+
+    const allowedPrivacy = await proxy(new NextRequest('https://www.kynea.dance/pt/privacidad'));
+    expect(allowedPrivacy.status).toBe(200);
+    expect(allowedPrivacy.headers.get('location')).toBeNull();
+  });
+
+  it('redirects existing users with onboarding_done=true but missing whatsapp to /onboarding?complete=whatsapp', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u3', user_metadata: { onboarding_done: true } } },
+    });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: null, is_admin: false },
+      error: null,
+    });
+
+    const blocked = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard'));
+    expect(blocked.status).toBe(307);
+    expect(blocked.headers.get('location')).toBe(
+      'https://www.kynea.dance/en/onboarding?complete=whatsapp&redirect=%2Fdashboard',
+    );
+    expect(fromMock).toHaveBeenCalledWith('profiles');
+
+    // Public/allowed routes do not loop or query profiles
+    fromMock.mockClear();
+    for (const allowedUrl of [
+      'https://www.kynea.dance/en/onboarding?complete=whatsapp',
+      'https://www.kynea.dance/en',
+      'https://www.kynea.dance/en/privacidad',
+      'https://www.kynea.dance/en/terminos',
+      'https://www.kynea.dance/en/completar-registro',
+    ]) {
+      const res = await proxy(new NextRequest(allowedUrl));
+      expect(res.headers.get('location')).toBeNull();
+    }
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('skips profiles query when whatsapp_completed=true in metadata and exempts admin accounts', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u4', user_metadata: { onboarding_done: true, whatsapp_completed: true } } },
+    });
+    const fastRes = await proxy(new NextRequest('https://www.kynea.dance/en/clases'));
+    expect(fastRes.headers.get('location')).toBeNull();
+    expect(fromMock).not.toHaveBeenCalled();
+
+    // Admin without WhatsApp is not locked out
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u-admin', user_metadata: { onboarding_done: true } } },
+    });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: null, is_admin: true },
+      error: null,
+    });
+    const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
+    expect(adminRes.headers.get('location')).toBeNull();
   });
 });

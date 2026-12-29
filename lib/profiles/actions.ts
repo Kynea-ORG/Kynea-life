@@ -83,6 +83,11 @@ export async function updateProfile(updates: {
     if (error) throw new Error(error.message);
   }
 
+  if (updates.whatsapp !== undefined) {
+    const hasWhatsapp = Boolean(updates.whatsapp && updates.whatsapp.trim());
+    await supabase.auth.updateUser({ data: { whatsapp_completed: hasWhatsapp } });
+  }
+
   if (updates.primary_venue !== undefined) {
     const { address, district, city, placeId, lat, lng } = updates.primary_venue;
     const { data: existingPrimary } = await supabase
