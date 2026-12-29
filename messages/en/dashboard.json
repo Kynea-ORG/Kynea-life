@@ -88,6 +88,7 @@
     "metrics": {
       "managedTotal": "Total managed",
       "classViews": "Class views",
+      "upcomingBookings": "Upcoming bookings",
       "yourClassViews": "Your class views",
       "profileViews": "Profile visits",
       "published": "Published"
@@ -99,6 +100,7 @@
     "noPublished": "You don't have any published classes yet",
     "viewsCount": "{count} views",
     "contactsCount": "{count} contacts",
+    "bookingsCount": "{count, plural, one {# booking} other {# bookings}}",
     "view": "View",
     "quickActions": {
       "createTitle": "Create new class",
