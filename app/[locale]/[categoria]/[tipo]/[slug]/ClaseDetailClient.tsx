@@ -25,7 +25,7 @@ import ClassSchedule from '@/components/ClassSchedule';
 import ClassPrepDesktop from '@/components/ClassPrepDesktop';
 import ClaseDetailMobileLegacy from './ClaseDetailMobileLegacy';
 import SimilarActiveClasses from './SimilarActiveClasses';
-import { detailChips, detailVenueTile, detailWhenTile } from '@/lib/classes/detailInfo';
+import { detailChips, detailVenueTile, detailWhenTile, uniformSlotDuration } from '@/lib/classes/detailInfo';
 
 function triggerContactIncrement(classId: string) {
   try {
@@ -256,6 +256,7 @@ export function ClaseDetailDesktop({
   const when = detailWhenTile(cls, isExpired, { locale, messages });
   const firstSlot = cls.timeSlots?.[0];
   const extraSlots = (cls.timeSlots?.length ?? 0) - 1;
+  const slotDuration = uniformSlotDuration(cls.timeSlots);
   const spotsInfo = !isExpired && cls.teacher.showSpots && spotsLeft !== undefined && spotsLeft > 0;
   const isAcademia = cls.teacher.type === 'academia';
 
@@ -762,10 +763,20 @@ export function ClaseDetailDesktop({
                     {firstSlot && (
                       <div className="flex items-center gap-3 px-3.5 py-2.5">
                         <Clock className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-                        <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                          <span className="sr-only">{t('schedule.scheduleLabel')}</span>
-                          {formatLocalizedTimeSlots([firstSlot], messages)}{extraSlots > 0 ? ` ${t('schedule.moreSlots', { count: extraSlots })}` : ''}
-                        </span>
+                        <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
+                          <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
+                            <span className="sr-only">{t('schedule.scheduleLabel')}</span>
+                            {formatLocalizedTimeSlots([firstSlot], messages)}{extraSlots > 0 ? ` ${t('schedule.moreSlots', { count: extraSlots })}` : ''}
+                          </span>
+                          {slotDuration && (
+                            <span
+                              data-testid="booking-when-duration"
+                              className="text-[12px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 whitespace-nowrap shrink-0"
+                            >
+                              {slotDuration}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                     {venueLine && (
