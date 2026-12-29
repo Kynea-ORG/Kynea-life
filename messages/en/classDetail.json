@@ -48,6 +48,10 @@
     "titleWithDate": "This class ended on {date}",
     "description": "The scheduled dates for this workshop or course have concluded. You can contact the teacher directly for upcoming editions or explore similar classes."
   },
+  "similar": {
+    "title": "Similar active classes",
+    "subtitle": "Explore active classes in this style or area."
+  },
   "header": {
     "by": "by",
     "levelPrefix": "{level} level",

@@ -359,3 +359,42 @@ describe('ClaseDetailClient · mobile vs desktop', () => {
     expect(screen.getAllByText('+1').length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('ClaseDetailClient · clases activas similares (finalizadas)', () => {
+  const similarClass = makeClass({
+    id: 'c-similar',
+    slug: 'flamenco-activo',
+    type: 'taller',
+    styleSlug: 'flamenco',
+    title: 'Flamenco Activo',
+    startDate: '2099-10-01',
+  });
+
+  it('muestra cards de clases activas similares en una clase finalizada', () => {
+    render(
+      <ClaseDetailDesktop
+        cls={makeClass({ startDate: '2020-01-10', endDate: '2020-02-10' })}
+        similarClasses={[similarClass]}
+      />,
+    );
+    const section = screen.getByTestId('similar-classes');
+    expect(within(section).getByText('Clases activas similares')).toBeInTheDocument();
+    const link = within(section).getByRole('link', { name: /Flamenco Activo/ });
+    expect(link).toHaveAttribute('href', '/flamenco/taller/flamenco-activo');
+  });
+
+  it('no muestra el bloque de similares en una clase activa', () => {
+    render(<ClaseDetailDesktop cls={makeClass()} similarClasses={[similarClass]} />);
+    expect(screen.queryByTestId('similar-classes')).toBeNull();
+  });
+
+  it('pasa las clases similares también a la vista mobile', () => {
+    render(
+      <ClaseDetailClient
+        cls={makeClass({ startDate: '2020-01-10', endDate: '2020-02-10' })}
+        similarClasses={[similarClass]}
+      />,
+    );
+    expect(screen.getAllByTestId('similar-classes')).toHaveLength(2);
+  });
+});

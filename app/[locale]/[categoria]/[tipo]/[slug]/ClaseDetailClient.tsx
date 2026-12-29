@@ -24,6 +24,7 @@ import ClassPrepList from '@/components/ClassPrepList';
 import ClassSchedule from '@/components/ClassSchedule';
 import ClassPrepDesktop from '@/components/ClassPrepDesktop';
 import ClaseDetailMobileLegacy from './ClaseDetailMobileLegacy';
+import SimilarActiveClasses from './SimilarActiveClasses';
 import { detailChips, detailVenueTile, detailWhenTile } from '@/lib/classes/detailInfo';
 
 function triggerContactIncrement(classId: string) {
@@ -42,11 +43,13 @@ function triggerContactIncrement(classId: string) {
 /** Desktop (≥ lg): rediseño actual. En mobile se muestra ClaseDetailMobileLegacy. */
 export function ClaseDetailDesktop({
   cls,
+  similarClasses = [],
   bookingsOpenForStudents = true,
   bookingsDisabled = false,
   resolvedBookingsAccess,
 }: {
   cls: DanceClass;
+  similarClasses?: DanceClass[];
   bookingsOpenForStudents?: boolean;
   bookingsDisabled?: boolean;
   resolvedBookingsAccess?: boolean;
@@ -290,6 +293,11 @@ export function ClaseDetailDesktop({
         </div>
 
         {isExpired && <div className="hidden lg:block">{expiredBanner}</div>}
+        {isExpired && similarClasses.length > 0 && (
+          <div className="hidden lg:block">
+            <SimilarActiveClasses classes={similarClasses} className="mb-6 lg:mb-8" />
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-[1fr_360px] gap-0 lg:gap-10">
           {/* LEFT COLUMN */}
@@ -1037,10 +1045,12 @@ export function ClaseDetailDesktop({
 
 export default function ClaseDetailClient({
   cls,
+  similarClasses = [],
   bookingsOpenForStudents = true,
   bookingsDisabled = false,
 }: {
   cls: DanceClass;
+  similarClasses?: DanceClass[];
   bookingsOpenForStudents?: boolean;
   bookingsDisabled?: boolean;
 }) {
@@ -1094,12 +1104,14 @@ export default function ClaseDetailClient({
     <>
       <ClaseDetailMobileLegacy
         cls={cls}
+        similarClasses={similarClasses}
         bookingsOpenForStudents={bookingsOpenForStudents}
         bookingsDisabled={bookingsDisabled}
         resolvedBookingsAccess={resolvedBookingsAccess}
       />
       <ClaseDetailDesktop
         cls={cls}
+        similarClasses={similarClasses}
         bookingsOpenForStudents={bookingsOpenForStudents}
         bookingsDisabled={bookingsDisabled}
         resolvedBookingsAccess={resolvedBookingsAccess}
