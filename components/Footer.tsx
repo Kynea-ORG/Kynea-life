@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { InstagramIcon, YouTubeIcon, FacebookIcon } from '@/components/icons/SocialIcons';
+import { InstagramIcon, TikTokIcon, SpotifyIcon, YouTubeIcon } from '@/components/icons/SocialIcons';
 import { FooterLanguageLinks } from '@/components/LanguageSwitcher';
 import { useFeaturedStyles, type FooterDanceStyle } from '@/components/FeaturedStylesProvider';
 import { translateStyleName } from '@/lib/i18n/catalog';
@@ -14,7 +14,8 @@ import type { DbDanceStyle } from '@/lib/types';
 const SOCIAL_LINKS = [
   { label: 'Instagram', href: 'https://www.instagram.com/kynea.dance/', Icon: InstagramIcon },
   { label: 'YouTube', href: 'https://www.youtube.com/@kynea-dance', Icon: YouTubeIcon },
-  { label: 'Facebook', href: 'https://www.facebook.com/p/Kynea-61581939147024/', Icon: FacebookIcon },
+  { label: 'TikTok', href: 'https://www.tiktok.com/@kynea.dance', Icon: TikTokIcon },
+  { label: 'Spotify', href: 'https://open.spotify.com/show/5vXXsP2kPsyxzUdeArxyJf', Icon: SpotifyIcon },
 ];
 
 function FooterColumn({ title, links }: { title: string; links: { label: string; href: string }[] }) {
