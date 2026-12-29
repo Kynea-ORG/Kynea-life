@@ -94,6 +94,24 @@ describe('calendario', () => {
     expect(ics).toContain('LOCATION:Av. 1\\, piso 2\\; Lima');
     expect(ics).toContain('DESCRIPTION:a\\nb');
   });
+
+  it('usa +1 día en Google Calendar y .ics cuando cruza la medianoche (22:00 → 03:00)', () => {
+    const overnight = {
+      ...ev,
+      title: 'Social de salsa',
+      date: '2026-11-30',
+      startTime: '22:00',
+      endTime: '03:00',
+    };
+    const url = new URL(googleCalendarUrl(overnight));
+    expect(url.searchParams.get('dates')).toBe('20261130T220000/20261201T030000');
+
+    const ics = buildIcs(overnight, 'night');
+    // 2026-11-30 22:00 Lima = 2026-12-01T03:00:00Z
+    // 2026-12-01 03:00 Lima = 2026-12-01T08:00:00Z (5 horas después)
+    expect(ics).toContain('DTSTART:20261201T030000Z');
+    expect(ics).toContain('DTEND:20261201T080000Z');
+  });
 });
 
 describe('formatLongDate', () => {

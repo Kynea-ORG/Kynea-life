@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abbrevDays, detailWhenTile, detailVenueTile, detailChips, buildPrepLines, needsReadMore, weekdayInitials, sessionDuration, scheduleRangeText, contactNote } from './detailInfo';
+import { abbrevDays, detailWhenTile, detailVenueTile, detailChips, buildPrepLines, needsReadMore, weekdayInitials, sessionDuration, overnightDurationLabel, scheduleRangeText, contactNote } from './detailInfo';
 import { formatFriendlyDate } from '@/lib/utils';
 
 const slot = (days: string[], start = '11:00:00', end = '12:00:00') => ({ days, startTime: start, endTime: end });
@@ -85,9 +85,22 @@ describe('sessionDuration', () => {
     ['11:00:00', '13:00:00', '2 horas por sesión'],
     ['19:00:00', '20:30:00', '1 h 30 min por sesión'],
     ['19:00:00', '19:45:00', '45 min por sesión'],
-    ['20:00:00', '19:00:00', ''],
+    ['22:00:00', '03:00:00', '5 horas por sesión'],
+    ['23:30:00', '01:00:00', '1 h 30 min por sesión'],
+    ['23:45:00', '00:15:00', '30 min por sesión'],
+    ['19:00:00', '19:00:00', ''],
   ])('%s – %s → "%s"', (a, b, expected) => {
     expect(sessionDuration(slot(['Lunes'], a, b))).toBe(expected);
+  });
+});
+
+describe('overnightDurationLabel', () => {
+  it('devuelve duración compacta solo cuando cruza medianoche', () => {
+    expect(overnightDurationLabel({ startTime: '22:00', endTime: '03:00' })).toBe('5 h');
+    expect(overnightDurationLabel({ startTime: '22:30', endTime: '03:00' })).toBe('4 h 30 min');
+    expect(overnightDurationLabel({ startTime: '23:30', endTime: '00:15' })).toBe('45 min');
+    expect(overnightDurationLabel({ startTime: '19:00', endTime: '20:30' })).toBeNull();
+    expect(overnightDurationLabel({ startTime: '19:00', endTime: '19:00' })).toBeNull();
   });
 });
 
