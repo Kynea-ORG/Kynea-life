@@ -15,6 +15,116 @@ export const DAY_MAP: Record<string, number> = {
   'Viernes': 4, 'Sábado': 5, 'Domingo': 6,
 };
 
+const TIME_FORMAT_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+export type ParseTimeSlotsResult =
+  | { ok: true; slots: FormSlot[] }
+  | { ok: false };
+
+/**
+ * Parses and validates the JSON-encoded `timeSlots` field from FormData.
+ * Never throws on malformed JSON or invalid slot structures.
+ */
+export function parseTimeSlots(raw: FormDataEntryValue | null | undefined): ParseTimeSlotsResult {
+  if (raw === null || raw === undefined) return { ok: true, slots: [] };
+  if (typeof raw !== 'string') return { ok: false };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, slots: [] };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false };
+  }
+
+  if (!Array.isArray(parsed)) return { ok: false };
+
+  const slots: FormSlot[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { ok: false };
+    const candidate = item as Record<string, unknown>;
+    if (!Array.isArray(candidate.days) || !candidate.days.every(d => typeof d === 'string')) {
+      return { ok: false };
+    }
+    if (typeof candidate.startTime !== 'string' || typeof candidate.endTime !== 'string') {
+      return { ok: false };
+    }
+    if (!TIME_FORMAT_RE.test(candidate.startTime) || !TIME_FORMAT_RE.test(candidate.endTime)) {
+      return { ok: false };
+    }
+    slots.push({
+      days: candidate.days,
+      startTime: candidate.startTime,
+      endTime: candidate.endTime,
+    });
+  }
+
+  return { ok: true, slots };
+}
+
+export type ParseJsonStringArrayResult =
+  | { ok: true; values: string[] }
+  | { ok: false };
+
+/**
+ * Parses and validates a JSON-encoded string[] field (`footwear`, `prerequisites`, `toBring`).
+ * Never throws on malformed JSON or non-string-array payloads.
+ */
+export function parseJsonStringArray(raw: FormDataEntryValue | null | undefined): ParseJsonStringArrayResult {
+  if (raw === null || raw === undefined) return { ok: true, values: [] };
+  if (typeof raw !== 'string') return { ok: false };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, values: [] };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false };
+  }
+
+  if (!Array.isArray(parsed) || !parsed.every(v => typeof v === 'string')) {
+    return { ok: false };
+  }
+
+  return { ok: true, values: parsed };
+}
+
+export interface ScheduleRowInput {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+}
+
+export function buildScheduleRows(slots: FormSlot[], startDate?: string | null): ScheduleRowInput[] {
+  // "Clase única" slots carry no `days` (single date, not a weekly recurrence) —
+  // derive day_of_week from startDate so the schedule row still gets written.
+  const fallbackDay = startDate ? (new Date(`${startDate}T12:00:00`).getDay() + 6) % 7 : null;
+
+  const rawRows = slots.flatMap(slot => {
+    if (slot.days.length === 0) {
+      return fallbackDay !== null
+        ? [{ day_of_week: fallbackDay, start_time: slot.startTime, end_time: slot.endTime }]
+        : [];
+    }
+    return slot.days
+      .filter(day => DAY_MAP[day] !== undefined)
+      .map(day => ({ day_of_week: DAY_MAP[day], start_time: slot.startTime, end_time: slot.endTime }));
+  });
+
+  const seen = new Set<string>();
+  const uniqueRows: ScheduleRowInput[] = [];
+  for (const row of rawRows) {
+    const key = `${row.day_of_week}|${row.start_time.slice(0, 5)}|${row.end_time.slice(0, 5)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueRows.push(row);
+    }
+  }
+  return uniqueRows;
+}
+
 export function venueNeedsUpdate(
   current: { place_id: string | null; address: string | null; name: string | null; city: string | null; district: string | null; country_code?: string | null } | null,
   incoming: { placeId: string | null; address: string; name: string; city: string; district: string; country?: string }
@@ -130,41 +240,12 @@ export async function insertClassStyles(
   if (error) throw new Error(`No se pudo guardar el estilo de la clase: ${error.message}`);
 }
 
-export async function syncClassStyles(
-  supabase: SupabaseClient,
-  classId: string,
-  styleIds: number[],
-  mainStyleId: number | null,
-): Promise<void> {
-  const uniqueIds = [...new Set(styleIds.filter((id): id is number => typeof id === 'number' && !Number.isNaN(id)))];
-  if (!uniqueIds.length) return;
-  const resolvedMainId = mainStyleId !== null && uniqueIds.includes(mainStyleId) ? mainStyleId : uniqueIds[0];
-  const { error } = await supabase.rpc('sync_class_styles', {
-    p_class_id: classId,
-    p_style_ids: uniqueIds,
-    p_main_style_id: resolvedMainId,
-  });
-  if (error) throw new Error(`No se pudo guardar el estilo de la clase: ${error.message}`);
-}
-
 export async function insertClassSchedules(
   supabase: SupabaseClient, classId: string, slots: FormSlot[], startDate?: string | null
-): Promise<{ day_of_week: number; start_time: string; end_time: string }[]> {
-  // "Clase única" slots carry no `days` (single date, not a weekly recurrence) —
-  // derive day_of_week from startDate so the schedule row still gets written.
-  const fallbackDay = startDate ? (new Date(`${startDate}T12:00:00`).getDay() + 6) % 7 : null;
-
-  const rows = slots.flatMap(slot => {
-    if (slot.days.length === 0) {
-      return fallbackDay !== null
-        ? [{ class_id: classId, day_of_week: fallbackDay, start_time: slot.startTime, end_time: slot.endTime }]
-        : [];
-    }
-    return slot.days
-      .filter(day => DAY_MAP[day] !== undefined)
-      .map(day => ({ class_id: classId, day_of_week: DAY_MAP[day], start_time: slot.startTime, end_time: slot.endTime }));
-  });
-  if (rows.length) {
+): Promise<ScheduleRowInput[]> {
+  const scheduleRows = buildScheduleRows(slots, startDate);
+  if (scheduleRows.length) {
+    const rows = scheduleRows.map(row => ({ class_id: classId, ...row }));
     // Upsert, not insert: class_schedules has a UNIQUE(class_id, day_of_week,
     // start_time, end_time) constraint, so re-saving a class without changing
     // its schedule would otherwise collide with the still-present old row
@@ -174,7 +255,7 @@ export async function insertClassSchedules(
       .upsert(rows, { onConflict: 'class_id,day_of_week,start_time,end_time' });
     if (error) throw new Error(`No se pudo guardar el horario de la clase: ${error.message}`);
   }
-  return rows.map(({ day_of_week, start_time, end_time }) => ({ day_of_week, start_time, end_time }));
+  return scheduleRows;
 }
 
 // Returns the ~22 columns shared between createClass and updateClassFromForm.
@@ -183,7 +264,6 @@ export function buildClassColumns(
   formData: FormData,
   { levelId, venueId }: { levelId: number | null; venueId: string | null }
 ): ClassUpdatePayload {
-  const toBring      = formData.get('toBring') as string;
   const maxSpots     = formData.get('maxSpots') as string | null;
   const bookingModeRaw = formData.get('bookingMode') as string | null;
   const bookingMode: 'none' | 'class' | 'session' =
@@ -196,8 +276,9 @@ export function buildClassColumns(
   const reminderHoursBefore = (VALID_REMINDER_HOURS as readonly number[]).includes(reminderRaw)
     ? reminderRaw
     : 24;
-  const footwear     = formData.get('footwear') as string | null;
-  const prerequisites = formData.get('prerequisites') as string | null;
+  const footwearParsed      = parseJsonStringArray(formData.get('footwear'));
+  const prerequisitesParsed = parseJsonStringArray(formData.get('prerequisites'));
+  const toBringParsed       = parseJsonStringArray(formData.get('toBring'));
 
   return {
     type:              formData.get('type') as ClassType,
@@ -227,11 +308,11 @@ export function buildClassColumns(
     reminder_hours_before: reminderHoursBefore,
     modality:          formData.get('modality') as Modality,
     platform:          (formData.get('platform') as string) || null,
-    footwear:          footwear ? JSON.parse(footwear) : [],
-    requirements:      prerequisites ? JSON.parse(prerequisites) : [],
+    footwear:          footwearParsed.ok ? footwearParsed.values : [],
+    requirements:      prerequisitesParsed.ok ? prerequisitesParsed.values : [],
     clothing:          (formData.get('clothing') as string) || null,
     age_group:         (formData.get('ageGroup') as string) || null,
-    to_bring:          toBring ? JSON.parse(toBring) : [],
+    to_bring:          toBringParsed.ok ? toBringParsed.values : [],
     contact_mode:      ((formData.get('contactMode') as string) || 'whatsapp') as 'whatsapp' | 'instagram' | 'both',
     status:            formData.get('status') as ClassStatus,
   };

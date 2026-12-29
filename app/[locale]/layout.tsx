@@ -108,8 +108,9 @@ export default async function LocaleLayout({
     .slice(0, 6)
     .map(({ name, slug, translations }) => ({ name, slug, translations }));
 
-  // Los anuncios se calculan en servidor; el consentimiento se sincroniza en cliente
+  // Los anuncios se calculan en servidor; el consentimiento se hidrata en cliente
   // desde cookie/localStorage para no volver dinámico el layout raíz (rutas estáticas/ISR).
+  // En SSR se pasa `undefined` (pendiente de hidratar) para no pintar el banner antes de leer la cookie.
   const adsConfig = getServerAdsConfig();
   const consentT = await getTranslations({ locale, namespace: "legal.consent" });
   const consentLabels = {
@@ -124,7 +125,7 @@ export default async function LocaleLayout({
     <html lang={locale} className={`${hanken.variable} ${figtree.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
-          <AdsProvider config={adsConfig} initialConsent={null}>
+          <AdsProvider config={adsConfig} initialConsent={undefined}>
             <FeaturedStylesProvider styles={footerFeaturedStyles}>
               <RouteProgressBar />
               <ImageProviderHealthCheck />

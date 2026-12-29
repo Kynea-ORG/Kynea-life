@@ -185,49 +185,100 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     ]);
   });
 
-  it('updateClassFromForm actualiza classes antes de invocar la RPC transaccional sync_class_styles', async () => {
+  it('createClass rechaza timeSlots con JSON malformado o estructura inválida antes de escribir en DB', async () => {
+    for (const badValue of ['{not-valid-json', '{"days":["Lunes"]}', '[{"days":["Lunes"],"startTime":"25:99","endTime":"20:00"}]']) {
+      h.ops.length = 0;
+      const fd = makeDraftFormData(['Salsa'], 'Salsa');
+      fd.set('timeSlots', badValue);
+
+      const res = await createClass(fd);
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('VALIDATION');
+        expect(res.error.errors?.[0]?.field).toBe('schedule');
+      }
+      expect(h.redirectUrl).toBe('');
+      expect(h.ops).toEqual([]);
+    }
+  });
+
+  it('createClass rechaza footwear/prerequisites/toBring con JSON inválido antes de escribir en DB', async () => {
+    for (const field of ['footwear', 'prerequisites', 'toBring'] as const) {
+      h.ops.length = 0;
+      const fd = makeDraftFormData(['Salsa'], 'Salsa');
+      fd.set(field, '{bad');
+
+      const res = await createClass(fd);
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe('VALIDATION');
+      expect(h.redirectUrl).toBe('');
+      expect(h.ops).toEqual([]);
+    }
+  });
+
+  it('updateClassFromForm delega classes, estilos, horarios y acceso en una sola RPC update_class_atomic', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
       { style_id: 2, is_main: false, dance_styles: { name: 'Bachata', deleted_at: null } },
       { style_id: 3, is_main: false, dance_styles: { name: 'Timba', deleted_at: null } },
     ];
     const fd = makeDraftFormData(['Salsa', 'Timba'], 'Timba');
+    fd.set('timeSlots', JSON.stringify([{ days: ['Lunes', 'Miércoles'], startTime: '19:00', endTime: '20:30' }]));
+    fd.set('accessLink', 'https://zoom.us/j/123');
     await expect(updateClassFromForm('cls-edit-1', fd)).rejects.toThrow('NEXT_REDIRECT');
 
-    const classUpdateIdx = h.ops.findIndex(o => o.table === 'classes' && o.op === 'update');
-    const rpcIdx = h.ops.findIndex(o => o.table === 'rpc:sync_class_styles');
-
-    expect(classUpdateIdx).toBeGreaterThan(-1);
-    expect(rpcIdx).toBeGreaterThan(classUpdateIdx);
-    expect(h.ops[rpcIdx]?.payload).toEqual({
+    const rpcIdx = h.ops.findIndex(o => o.table === 'rpc:update_class_atomic');
+    expect(rpcIdx).toBeGreaterThan(-1);
+    expect(h.ops[rpcIdx]?.payload).toMatchObject({
       p_class_id: 'cls-edit-1',
       p_style_ids: [1, 3],
       p_main_style_id: 3,
+      p_schedules: [
+        { day_of_week: 0, start_time: '19:00', end_time: '20:30' },
+        { day_of_week: 2, start_time: '19:00', end_time: '20:30' },
+      ],
+      p_sync_access: true,
+      p_access_link: 'https://zoom.us/j/123',
     });
-    // No debe haber mutaciones sueltas fuera de la transacción en class_styles.
-    const rawStyleMutations = h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select');
-    expect(rawStyleMutations).toEqual([]);
+    // No debe haber mutaciones sueltas fuera de la transacción en ninguna tabla hija ni en classes.
+    const rawMutations = h.ops.filter(
+      o => ['classes', 'class_styles', 'class_schedules', 'class_access'].includes(o.table) && o.op !== 'select',
+    );
+    expect(rawMutations).toEqual([]);
   });
 
-  it('updateClassFromForm no toca class_styles si falla el UPDATE de classes', async () => {
-    h.existingClassStyles = [
-      { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
-    ];
-    h.classUpdateError = { message: 'No puedes modificar los cupos disponibles directamente.' };
+  it('updateClassFromForm rechaza timeSlots con JSON malformado o estructura inválida antes de escribir en DB', async () => {
+    for (const badValue of ['{not-valid-json', '{"days":["Lunes"]}', '[{"days":["Lunes"],"startTime":"25:99","endTime":"20:00"}]']) {
+      h.ops.length = 0;
+      const fd = makeDraftFormData(['Salsa'], 'Salsa');
+      fd.set('timeSlots', badValue);
 
-    const fd = makeDraftFormData(['Bachata'], 'Bachata');
+      const res = await updateClassFromForm('cls-edit-1', fd);
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('VALIDATION');
+        expect(res.error.errors?.[0]?.field).toBe('schedule');
+      }
+      expect(h.redirectUrl).toBe('');
+      expect(h.ops).toEqual([]);
+    }
+  });
+
+  it('updateClassFromForm rechaza footwear/prerequisites/toBring con JSON inválido antes de escribir en DB', async () => {
+    const fd = makeDraftFormData(['Salsa'], 'Salsa');
+    fd.set('footwear', '{bad');
+
     const res = await updateClassFromForm('cls-edit-1', fd);
 
     expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error.code).toBe('VALIDATION');
-      expect(res.error.message).toContain('cupos');
-    }
-    expect(h.ops.some(o => o.table === 'rpc:sync_class_styles')).toBe(false);
-    expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
+    if (!res.ok) expect(res.error.code).toBe('VALIDATION');
+    expect(h.ops).toEqual([]);
   });
 
-  it('updateClassFromForm devuelve error sin mutar class_styles parcialmente si la RPC falla', async () => {
+  it('updateClassFromForm devuelve error controlado y traduce errores de guard si la RPC atómica falla', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
     ];
@@ -242,10 +293,13 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
       expect(res.error.message).toContain('estilo principal');
     }
     expect(h.redirectUrl).toBe('');
-    expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
+    const rawMutations = h.ops.filter(
+      o => ['classes', 'class_styles', 'class_schedules', 'class_access'].includes(o.table) && o.op !== 'select',
+    );
+    expect(rawMutations).toEqual([]);
   });
 
-  it('updateClassFromForm conserva estilos archivados (deleted_at) delegando la limpieza selectiva a la RPC', async () => {
+  it('updateClassFromForm conserva estilos archivados (deleted_at) delegando la limpieza selectiva a la RPC atómica', async () => {
     h.existingClassStyles = [
       { style_id: 1, is_main: true, dance_styles: { name: 'Salsa', deleted_at: null } },
       { style_id: 4, is_main: false, dance_styles: { name: 'Lambada', deleted_at: '2026-01-01T00:00:00Z' } },
@@ -253,9 +307,9 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     const fd = makeDraftFormData(['Bachata', 'Lambada'], 'Bachata');
     await expect(updateClassFromForm('cls-edit-1', fd)).rejects.toThrow('NEXT_REDIRECT');
 
-    const rpcCall = h.ops.find(o => o.table === 'rpc:sync_class_styles');
+    const rpcCall = h.ops.find(o => o.table === 'rpc:update_class_atomic');
     // Lambada (4, archivado) sigue resolviéndose gracias a preservedNames y llega a la RPC.
-    expect(rpcCall?.payload).toEqual({
+    expect(rpcCall?.payload).toMatchObject({
       p_class_id: 'cls-edit-1',
       p_style_ids: [2, 4],
       p_main_style_id: 2,

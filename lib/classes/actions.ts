@@ -11,7 +11,8 @@ import { checkClassEditGuard, loadBookingStats, translateGuardError } from '@/li
 import { hasFeatureFlag } from '@/lib/flags/server';
 import { lookupLevelId, lookupStyleIds } from '@/lib/catalog/lookups';
 import {
-  findOrCreateVenue, venueNeedsUpdate, insertClassStyles, syncClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
+  findOrCreateVenue, venueNeedsUpdate, insertClassStyles, insertClassSchedules, buildClassColumns, getTodayLima,
+  parseTimeSlots, parseJsonStringArray, buildScheduleRows,
 } from './helpers';
 import { parseSeriesMonths } from './series';
 import { createSeriesCopies } from './seriesCopies';
@@ -23,7 +24,7 @@ import {
 import { buildClassUpdatePayload } from './updatePayload';
 import { assertPublishAllowed } from './publishGuard';
 import { CLASS_SELECT } from './queries';
-import type { FormSlot, ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
+import type { ClassUpdatePayload, DbClassRow, ClassActionResult } from './types';
 import { classCreationRateLimiter, checkRateLimit } from '@/lib/ratelimit';
 
 export async function createClass(formData: FormData): Promise<ClassActionResult> {
@@ -48,6 +49,34 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     isSuperuserModeActive(),
     hasFeatureFlag('bookings'),
   ]);
+
+  const parsedTimeSlots = parseTimeSlots(formData.get('timeSlots'));
+  if (!parsedTimeSlots.ok) {
+    const message = tServerError('classes.invalidTimeSlots', undefined, locale);
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message,
+        errors: [{ field: 'schedule', message }],
+      },
+    };
+  }
+  const parsedSlots = parsedTimeSlots.slots;
+
+  if (
+    !parseJsonStringArray(formData.get('footwear')).ok ||
+    !parseJsonStringArray(formData.get('prerequisites')).ok ||
+    !parseJsonStringArray(formData.get('toBring')).ok
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: tServerError('classes.invalidFormData', undefined, locale),
+      },
+    };
+  }
 
   if (formData.get('status') === 'published') {
     const validationInput = formDataToValidationInput(formData);
@@ -119,7 +148,6 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   const country   = (formData.get('country') as string) || undefined;
   const address   = formData.get('address')  as string;
   const reference = formData.get('reference') as string;
-  const timeSlots = formData.get('timeSlots') as string;
   const placeId   = (formData.get('placeId') as string) || null;
   const lat       = parseFloat(formData.get('lat') as string) || null;
   const lng       = parseFloat(formData.get('lng') as string) || null;
@@ -190,11 +218,10 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   }
 
   const classId = newClass.id;
-  const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
   try {
     await Promise.all([
       insertClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
-      insertClassSchedules(supabase, classId, slots, cols.start_date),
+      insertClassSchedules(supabase, classId, parsedSlots, cols.start_date),
       isPresencial ? Promise.resolve() : syncClassAccess(supabase, classId, formData.get('accessLink') as string | null),
     ]);
   } catch {
@@ -551,7 +578,35 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   const country    = (formData.get('country') as string) || undefined;
   const address    = formData.get('address')   as string;
   const reference  = formData.get('reference') as string;
-  const timeSlots  = formData.get('timeSlots') as string;
+  const timeSlotsRaw = formData.get('timeSlots');
+  const parsedTimeSlots = parseTimeSlots(timeSlotsRaw);
+  if (!parsedTimeSlots.ok) {
+    const message = tServerError('classes.invalidTimeSlots', undefined, locale);
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message,
+        errors: [{ field: 'schedule', message }],
+      },
+    };
+  }
+  const parsedSlots = parsedTimeSlots.slots;
+
+  if (
+    !parseJsonStringArray(formData.get('footwear')).ok ||
+    !parseJsonStringArray(formData.get('prerequisites')).ok ||
+    !parseJsonStringArray(formData.get('toBring')).ok
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: 'VALIDATION',
+        message: tServerError('classes.invalidFormData', undefined, locale),
+      },
+    };
+  }
+
   const coverImage = formData.get('coverImage') as string | null;
   const placeId    = (formData.get('placeId') as string) || null;
   const lat        = parseFloat(formData.get('lat') as string) || null;
@@ -638,10 +693,10 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
 
   const isPresencial = modality !== 'Online';
 
-  const [{ data: oldStyleRows }, { data: oldScheduleRows }] = await Promise.all([
-    supabase.from('class_styles').select('style_id, is_main, dance_styles(name, deleted_at)').eq('class_id', classId),
-    supabase.from('class_schedules').select('id, day_of_week, start_time, end_time').eq('class_id', classId),
-  ]);
+  const { data: oldStyleRows } = await supabase
+    .from('class_styles')
+    .select('style_id, is_main, dance_styles(name, deleted_at)')
+    .eq('class_id', classId);
 
   const preservedStyleNames = new Set<string>();
   for (const r of oldStyleRows ?? []) {
@@ -746,61 +801,25 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   }
   if (cols.status === 'published') updates.published_at = new Date().toISOString();
 
-  // Actualizamos `classes` ANTES de sincronizar estilos/horarios: si el UPDATE
-  // falla (por RLS, guard de reservas o columnas internas), `class_styles` ni
-  // siquiera se toca. Luego `syncClassStyles` ejecuta el swap completo de
-  // `class_styles` (degradar is_main anterior, upsert y borrado de obsoletos
-  // activos preservando archivados) en una sola transacción en Postgres.
-  let updateQuery = supabase
-    .from('classes')
-    .update(updates)
-    .eq('id', classId);
-  if (!isSuperuser) updateQuery = updateQuery.eq('teacher_id', user.id);
-  const { error } = await updateQuery;
+  const scheduleRows = buildScheduleRows(parsedSlots, cols.start_date);
+
+  // Actualización atómica en una sola transacción en PostgreSQL: `classes`,
+  // `class_styles` (preservando archivados), `class_schedules` (upsert +
+  // borrado de obsoletos) y `class_access`. Si cualquier paso falla, Postgres
+  // revierte todo sin dejar `classes` parcialmente persistida.
+  const { error } = await supabase.rpc('update_class_atomic', {
+    p_class_id: classId,
+    p_updates: updates,
+    p_style_ids: selectedStyleIds,
+    p_main_style_id: mainStyleId,
+    p_schedules: scheduleRows,
+    p_sync_access: true,
+    p_access_link: isPresencial ? null : ((formData.get('accessLink') as string | null) ?? null),
+  });
 
   if (error) {
     console.error('[updateClassFromForm]', error.message);
     return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
-  }
-
-  const slots: FormSlot[] = timeSlots ? JSON.parse(timeSlots) : [];
-  let newScheduleKeys: { day_of_week: number; start_time: string; end_time: string }[] = [];
-  try {
-    [, newScheduleKeys] = await Promise.all([
-      syncClassStyles(supabase, classId, selectedStyleIds, mainStyleId),
-      insertClassSchedules(supabase, classId, slots, cols.start_date),
-      // Presencial: sin enlace (borra el que hubiera). Online: guarda el del formulario.
-      syncClassAccess(supabase, classId, isPresencial ? null : (formData.get('accessLink') as string | null)),
-    ]);
-  } catch (err) {
-    console.error('[updateClassFromForm:styles_schedules]', err);
-    return {
-      ok: false,
-      error: {
-        code: 'VALIDATION',
-        message: err instanceof Error ? err.message : tServerError('classes.attachSchedulesError', undefined, locale),
-      },
-    };
-  }
-
-  // Postgres `time` columns round-trip through PostgREST as "HH:MM:SS", but
-  // the client only ever sends "HH:MM" — comparing the raw strings meant an
-  // unchanged slot's key never matched its own DB row, so every save deleted
-  // the schedule it had just (re)written. Truncate both sides to "HH:MM".
-  const scheduleKey = (day: number, start: string, end: string) => `${day}|${start.slice(0, 5)}|${end.slice(0, 5)}`;
-  const newScheduleKeySet = new Set(newScheduleKeys.map(k => scheduleKey(k.day_of_week, k.start_time, k.end_time)));
-  const oldScheduleIds = (oldScheduleRows ?? [])
-    .filter(r => !newScheduleKeySet.has(scheduleKey(r.day_of_week, r.start_time, r.end_time)))
-    .map(r => r.id);
-  if (oldScheduleIds.length) {
-    const { error: schedulesDeleteError } = await supabase
-      .from('class_schedules')
-      .delete()
-      .in('id', oldScheduleIds);
-    if (schedulesDeleteError) {
-      console.error('[updateClassFromForm:cleanup]', schedulesDeleteError.message);
-      return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.attachSchedulesError', undefined, locale) } };
-    }
   }
 
   // Clases "por fecha": (re)genera las fechas con el horario y el cupo recién guardados.

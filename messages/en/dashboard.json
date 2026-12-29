@@ -1113,6 +1113,8 @@
       "classNotFound": "Class not found",
       "classNotFoundOrNotAllowed": "We could not find this class, or you do not have permission to change it.",
       "invalidStatus": "Invalid class status.",
+      "invalidTimeSlots": "The schedule format is invalid.",
+      "invalidFormData": "Some form fields have an invalid format.",
       "createError": "Error creating class",
       "attachSchedulesError": "Error attaching schedules to class",
       "verifyPublishError": "Error verifying publication",

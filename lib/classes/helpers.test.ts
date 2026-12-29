@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildClassColumns, venueNeedsUpdate, findOrCreateVenue, isClassExpired, isClassActive, getTodayLima } from './helpers';
+import {
+  buildClassColumns, venueNeedsUpdate, findOrCreateVenue, isClassExpired, isClassActive, getTodayLima,
+  parseTimeSlots, parseJsonStringArray, buildScheduleRows,
+} from './helpers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // findOrCreateVenue calls this (fetch + Storage upload) whenever lat/lng are
@@ -64,6 +67,45 @@ describe('buildClassColumns — slug', () => {
     fd.set('slug', '   ');
     const cols = buildClassColumns(fd, { levelId: null, venueId: null });
     expect(cols.slug).toBe('');
+  });
+});
+
+describe('parseTimeSlots, parseJsonStringArray & buildScheduleRows', () => {
+  it('parseTimeSlots returns empty array for null/empty and parses valid slots', () => {
+    expect(parseTimeSlots(null)).toEqual({ ok: true, slots: [] });
+    expect(parseTimeSlots('   ')).toEqual({ ok: true, slots: [] });
+    expect(
+      parseTimeSlots(JSON.stringify([{ days: ['Lunes'], startTime: '19:00', endTime: '20:30' }])),
+    ).toEqual({ ok: true, slots: [{ days: ['Lunes'], startTime: '19:00', endTime: '20:30' }] });
+  });
+
+  it('parseTimeSlots rejects malformed JSON, non-arrays, and invalid times', () => {
+    expect(parseTimeSlots('{bad')).toEqual({ ok: false });
+    expect(parseTimeSlots('{}')).toEqual({ ok: false });
+    expect(parseTimeSlots('[{"days":"Lunes","startTime":"19:00","endTime":"20:00"}]')).toEqual({ ok: false });
+    expect(parseTimeSlots('[{"days":["Lunes"],"startTime":"99:00","endTime":"20:00"}]')).toEqual({ ok: false });
+  });
+
+  it('parseJsonStringArray validates string arrays safely', () => {
+    expect(parseJsonStringArray(null)).toEqual({ ok: true, values: [] });
+    expect(parseJsonStringArray('["Zapatillas","Agua"]')).toEqual({ ok: true, values: ['Zapatillas', 'Agua'] });
+    expect(parseJsonStringArray('{bad')).toEqual({ ok: false });
+    expect(parseJsonStringArray('[1,2]')).toEqual({ ok: false });
+  });
+
+  it('buildScheduleRows derives fallback day from startDate and deduplicates rows', () => {
+    expect(
+      buildScheduleRows(
+        [
+          { days: ['Lunes', 'Lunes'], startTime: '19:00', endTime: '20:00' },
+          { days: [], startTime: '10:00', endTime: '11:00' },
+        ],
+        '2026-09-07', // Lunes (day_of_week = 0)
+      ),
+    ).toEqual([
+      { day_of_week: 0, start_time: '19:00', end_time: '20:00' },
+      { day_of_week: 0, start_time: '10:00', end_time: '11:00' },
+    ]);
   });
 });
 
