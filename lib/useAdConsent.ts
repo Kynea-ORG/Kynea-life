@@ -16,7 +16,8 @@ function getSnapshot(): ConsentChoice | null {
 
 /**
  * Elección del visitante sobre cookies publicitarias.
- * En SSR devuelve `initialConsent` (`null` por defecto); tras montar sincroniza localStorage/cookie.
+ * En SSR devuelve `initialConsent` (`undefined` = pendiente de hidratar, sin banner);
+ * en cliente lee localStorage/cookie (`null` = sin elección, muestra el banner).
  */
 export function useAdConsent(): ConsentChoice | null | undefined {
   const initial = useContext(AdsConsentContext);

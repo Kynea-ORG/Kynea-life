@@ -11,7 +11,7 @@ export default function AdsProvider({
   children,
 }: {
   config: AdsConfig;
-  initialConsent: ConsentChoice | null;
+  initialConsent?: ConsentChoice | null;
   children: ReactNode;
 }) {
   return (
