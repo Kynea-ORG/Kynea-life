@@ -373,6 +373,65 @@ describe('searchClassesWithAi', () => {
       expect(result.interpretation?.filters).toEqual({});
       expect(result.aiSummary).toContain('dedicada a la danza y el baile');
     });
+
+    it('rescata falso positivo isOutOfDomain: true de la IA cuando el índice léxico real devuelve clases ("polo manga larga")', async () => {
+      const floorworkClass: DanceClass = {
+        ...mockAdultClass,
+        id: '65baa2ba-0000-0000-0000-000000000001',
+        title: 'Contemporáneo & Floorwork — Sábados',
+        style: 'Contemporáneo',
+        clothing: 'Polo manga larga y pantalón cómodo',
+      };
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: true,
+        filters: {},
+        semanticQuery: '',
+        aiSummary: 'Kynea es una plataforma dedicada a la danza y el baile.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+        profileTarget: null,
+      });
+      const fetchSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockImplementation(async (filters) => {
+        if (filters?.query === 'polo manga larga') return [floorworkClass];
+        return [];
+      });
+
+      const result = await searchClassesWithAi('polo manga larga', { city: 'Lima' });
+
+      expect(fetchSpy).toHaveBeenCalledWith({ query: 'polo manga larga', city: 'Lima' });
+      expect(result.classes).toEqual([floorworkClass]);
+      expect(result.aiSummary).toBeNull();
+      expect(result.matchBadges).toEqual([]);
+      expect(result.interpretation).toMatchObject({
+        isOutOfDomain: false,
+        filters: {},
+        matchBadges: [],
+      });
+    });
+
+    it('mantiene isOutOfDomain: true y classes: [] para consulta off-topic real sin coincidencias léxicas', async () => {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: true,
+        filters: {},
+        semanticQuery: '',
+        aiSummary: 'Kynea es una plataforma dedicada a la danza y el baile.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+        profileTarget: null,
+      });
+      const fetchSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+
+      const result = await searchClassesWithAi('cuanto pesa un elefante africano');
+
+      expect(fetchSpy).toHaveBeenCalledWith({ query: 'cuanto pesa un elefante africano', city: undefined });
+      expect(result.classes).toEqual([]);
+      expect(result.matchBadges).toEqual([]);
+      expect(result.interpretation?.isOutOfDomain).toBe(true);
+      expect(result.interpretation?.filters).toEqual({});
+      expect(result.aiSummary).toContain('dedicada a la danza y el baile');
+    });
   });
 
   describe('alcance geográfico y relajación de ubicación', () => {
@@ -548,16 +607,72 @@ describe('searchClassesWithAi', () => {
     expect(result.classes).toHaveLength(1);
   });
 
-  it('ante timeout del proveedor devuelve coincidencias léxicas antes de un segundo', async () => {
+  it('ante timeout del proveedor devuelve coincidencias léxicas dentro del presupuesto balanceado', async () => {
     vi.useFakeTimers();
     try {
       vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
       vi.spyOn(geminiModule, 'parseSearchQuery').mockImplementation(() => new Promise(() => {}));
       const lexical = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockAdultClass]);
       const result = searchClassesWithAi('taller con rodilleras');
-      await vi.advanceTimersByTimeAsync(950);
+      await vi.advanceTimersByTimeAsync(4000);
       expect((await result).classes).toEqual([mockAdultClass]);
       expect(lexical).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'taller con rodilleras' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('trata timeout de isSearchRateLimited como fail-open (false) y permite consultar la IA', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(ratelimitModule, 'checkRateLimit').mockImplementation(() => new Promise(() => {}));
+      vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+      const parseSpy = vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: false,
+        filters: { style: 'Salsa' },
+        semanticQuery: 'salsa',
+        aiSummary: 'Clases de Salsa.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+      });
+      vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({
+        rpc: vi.fn().mockResolvedValue({ data: [{ id: 'cls-adult' }], error: null }),
+      } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+      vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([mockAdultClass]);
+
+      const promise = searchClassesWithAi('salsa', { clientIp: '203.0.113.42' });
+      await vi.advanceTimersByTimeAsync(800);
+      const result = await promise;
+
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(result.classes).toEqual([mockAdultClass]);
+      expect(result.interpretation?.filters).toEqual({ style: 'Salsa' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fallback() dispone de presupuesto mínimo independiente y devuelve clases aunque el presupuesto previo del LLM haya expirado', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockImplementation(() => new Promise(() => {}));
+      vi.spyOn(classesQueries, 'fetchPublishedClasses').mockImplementation((filters) => {
+        if (!filters) return Promise.resolve([]);
+        return new Promise(resolve => {
+          setTimeout(() => resolve([mockAdultClass]), 1800);
+        });
+      });
+
+      const promise = searchClassesWithAi('polo manga larga');
+      // Avanza suficiente tiempo para agotar preload + parseBudget y luego completar la consulta de 1800ms en fallback()
+      await vi.advanceTimersByTimeAsync(6000);
+      const result = await promise;
+
+      expect(result.classes).toEqual([mockAdultClass]);
+      expect(result.interpretation).toBeNull();
     } finally {
       vi.useRealTimers();
     }

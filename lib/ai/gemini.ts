@@ -110,7 +110,7 @@ export async function generateEmbedding(text: string, purpose: EmbeddingPurpose 
 
   try {
     const res = await fetch(`${GEMINI_BASE_URL}/${model}:embedContent?key=${apiKey}`, {
-      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      signal: AbortSignal.timeout(purpose === 'query' ? 1000 : 15000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(geminiInput(sanitized, model, purpose)),
@@ -140,7 +140,7 @@ export async function batchGenerateEmbeddings(texts: string[], purpose: Embeddin
   ));
   try {
     const res = await fetch(`${GEMINI_BASE_URL}/${model}:batchEmbedContents?key=${apiKey}`, {
-      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      signal: AbortSignal.timeout(purpose === 'query' ? 1000 : 15000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ requests }),
@@ -271,7 +271,7 @@ IDIOMA ACTIVO DE RESPUESTA: ${outputLanguage} (locale="${activeLocale}").
 
 1. "isOutOfDomain": Booleano de pertenencia al dominio de Kynea:
    - true: Únicamente si la consulta NO guarda ninguna relación con el baile, danza, movimiento corporal, música bailable, academias o profesores de baile (ej. preguntas de programación informática como "¿qué es json?", "what is sql?", recetas de cocina, tareas de matemáticas, medicina, mecánica, finanzas, política).
-   - false: Si la consulta busca clases de baile, estilos, profesores, academias, organizadores, sedes, horarios, niveles, requisitos, vestimenta, calzado o equipamiento (p. ej. rodilleras), música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
+   - false: Si la consulta busca clases de baile, estilos, profesores, academias, organizadores, sedes, horarios, niveles, requisitos, vestimenta, ropa de ensayo, elementos a llevar, calzado o equipamiento (p. ej. rodilleras, polo manga larga, zapatillas, tacos, medias), música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
 2. "filters": Filtros relacionales con valores canónicos de BD (debe ser {} si isOutOfDomain es true):
    - style: Nombre canónico del estilo de baile reconocido (tal como aparece en el catálogo).
    - district: Distrito o zona específica.
@@ -407,7 +407,7 @@ export async function parseSearchQuery(
     locale
   );
 
-  const signal = AbortSignal.timeout(450);
+  const signal = AbortSignal.timeout(3500);
   for (const model of modelsToTry) {
     if (signal.aborted) return null;
     try {

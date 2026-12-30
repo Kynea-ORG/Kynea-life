@@ -40,6 +40,73 @@ function setInCache<T>(cache: Map<string, CacheEntry<T>>, key: string, value: T)
   cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
+function supportsCustomTemperature(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  const baseName = normalized.includes('/') ? normalized.slice(normalized.lastIndexOf('/') + 1) : normalized;
+  return !/^(?:gpt-[56](?:$|-|\.)|o[134](?:$|-|\.))/.test(baseName);
+}
+
+function isUnsupportedTemperatureError(status: number, bodyText: string): boolean {
+  if (status !== 400 || !bodyText) return false;
+  try {
+    const parsed = JSON.parse(bodyText) as { error?: { param?: string; code?: string; message?: string } };
+    const err = parsed?.error;
+    if (!err) return false;
+    if (err.param === 'temperature') return true;
+    return Boolean(
+      (err.code === 'unsupported_value' || err.code === 'unsupported_parameter') &&
+      typeof err.message === 'string' &&
+      err.message.toLowerCase().includes('temperature')
+    );
+  } catch {
+    return /"param"\s*:\s*"temperature"/i.test(bodyText) ||
+      (/unsupported_(?:value|parameter)/i.test(bodyText) && /temperature/i.test(bodyText));
+  }
+}
+
+async function postChatCompletion(
+  url: string,
+  apiKey: string,
+  payload: {
+    model: string;
+    messages: Array<{ role: string; content: string }>;
+    response_format: unknown;
+    temperature?: number;
+  },
+  signal: AbortSignal,
+): Promise<Response> {
+  const { temperature, ...basePayload } = payload;
+  const includeTemperature = temperature !== undefined && supportsCustomTemperature(payload.model);
+  const body = includeTemperature ? { ...basePayload, temperature } : basePayload;
+
+  const res = await fetch(url, {
+    signal,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok && includeTemperature && res.status === 400 && !signal.aborted) {
+    const errText = await res.text().catch(() => '');
+    if (isUnsupportedTemperatureError(res.status, errText)) {
+      return fetch(url, {
+        signal,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(basePayload),
+      });
+    }
+  }
+
+  return res;
+}
+
 export function clearOpenAiCache(): void {
   queryInterpretationCache.clear();
   embeddingCache.clear();
@@ -145,7 +212,7 @@ export async function generateEmbedding(text: string, purpose: EmbeddingPurpose 
   try {
     const url = `${config.baseUrl}/embeddings`;
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      signal: AbortSignal.timeout(purpose === 'query' ? 1000 : 15000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -207,7 +274,7 @@ export async function batchGenerateEmbeddings(texts: string[], purpose: Embeddin
   try {
     const url = `${config.baseUrl}/embeddings`;
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      signal: AbortSignal.timeout(purpose === 'query' ? 1000 : 15000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -318,19 +385,15 @@ export async function parseSearchQuery(
     locale
   );
 
-  const signal = AbortSignal.timeout(450);
+  const signal = AbortSignal.timeout(3500);
   for (const model of modelsToTry) {
     if (signal.aborted) return null;
     try {
       const url = `${config.baseUrl}/chat/completions`;
-      const res = await fetch(url, {
-        signal,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey}`,
-        },
-        body: JSON.stringify({
+      const res = await postChatCompletion(
+        url,
+        config.apiKey,
+        {
           model,
           messages: [
             { role: 'system', content: systemPrompt },
@@ -345,8 +408,9 @@ export async function parseSearchQuery(
             },
           },
           temperature: 0.1,
-        }),
-      });
+        },
+        signal,
+      );
 
       if (!res.ok) {
         if (res.status === 429) return null;
@@ -499,14 +563,10 @@ Reglas estrictas de tiempo y formato:
       const timeoutId = setTimeout(() => controller.abort(), 2500);
 
       const url = `${config.baseUrl}/chat/completions`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
+      const res = await postChatCompletion(
+        url,
+        config.apiKey,
+        {
           model,
           messages: [{ role: 'user', content: prompt }],
           response_format: {
@@ -518,8 +578,9 @@ Reglas estrictas de tiempo y formato:
             },
           },
           temperature: 0.3,
-        }),
-      });
+        },
+        controller.signal,
+      );
       clearTimeout(timeoutId);
 
       if (!res.ok) continue;
