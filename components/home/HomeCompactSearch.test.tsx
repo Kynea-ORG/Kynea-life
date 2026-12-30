@@ -2,12 +2,13 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import common from '@/messages/es/common.json';
 import homeMessages from '@/messages/es/home.json';
 import HomeCompactSearch from './HomeCompactSearch';
 
 function render(ui: React.ReactElement) {
   const result = rtlRender(
-    <NextIntlClientProvider locale="es" messages={{ home: homeMessages }}>
+    <NextIntlClientProvider locale="es" messages={{ common, home: homeMessages }}>
       {ui}
     </NextIntlClientProvider>,
   );
@@ -15,7 +16,7 @@ function render(ui: React.ReactElement) {
     ...result,
     rerender: (nextUi: React.ReactElement) =>
       result.rerender(
-        <NextIntlClientProvider locale="es" messages={{ home: homeMessages }}>
+        <NextIntlClientProvider locale="es" messages={{ common, home: homeMessages }}>
           {nextUi}
         </NextIntlClientProvider>,
       ),
@@ -24,19 +25,22 @@ function render(ui: React.ReactElement) {
 
 afterEach(cleanup);
 
-const base = { value: '', onChange: () => {}, onSubmit: () => {}, isAiMode: true, isLoading: false, placeholder: '¿Qué tienes ganas de bailar?' };
+const base = {
+  isCompactVisible: true, styles: [{ id: 1, name: 'Salsa', slug: 'salsa' }],
+  navigation: { goToStyle: vi.fn(), goToClass: vi.fn(), goToProfile: vi.fn() },
+  value: '', onChange: () => {}, onSubmit: () => {}, isAiMode: true, isLoading: false, placeholder: '¿Qué tienes ganas de bailar?' };
 
 describe('HomeCompactSearch', () => {
   it('muestra el placeholder y refleja el valor', () => {
     render(<HomeCompactSearch {...base} value="salsa" />);
-    expect(screen.getByRole('searchbox')).toHaveValue('salsa');
+    expect(screen.getByRole('combobox')).toHaveValue('salsa');
     expect(screen.getByPlaceholderText('¿Qué tienes ganas de bailar?')).toBeInTheDocument();
   });
 
   it('avisa los cambios de texto', () => {
     const onChange = vi.fn();
     render(<HomeCompactSearch {...base} onChange={onChange} />);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'heels' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'heels' } });
     expect(onChange).toHaveBeenCalledWith('heels');
   });
 
@@ -76,4 +80,23 @@ describe('HomeCompactSearch', () => {
     render(<HomeCompactSearch {...base} value="salsa" isLoading={true} />);
     expect(screen.getByText('Buscando…')).toBeInTheDocument();
   });
+});
+
+it('usa type text y oculta la lista inmediatamente durante la salida del header', () => {
+  const { rerender } = render(<HomeCompactSearch {...base} value="s" />);
+  const input = screen.getByRole('combobox');
+  expect(input).toHaveAttribute('type', 'text');
+  fireEvent.focus(input);
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  expect(input).toHaveAttribute('aria-activedescendant', 'compact-opt-style-1');
+  expect(screen.getByLabelText(homeMessages.search.clear)).toBeInTheDocument();
+  rerender(<HomeCompactSearch {...base} value="s" isCompactVisible={false} />);
+  expect(screen.queryByLabelText(homeMessages.search.clear)).toBeNull();
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(input).not.toHaveAttribute('aria-activedescendant');
+  rerender(<HomeCompactSearch {...base} value="s" />);
+  expect(input).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.focus(input);
+  fireEvent.click(screen.getByText('Salsa'));
+  expect(base.navigation.goToStyle).toHaveBeenCalledWith(base.styles[0], 's', 'home_compact_autocomplete');
 });

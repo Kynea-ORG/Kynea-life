@@ -9,6 +9,7 @@ import { buildAlternates } from '@/lib/i18n/metadata';
 import { searchClassesWithAi } from '@/lib/ai/searchService';
 import { parseFilterParams } from '@/lib/ai/filterParams';
 import { findRelaxations } from '@/lib/ai/relaxations';
+import { slimHomeDanceStyle } from '@/lib/classes/homePayload';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import { buildStyleTranslationsMap } from '@/lib/i18n/catalog';
@@ -72,17 +73,29 @@ export default async function ResultadosPage({
   // r=1 → el usuario editó los chips: se respetan sus filtros y no se vuelve a llamar a Gemini
   const { filters, tags, refined } = parseFilterParams(params);
 
-  const [aiSearchResult, profiles, styleTranslations] = await Promise.all([
+  // Una promesa por ámbito y petición. Las señales de IA y el predictor
+  // comparten el catálogo global, los perfiles y las alternativas respetan city.
+  let catalog: ReturnType<typeof fetchPublishedClasses> | undefined;
+  const loadCatalog = () => (catalog ??= fetchPublishedClasses());
+  let localCatalog: ReturnType<typeof fetchPublishedClasses> | undefined;
+  const loadLocalCatalog = () => city ? (localCatalog ??= fetchPublishedClasses({ city })) : loadCatalog();
+
+  const [aiSearchResult, profiles, danceStyles, published] = await Promise.all([
     searchClassesWithAi(query, {
       city,
       userTimezone,
       locale,
       clientIp,
+      loadCatalog,
       refinement: refined ? { filters, tags } : undefined,
     }),
     searchProfilesByName(query),
-    fetchDanceStyles().then(buildStyleTranslationsMap).catch(() => ({})),
+    fetchDanceStyles().catch(() => []),
+    loadCatalog().catch(() => []),
   ]);
+  const styleTranslations = buildStyleTranslationsMap(danceStyles);
+  const activeNames = new Set(published.flatMap(cls => [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)]));
+  const searchStyles = danceStyles.filter(s => activeNames.has(s.name)).map(s => slimHomeDanceStyle(s, locale));
   const displayTitle = refined ? formatRefinedTitle(filters, tags, locale, styleTranslations) : query;
 
   // Si encontramos profesores o academias reales en la base de datos, la búsqueda
@@ -99,7 +112,7 @@ export default async function ResultadosPage({
   let teacherClasses: typeof aiSearchResult.classes = [];
   if (targetProfile) {
     try {
-      const allTeacherClasses = await fetchPublishedClasses({ city });
+      const allTeacherClasses = await loadLocalCatalog();
       teacherClasses = allTeacherClasses.filter(c => c.teacher?.id === targetProfile.id);
     } catch {
       teacherClasses = [];
@@ -131,7 +144,7 @@ export default async function ResultadosPage({
               search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, clientIp, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),
-        fetchPublishedClasses({ city })
+        loadLocalCatalog()
           .then(cs => computeCatalogSignals(cs).styles.slice(0, 6).map(s => s.name))
           .catch(() => [] as string[]),
       ])
@@ -158,6 +171,7 @@ export default async function ResultadosPage({
       <ResultadosClient
         query={query}
         displayTitle={displayTitle}
+        searchStyles={searchStyles}
         city={city}
         isOutOfDomain={isOutOfDomain}
         relaxations={relaxations}

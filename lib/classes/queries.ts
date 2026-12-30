@@ -43,12 +43,18 @@ function schedulesToTimeSlots(schedules: DbClassRow['class_schedules']): TimeSlo
   return Array.from(groups.values());
 }
 
+// M111: también las clases históricas sin principal deben conservar una URL
+// determinista independientemente del orden del embed de PostgREST.
+function canonicalStyle<T extends { style_id: number; is_main: boolean | null }>(rows: T[]) {
+  return rows.toSorted((a, b) => Number(b.is_main) - Number(a.is_main) || a.style_id - b.style_id)[0];
+}
+
 export function mapDbClassToType(
   row: DbClassRow,
   options?: { accessLink?: string | null }
 ): DanceClass {
   const stylesRows: DbClassStyle[] = row.class_styles ?? [];
-  const mainStyleRow = stylesRows.find((s) => s.is_main) ?? stylesRows[0];
+  const mainStyleRow = canonicalStyle(stylesRows.filter(s => s.dance_styles));
   const style: DanceStyle = mainStyleRow?.dance_styles?.name ?? '';
   const styleSlug = mainStyleRow?.dance_styles?.slug ?? '';
   const rawStyleTranslations = mainStyleRow?.dance_styles?.translations;
@@ -461,6 +467,7 @@ export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass
     updated_at: string | null;
     created_at: string | null;
     class_styles?: Array<{
+      style_id: number;
       is_main: boolean | null;
       dance_styles: { name: string | null; slug: string | null } | null;
     }> | null;
@@ -470,7 +477,7 @@ export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass
   for (let from = 0; ; from += SITEMAP_PAGE_SIZE) {
     const { data, error } = await supabase
       .from('classes')
-      .select('id, slug, type, end_date, updated_at, created_at, class_styles(is_main, dance_styles(name, slug))')
+      .select('id, slug, type, end_date, updated_at, created_at, class_styles(style_id, is_main, dance_styles(name, slug))')
       .eq('status', 'published')
       .order('published_at', { ascending: false })
       .order('id', { ascending: true })
@@ -485,7 +492,7 @@ export async function fetchAllPublishedClassesForSitemap(): Promise<SitemapClass
   }
   return rows.map(row => {
     const styles = (row.class_styles ?? []).filter(s => Boolean(s.dance_styles));
-    const main = styles.find(s => s.is_main) ?? styles[0];
+    const main = canonicalStyle(styles);
     const secondaryStyles: DanceStyleRef[] = styles
       .filter(s => s !== main && s.dance_styles?.name && s.dance_styles?.slug)
       .map(s => ({ name: s.dance_styles!.name!, slug: s.dance_styles!.slug! }));

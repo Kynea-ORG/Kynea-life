@@ -16,28 +16,21 @@ import { useAdsConfig } from '@/lib/ads/client-context';
 import ClassCard from '@/components/ClassCard';
 import { TopAnnouncementRibbon, BottomSignupRibbon } from '@/components/HomeRibbons';
 import { translateStyleName } from '@/lib/i18n/catalog';
-import { createClient } from '@/lib/supabase/client';
+import { useSearchCombobox } from '@/components/search/SearchSuggestionsDropdown';
+import { useDesktopSearch } from '@/lib/hooks/useDesktopSearch';
+import { beginSearch, suggestionNavigation } from '@/lib/search/suggestionNavigation';
 import HomeCompactSearch from '@/components/home/HomeCompactSearch';
 import HomeFeatureCards from '@/components/home/HomeFeatureCards';
 import type { BlogHighlight } from '@/lib/blog/highlight';
-import { trackAuthCtaClick, trackSearch, trackSelectProfile, trackRecentSearchAdded, trackRecentSearchClicked } from '@/lib/analytics';
+import { trackAuthCtaClick, trackSelectProfile, trackRecentSearchAdded, trackRecentSearchClicked } from '@/lib/analytics';
 import { recordRecentSearch, getRecentSearches, type RecentSearch } from '@/lib/recentSearches';
 import { resolveSearch } from '@/lib/search/resolveSearch';
-import { startRouteProgress } from '@/lib/navigation/progress';
 import type { AiSuggestions } from '@/lib/search/catalogSignals';
 import { useDelayedUnmount } from '@/lib/hooks/useDelayedUnmount';
 import { useRotatingPlaceholder } from '@/lib/hooks/useRotatingPlaceholder';
 import { FALLBACK_CATEGORY_IMAGES, CATEGORY_GRADIENTS } from '@/lib/catalog/styleImages';
 import type { DanceClass, DanceStyle, Teacher, DbDanceStyle, StyleTranslations } from '@/lib/types';
 import type { HomeStats } from '@/lib/stats/queries';
-
-export type SearchClass   = { id: string; slug: string; title: string; type: string; class_styles: { is_main: boolean; dance_styles: { name: string; slug: string; translations?: StyleTranslations | null } | null }[] | null };
-export type SearchProfile = { id: string; slug: string; name: string; role: string; photo_url: string | null };
-
-export function getMainStyle(cls: SearchClass) {
-  const styleRow = cls.class_styles?.find(s => s.is_main) ?? cls.class_styles?.[0];
-  return styleRow?.dance_styles ?? null;
-}
 
 // Estilo compartido por los dos campos-botón del buscador mobile (F1).
 const MOBILE_SEARCH_TRIGGER_CLASS = 'w-full flex items-center gap-3 border border-neutral-200 rounded-2xl px-4 py-3 text-left cursor-pointer transition-[background-color,border-color,transform] duration-150 hover:border-neutral-300 active:scale-[0.98] active:bg-primary-bg active:border-primary/30';
@@ -182,7 +175,6 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
   ], [t]);
   const router = useRouter();
   const [query, setQuery]         = useState('');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
   // Solo mientras navigateSearch() espera a resolveSearch() (un round-trip
   // corto a profiles) — evita un doble submit mientras decide a dónde ir.
   const [isResolvingSearch, setIsResolvingSearch] = useState(false);
@@ -218,12 +210,6 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     return () => clearTimeout(timer);
   }, []);
 
-  const isPlaceholderPaused = !isRotatingReady || isSearchFocused || query.trim().length > 0 || mobileSearch !== null;
-  const rotatingPlaceholder = useRotatingPlaceholder(
-    isAiMode ? aiPlaceholders : classicPlaceholders,
-    isPlaceholderPaused
-  );
-
   // Home category strip: estilos destacados desde BD (ya vienen ordenados
   // alfabéticamente por nombre). Fallback a los primeros 9 si ninguno está marcado.
   const displayedCategories = useMemo(() => {
@@ -239,113 +225,42 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     Promise.resolve().then(() => setRecentSearches(getRecentSearches()));
   }, []);
 
-  // ── Search autocomplete ──
-  const [suggestions, setSuggestions]       = useState<{ classes: SearchClass[]; profiles: SearchProfile[] }>({ classes: [], profiles: [] });
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [isSearching, setIsSearching]       = useState(false);
-  const [activeOptionIndex, setActiveOptionIndex] = useState(-1);
+  const isDesktop = useDesktopSearch();
   const searchRef = useRef<HTMLDivElement>(null);
-
   // Desktop: cuando el buscador del hero sale por arriba de la pantalla, el
   // Header pasa a barra blanca fija con una versión compacta del buscador.
   // El margen de -64px es la altura del Header: se activa justo cuando el
   // buscador queda detrás de él. En mobile el hero está oculto (display:none),
   // su top es 0 y nunca se activa.
-  const heroSearchRef = useRef<HTMLDivElement>(null);
   const [heroSearchOut, setHeroSearchOut] = useState(false);
   useEffect(() => {
-    const el = heroSearchRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const el = searchRef.current;
+    if (!isDesktop || !el || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      ([entry]) => setHeroSearchOut(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      ([entry]) => setHeroSearchOut(!entry.isIntersecting && entry.boundingClientRect.top < 64 && entry.boundingClientRect.height > 0),
       { rootMargin: '-64px 0px 0px 0px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-
-  const activeSuggestions = !isAiMode && query.trim().length >= 2 ? suggestions : { classes: [] as SearchClass[], profiles: [] as SearchProfile[] };
+  }, [isDesktop]);
 
   // ── Ciudad (segundo campo del buscador) — filtro cliente sobre
   // stats.cityNames (ya viene de fetchHomeStats), sin query nueva.
   const [city, setCity] = useState('');
 
-
+  if (isDesktop && mobileSearch) setMobileSearch(null);
+  if (!isDesktop && heroSearchOut) setHeroSearchOut(false);
 
   // Bloqueo de scroll en body mientras el overlay mobile esté abierto
   useEffect(() => {
-    if (mobileSearch) {
+    if (mobileSearch && !isDesktop) {
       const prevOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = prevOverflow;
       };
     }
-  }, [mobileSearch]);
-
-  useEffect(() => {
-    if (isAiMode) return;
-
-    const q = query.trim();
-    if (q.length < 2) return;
-
-    let active = true;
-    const safeQ = q.replace(/[,()%_\\]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (safeQ.length < 2) return;
-
-    const timer = setTimeout(async () => {
-      setIsSearching(true);
-      try {
-        const supabase = createClient();
-        const [{ data: classes }, { data: profiles }] = await Promise.all([
-          supabase
-            .from('classes')
-            .select('id, slug, title, type, class_styles(is_main, dance_styles(name, slug, translations))')
-            .eq('status', 'published')
-            .or('end_date.is.null,end_date.gte.today')
-            .ilike('title', `%${safeQ}%`)
-            .limit(4),
-          supabase
-            .from('public_profiles')
-            .select('id, slug, name, role, photo_url')
-            .in('role', ['profesor', 'academia'])
-            .ilike('name', `%${safeQ}%`)
-            .limit(3),
-        ]);
-        if (active) {
-          setSuggestions({
-            classes: (classes as unknown as SearchClass[]) ?? [],
-            profiles: profiles ?? [],
-          });
-          setShowSuggestions(true);
-        }
-      } catch {
-        if (active) {
-          setSuggestions({ classes: [], profiles: [] });
-        }
-      } finally {
-        if (active) {
-          setIsSearching(false);
-        }
-      }
-    }, 300);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, isAiMode]);
-
-  useEffect(() => {
-    function onClickOutside(e: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setShowSuggestions(false);
-        setActiveOptionIndex(-1);
-      }
-    }
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
-  }, []);
+  }, [mobileSearch, isDesktop]);
 
   // ── Teachers carousel ──
   const teachersScrollRef = useRef<HTMLDivElement>(null);
@@ -355,7 +270,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
   const carouselRef = useRef<HTMLDivElement>(null);
   const carouselPausedRef = useRef(false);
   const mobileSearchRef = useRef(mobileSearch);
-  mobileSearchRef.current = mobileSearch;
+  useEffect(() => { mobileSearchRef.current = mobileSearch; }, [mobileSearch]);
   useEffect(() => {
     const el = carouselRef.current;
     if (!el) return;
@@ -376,11 +291,6 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     };
   }, []);
 
-  const numClasses = activeSuggestions.classes.length;
-  const numProfiles = activeSuggestions.profiles.length;
-  const hasSuggestions = numClasses > 0 || numProfiles > 0;
-  const totalSearchOptions = hasSuggestions ? numClasses + numProfiles + 1 : 0;
-
   // Confirmar la búsqueda (botón "Buscar" / Enter sin sugerencia resaltada)
   // — a diferencia de clickear una sugerencia del dropdown, acá no sabemos
   // de antemano a qué apunta el texto. Antes, esto SIEMPRE mandaba a
@@ -389,21 +299,20 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
   // "0 clases" aunque el dropdown ya lo había encontrado segundos antes.
   // resolveSearch decide el destino real; ver lib/search/resolveSearch.ts.
   const navigateSearch = async (overrideQuery?: string | React.MouseEvent | React.FormEvent) => {
+    if (isLoading) return;
     const rawQuery = typeof overrideQuery === 'string' ? overrideQuery : query;
     const trimmedQuery = rawQuery.trim();
     const trimmedCity = city.trim();
     if (typeof overrideQuery === 'string') {
       setQuery(overrideQuery);
     }
-    if (trimmedQuery || trimmedCity) trackSearch({ searchTerm: trimmedQuery, city: trimmedCity });
-    setShowSuggestions(false);
-    setActiveOptionIndex(-1);
+    beginSearch(trimmedQuery, trimmedCity);
+    hero.close();
     setMobileSearch(null);
 
     if (!trimmedQuery) {
       const params = new URLSearchParams();
       if (trimmedCity) params.set('city', trimmedCity);
-      startRouteProgress();
       startTransition(() => {
         router.push(`/clases${params.size ? `?${params.toString()}` : ''}`);
       });
@@ -435,7 +344,6 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         recordRecentSearch({ query: trimmedQuery, href, resultLabel: resolution.styleName });
         trackRecentSearchAdded({ query: trimmedQuery, classId: '', classStyle: resolution.styleName });
       }
-      startRouteProgress();
       startTransition(() => {
         router.push(href);
       });
@@ -446,7 +354,6 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
       const href = resolution.role === 'academia' ? `/academias/${resolution.slug}` : `/profesores/${resolution.slug}`;
       recordRecentSearch({ query: trimmedQuery, href, resultLabel: resolution.name });
       trackRecentSearchAdded({ query: trimmedQuery, classId: '', classStyle: '' });
-      startRouteProgress();
       startTransition(() => {
         router.push(href);
       });
@@ -466,88 +373,27 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     });
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    navigateSearch();
-  };
-
-  const handleQueryKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (isAiMode) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        navigateSearch();
-      }
-      return;
-    }
-
-    if (!showSuggestions && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      setShowSuggestions(true);
-      return;
-    }
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (totalSearchOptions > 0) {
-        setActiveOptionIndex(prev => (prev + 1) % totalSearchOptions);
-      }
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (totalSearchOptions > 0) {
-        setActiveOptionIndex(prev => (prev <= 0 ? totalSearchOptions - 1 : prev - 1));
-      }
-    } else if (e.key === 'Escape') {
-      setShowSuggestions(false);
-      setActiveOptionIndex(-1);
-    } else if (e.key === 'Enter') {
-      if (showSuggestions && activeOptionIndex >= 0) {
-        e.preventDefault();
-        if (activeOptionIndex < numClasses) {
-          goToClass(activeSuggestions.classes[activeOptionIndex]);
-        } else if (activeOptionIndex < numClasses + numProfiles) {
-          goToProfile(activeSuggestions.profiles[activeOptionIndex - numClasses]);
-        } else {
-          navigateSearch();
-        }
-      }
-    }
-  };
-
-  // Compartidos entre el dropdown desktop y el overlay mobile (G2): cierran
-  // ambas UIs de búsqueda además de navegar.
-  function goToClass(cls: SearchClass) {
-    const mainStyle = getMainStyle(cls);
-    const categorySlug = mainStyle?.slug || 'clase';
-    const trimmedQuery = query.trim();
-    const href = `/${categorySlug}/${cls.type}/${cls.slug}`;
-    if (trimmedQuery) {
-      recordRecentSearch({ query: trimmedQuery, href, resultLabel: cls.title });
-      trackRecentSearchAdded({ query: trimmedQuery, classId: cls.id, classStyle: mainStyle?.name ?? '' });
-    }
-    router.push(href);
-    setShowSuggestions(false);
-    setActiveOptionIndex(-1);
+  const navigation = suggestionNavigation(href => {
     setMobileSearch(null);
-  }
-  function goToProfile(p: SearchProfile) {
-    trackSelectProfile({
-      role: p.role === 'academia' ? 'academia' : 'profesor',
-      profileId: p.id, profileName: p.name, listName: 'home_search_autocomplete',
-    });
-    const trimmedQuery = query.trim();
-    const href = p.role === 'academia' ? `/academias/${p.slug}` : `/profesores/${p.slug}`;
-    if (trimmedQuery) {
-      recordRecentSearch({ query: trimmedQuery, href, resultLabel: p.name });
-      trackRecentSearchAdded({ query: trimmedQuery, classId: '', classStyle: '' });
-    }
-    router.push(href);
-    setShowSuggestions(false);
-    setActiveOptionIndex(-1);
-    setMobileSearch(null);
-  }
+    startTransition(() => router.push(href));
+  });
+  const desktopNavigation = isAiMode ? navigation : {
+    ...navigation, goToStyle: (style: { name: string }) => pickStyle(style.name),
+  };
+  const hero = useSearchCombobox({
+    instanceId: 'hero', query, styles: danceStylesWithClasses, navigation: desktopNavigation,
+    enabled: isDesktop && !heroSearchOut && !isLoading,
+    onChange: setQuery, onSubmit: navigateSearch,
+  });
+
+  const isPlaceholderPaused = !isRotatingReady || hero.focused || query.trim().length > 0 || mobileSearch !== null;
+  const rotatingPlaceholder = useRotatingPlaceholder(
+    isAiMode ? aiPlaceholders : classicPlaceholders,
+    isPlaceholderPaused
+  );
+
   function pickStyle(name: string) {
     setQuery(name);
-    setShowSuggestions(false);
-    setActiveOptionIndex(-1);
     setMobileSearch(null);
   }
   function pickCity(name: string) {
@@ -582,9 +428,13 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
         <Header
           transparent
           homeNav
-          compact={heroSearchOut}
-          compactSearch={
+          initialHomeGuest={userRole === null}
+          compact={isDesktop && heroSearchOut}
+          compactSearch={isDesktop &&
             <HomeCompactSearch
+              isCompactVisible={heroSearchOut}
+              styles={danceStylesWithClasses}
+              navigation={desktopNavigation}
               value={query}
               onChange={setQuery}
               onSubmit={navigateSearch}
@@ -604,8 +454,8 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
           </p>
         </div>
 
-        <div ref={heroSearchRef} className="relative z-20 max-w-[880px] mx-auto px-6">
-          <div className="relative group">
+        <div className="relative z-20 max-w-[880px] mx-auto px-6">
+          <div ref={searchRef} className="relative group">
             <div
               aria-hidden="true"
               className="absolute -inset-[3.5px] rounded-[30px] ai-border-gradient animate-ai-shimmer blur-lg opacity-75 pointer-events-none"
@@ -618,7 +468,8 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 </div>
               )}
               <form
-                onSubmit={handleSearch}
+                role="search"
+                onSubmit={hero.submit}
                 className="w-full bg-white rounded-[23.5px] p-2 flex items-center gap-3 transition-all relative"
               >
                 <div className="pl-3.5 shrink-0">
@@ -632,21 +483,19 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                   <input
                     type="text"
                     disabled={isLoading}
-                    placeholder={isSearchFocused ? '' : rotatingPlaceholder}
+                    placeholder={hero.focused ? '' : rotatingPlaceholder}
                     value={query}
-                    onChange={e => { setQuery(e.target.value); setActiveOptionIndex(-1); }}
-                    onFocus={() => setIsSearchFocused(true)}
-                    onBlur={() => setIsSearchFocused(false)}
-                    onKeyDown={handleQueryKeyDown}
+                    aria-label={t('search.ariaInput')}
+                    {...hero.inputProps}
                     className="w-full text-[15px] md:text-[16px] placeholder:text-[13.5px] md:placeholder:text-[15px] font-normal leading-[22px] text-neutral-900 placeholder:text-neutral-400 outline-none bg-transparent truncate mt-0.5 disabled:cursor-wait"
                   />
                 </div>
 
-                {query.length > 0 && !isSearching && !isLoading && (
+                {query.length > 0 && !isLoading && (
                   <button
                     type="button"
                     tabIndex={-1}
-                    onClick={() => { setQuery(''); setActiveOptionIndex(-1); }}
+                    onClick={hero.clear}
                     aria-label={t('search.clear')}
                     className="text-neutral-400 hover:text-neutral-600 p-1.5 rounded-full transition-colors shrink-0"
                   >
@@ -664,6 +513,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                 </button>
               </form>
             </div>
+            {hero.dropdown}
           </div>
 
           {/* Sugerencias rápidas: Línea 1 (encabezado) / Línea 2 (frases) */}
@@ -682,12 +532,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
                     disabled={isLoading}
                     onClick={() => {
                       setActivePrompt(prompt);
-                      setQuery(prompt);
-                      trackSearch({ searchTerm: prompt, city: '' });
-                      const params = new URLSearchParams({ q: prompt });
-                      startTransition(() => {
-                        router.push(`/resultados?${params.toString()}`);
-                      });
+                      navigateSearch(prompt);
                     }}
                     className={`shrink-0 backdrop-blur-md border shadow-xs rounded-full px-3.5 py-1.5 transition-all text-[12.5px] font-medium cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 disabled:cursor-wait ${
                       effectivePrompt === prompt
@@ -716,7 +561,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
       {/* ── HERO — mobile (F1) ── */}
       <div className="md:hidden bg-white">
-        <Header transparent homeNav />
+        <Header transparent homeNav initialHomeGuest={userRole === null} />
 
         <div className="relative overflow-hidden pb-7 min-h-[380px]">
           <picture className="absolute inset-0 w-full h-full">
@@ -817,8 +662,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
             navigateSearch(finalQuery);
           }}
           pickStyle={pickStyle}
-          goToClass={goToClass}
-          goToProfile={goToProfile}
+          {...navigation}
           rotatingPlaceholder={rotatingPlaceholder}
         />
       )}

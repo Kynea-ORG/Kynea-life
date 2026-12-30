@@ -1,4 +1,15 @@
 {
+  "searchPredict": {
+    "listboxAria": "Search suggestions",
+    "stylesHeading": "Styles",
+    "classesHeading": "Classes",
+    "teachersHeading": "Teachers and academies",
+    "roleTeacher": "Teacher",
+    "roleAcademy": "Academy",
+    "searching": "Searching…",
+    "noMatches": "No matches",
+    "seeAllResults": "See all results for “{query}”"
+  },
   "brand": "Kynea",
   "tagline": "The first all-in-one dance platform in Latin America.",
   "meta": {
