@@ -63,7 +63,7 @@ export interface ClassValidationInput {
 // ─── Error envelope (shared by validation + publish gating + image upload) ────
 
 export type PublishErrorPayload = {
-  code: 'VALIDATION' | 'MISSING_CONTACT_CHANNEL' | 'INVALID_IMAGE' | 'ACADEMIA_NOT_APPROVED';
+  code: 'VALIDATION' | 'MISSING_CONTACT_CHANNEL' | 'WHATSAPP_HIDDEN' | 'INVALID_IMAGE' | 'ACADEMIA_NOT_APPROVED';
   // NOTE: 'INVALID_IMAGE' is used by imageActions.ts's uploadClassImage
   message: string;
   errors?: FieldError[];
@@ -176,7 +176,7 @@ export function validateForPublish(input: ClassValidationInput, options: Validat
       }
     }
     for (const slot of slots) {
-      if (slot.startTime && slot.endTime && slot.endTime <= slot.startTime) {
+      if (slot.startTime && slot.endTime && slot.endTime.slice(0, 5) === slot.startTime.slice(0, 5)) {
         errors.push({ field: 'schedule', message: err('scheduleEndAfterStart') });
       }
     }

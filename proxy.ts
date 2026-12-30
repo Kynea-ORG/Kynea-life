@@ -241,23 +241,80 @@ export async function proxy(request: NextRequest) {
     return applyCookies(redirectRes, supabaseCookies);
   }
 
-  // Enforce onboarding: authenticated users who haven't completed it can only access
-  // the public home page, auth flows, and the onboarding itself.
-  // onboarding_done is stored in user_metadata (set after finishing onboarding or
-  // immediately for alumnos who don't need it) — no extra DB query needed.
-  if (user && user.user_metadata?.onboarding_done !== true) {
+  // Enforce onboarding & required WhatsApp for authenticated users.
+  // Public home, auth flows, legal pages, and onboarding itself remain accessible.
+  if (user) {
     const ONBOARDING_FREE = [
       '/onboarding', '/auth', '/login', '/registro', '/unete', '/profesores/unete', '/academias',
       '/confirmar-email', '/completar-registro', '/reset-password',
-      '/terminos', '/_next',
+      '/terminos', '/privacidad', '/_next',
     ];
     const isAllowed =
       pathWithoutLocale === '/' ||
       ONBOARDING_FREE.some(p => pathWithoutLocale.startsWith(p));
+
     if (!isAllowed) {
-      const redirectRes = NextResponse.redirect(new URL(localizePath('/onboarding', activeLocale), request.url));
-      copyResponseCookies(intlResponse, redirectRes);
-      return applyCookies(redirectRes, supabaseCookies);
+      const onboardingDone = user.user_metadata?.onboarding_done === true;
+      const whatsappCompleted = user.user_metadata?.whatsapp_completed === true;
+
+      // Only query `profiles` when user_metadata has not yet confirmed onboarding + WhatsApp.
+      if ((!onboardingDone || !whatsappCompleted) && typeof supabase.from === 'function') {
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('whatsapp, is_admin')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const isAdmin = !profileError && profile?.is_admin === true;
+        const hasWhatsapp = !profileError && Boolean(profile?.whatsapp && profile.whatsapp.trim());
+
+        // Admins are exempt from both onboarding_done and mandatory WhatsApp gates.
+        if (isAdmin) {
+          if (typeof supabase.auth.updateUser === 'function') {
+            try {
+              await supabase.auth.updateUser({
+                data: { onboarding_done: true, whatsapp_completed: true },
+              });
+            } catch {
+              // Best-effort metadata sync so subsequent requests skip the DB query.
+            }
+          }
+        } else if (!onboardingDone) {
+          const redirectRes = NextResponse.redirect(
+            new URL(localizePath('/onboarding', activeLocale), request.url),
+          );
+          copyResponseCookies(intlResponse, redirectRes);
+          return applyCookies(redirectRes, supabaseCookies);
+        } else if (!profileError && profile) {
+          if (hasWhatsapp) {
+            // Existing user who already has profiles.whatsapp but lacks metadata flag:
+            // sync user_metadata once so future navigations avoid querying profiles.
+            if (typeof supabase.auth.updateUser === 'function') {
+              try {
+                await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
+              } catch {
+                // Best-effort metadata sync
+              }
+            }
+          } else {
+            const onboardingUrl = new URL(localizePath('/onboarding', activeLocale), request.url);
+            onboardingUrl.searchParams.set('complete', 'whatsapp');
+            const originalTarget = `${pathWithoutLocale}${request.nextUrl.search}`;
+            if (originalTarget && originalTarget !== '/') {
+              onboardingUrl.searchParams.set('redirect', originalTarget);
+            }
+            const redirectRes = NextResponse.redirect(onboardingUrl);
+            copyResponseCookies(intlResponse, redirectRes);
+            return applyCookies(redirectRes, supabaseCookies);
+          }
+        }
+      } else if (!onboardingDone) {
+        const redirectRes = NextResponse.redirect(
+          new URL(localizePath('/onboarding', activeLocale), request.url),
+        );
+        copyResponseCookies(intlResponse, redirectRes);
+        return applyCookies(redirectRes, supabaseCookies);
+      }
     }
   }
 

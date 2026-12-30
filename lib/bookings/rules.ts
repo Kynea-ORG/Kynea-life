@@ -9,6 +9,7 @@ export type Bookability =
 interface BookableSlot {
   days?: string[];
   startTime?: string;
+  endTime?: string;
 }
 
 interface BookableClass {
@@ -48,7 +49,7 @@ export function getBookability(cls: BookableClass, now = new Date()): Bookabilit
   if (cls.externalOrganizer) return { bookable: false, reason: 'external' };
   if (cls.status !== 'published') return { bookable: false, reason: 'unpublished' };
   const todayLima = getTodayLima(now);
-  if (isClassExpired(cls, todayLima)) return { bookable: false, reason: 'expired' };
+  if (isClassExpired(cls, todayLima, now)) return { bookable: false, reason: 'expired' };
   if (cls.bookingMode === 'class' && cls.startDate) {
     const startTime = initialClassStartTime(cls.timeSlots, cls.startDate);
     if (hasStartPassedLima(cls.startDate, startTime, now)) {

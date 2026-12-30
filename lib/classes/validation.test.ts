@@ -135,16 +135,36 @@ describe('validateForPublish — schedule', () => {
     expect(result.errors.some(e => e.field === 'schedule')).toBe(false);
   });
 
-  it('rejects endTime not later than startTime', () => {
+  it('accepts overnight slots crossing midnight (endTime < startTime)', () => {
     const result = validateForPublish(
-      validInput({ slots: [{ days: ['Lunes'], startTime: '19:00', endTime: '18:00' }] })
+      validInput({ slots: [{ days: ['Viernes'], startTime: '22:00', endTime: '03:00' }] })
     );
-    expect(result.errors.some(e => e.field === 'schedule')).toBe(true);
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('accepts overnight slots when editing an existing class (isEdit: true)', () => {
+    const result = validateForPublish(
+      validInput({ recurrence: 'unica', slots: [{ days: [], startTime: '22:00', endTime: '03:00' }] }),
+      { isEdit: true }
+    );
+    expect(result.ok).toBe(true);
   });
 
   it('rejects endTime equal to startTime', () => {
     const result = validateForPublish(
       validInput({ slots: [{ days: ['Lunes'], startTime: '19:00', endTime: '19:00' }] })
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContainEqual({
+      field: 'schedule',
+      message: 'La hora de fin debe ser distinta a la hora de inicio.',
+    });
+  });
+
+  it('rejects endTime equal to startTime even with seconds suffix', () => {
+    const result = validateForPublish(
+      validInput({ slots: [{ days: ['Lunes'], startTime: '22:00:00', endTime: '22:00' }] })
     );
     expect(result.errors.some(e => e.field === 'schedule')).toBe(true);
   });

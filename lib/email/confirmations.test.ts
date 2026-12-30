@@ -202,4 +202,24 @@ describe('processPendingConfirmations', () => {
     expect(items.find(i => i.bookingId === 'b1')?.studentWhatsapp).toBeUndefined();
     expect(items.find(i => i.bookingId === 'b2')?.studentWhatsapp).toBe('+51 900 333 444');
   });
+
+  it('calcula post_class con +1 día para eventos de madrugada (22:00 → 03:00)', async () => {
+    // Evento 2026-11-20 22:00 → 2026-11-21 03:00 Lima (= 08:00Z).
+    // A las 2026-11-20 18:00 Lima (antes de empezar) NO debe disparar post_class;
+    // a las 2026-11-21 15:00 Lima (12h tras las 03:00) SÍ debe disparar post_class.
+    const row = {
+      id: 'b-night', user_id: 'u1', class_id: 'c1', session_id: 's-night', seats: 1, price_amount: 40, currency: 'PEN',
+      student_note: null, student_whatsapp: null, student_instagram: null,
+      class: { id: 'c1', title: 'Social Nocturno', modality: 'Presencial', start_date: '2026-11-20', end_date: '2026-11-20', teacher_id: 't1', reminder_hours_before: 2, class_schedules: [] },
+      session: { id: 's-night', session_date: '2026-11-20', start_time: '22:00:00', end_time: '03:00:00' },
+    };
+
+    const beforeEvent = new Date('2026-11-20T23:00:00Z'); // 18:00 Lima (4h antes de 22:00)
+    const resBefore = await processPendingConfirmations(makeAdmin({ pendingRows: [row] }), beforeEvent);
+    expect(resBefore.postReminders).toBe(0);
+
+    const after12h = new Date('2026-11-21T20:00:00Z'); // 15:00 Lima (12h tras 03:00 del 21)
+    const resAfter = await processPendingConfirmations(makeAdmin({ pendingRows: [row] }), after12h);
+    expect(resAfter.postReminders).toBe(1);
+  });
 });

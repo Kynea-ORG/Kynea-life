@@ -48,6 +48,10 @@
     "titleWithDate": "Esta aula terminou em {date}",
     "description": "As datas programadas para este workshop ou curso já foram concluídas. Você pode entrar em contato diretamente com o professor para próximas edições ou explorar aulas semelhantes."
   },
+  "similar": {
+    "title": "Aulas ativas similares",
+    "subtitle": "Explore aulas ativas deste estilo ou região."
+  },
   "header": {
     "by": "por",
     "levelPrefix": "Nível {level}",

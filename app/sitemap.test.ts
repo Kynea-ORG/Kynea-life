@@ -17,13 +17,26 @@ describe('sitemap()', () => {
     const mockClass = {
       id: 'cls-1',
       slug: 'salsa-basica-miraflores',
+      type: 'taller',
       style: 'Salsa',
+      styleSlug: 'salsa',
       secondaryStyles: [{ name: 'Bachata', slug: 'bachata' }],
       publishedAt: '2026-10-01T00:00:00Z',
       createdAt: '2026-10-01T00:00:00Z',
     } as unknown as DanceClass;
 
     vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockClass]);
+    vi.spyOn(classesQueries, 'fetchAllPublishedClassesForSitemap').mockResolvedValue([
+      {
+        id: 'cls-1',
+        slug: 'salsa-basica-miraflores',
+        type: 'taller',
+        style: 'Salsa',
+        styleSlug: 'salsa',
+        secondaryStyles: [{ name: 'Bachata', slug: 'bachata' }],
+        updatedAt: '2026-10-01T00:00:00Z',
+      },
+    ]);
 
     vi.spyOn(profilesQueries, 'fetchFeaturedProfiles').mockImplementation(async (role) => {
       if (role === 'profesor') {
@@ -111,5 +124,57 @@ describe('sitemap()', () => {
       es: 'https://www.kynea.dance/blog/guia-salsa-lima',
       'x-default': 'https://www.kynea.dance/blog/guia-salsa-lima',
     });
+  });
+
+  it('incluye clases finalizadas con menor prioridad y calcula categorías solo con clases activas', async () => {
+    const activeClass = {
+      id: 'cls-active',
+      slug: 'salsa-activa',
+      type: 'taller' as const,
+      style: 'Salsa',
+      styleSlug: 'salsa',
+      endDate: '2099-12-31',
+      updatedAt: '2026-10-01T00:00:00Z',
+    };
+    const expiredClass = {
+      id: 'cls-expired',
+      slug: 'tango-finalizado',
+      type: 'taller' as const,
+      style: 'Tango',
+      styleSlug: 'tango',
+      endDate: '2020-01-10',
+      updatedAt: '2020-01-10T00:00:00Z',
+    };
+
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([
+      activeClass as unknown as DanceClass,
+    ]);
+    vi.spyOn(classesQueries, 'fetchAllPublishedClassesForSitemap').mockResolvedValue([
+      activeClass,
+      expiredClass,
+    ]);
+    vi.spyOn(profilesQueries, 'fetchFeaturedProfiles').mockResolvedValue([]);
+    vi.spyOn(blogQueries, 'fetchPublishedPosts').mockResolvedValue([]);
+    vi.spyOn(catalogQueries, 'fetchDanceStyles').mockResolvedValue([
+      { id: 1, name: 'Salsa', slug: 'salsa', emoji: '💃' },
+      { id: 2, name: 'Tango', slug: 'tango', emoji: '🕺' },
+    ]);
+
+    const entries = await sitemap();
+
+    const activeEntry = entries.find(e => e.url === 'https://www.kynea.dance/salsa/taller/salsa-activa');
+    const expiredEntry = entries.find(e => e.url === 'https://www.kynea.dance/tango/taller/tango-finalizado');
+    expect(activeEntry?.priority).toBe(0.7);
+    expect(expiredEntry?.priority).toBe(0.4);
+    expect(expiredEntry?.lastModified).toBe('2020-01-10T00:00:00Z');
+    expect(expiredEntry?.alternates?.languages).toEqual({
+      es: 'https://www.kynea.dance/tango/taller/tango-finalizado',
+      en: 'https://www.kynea.dance/en/tango/taller/tango-finalizado',
+      pt: 'https://www.kynea.dance/pt/tango/taller/tango-finalizado',
+      'x-default': 'https://www.kynea.dance/tango/taller/tango-finalizado',
+    });
+
+    expect(entries.find(e => e.url === 'https://www.kynea.dance/categorias/salsa')).toBeDefined();
+    expect(entries.find(e => e.url.includes('/categorias/tango'))).toBeUndefined();
   });
 });

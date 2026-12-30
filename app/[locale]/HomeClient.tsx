@@ -420,7 +420,7 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
     }
 
     setIsResolvingSearch(true);
-    const resolution = await resolveSearch(trimmedQuery, danceStyles).catch(
+    const resolution = await resolveSearch(trimmedQuery).catch(
       () => ({ type: 'ambiguous' as const })
     );
 
@@ -985,7 +985,12 @@ export default function HomeClient({ recommendedClasses, featuredCategories, ini
 
       {/* ── CATEGORÍAS DESTACADAS (Heels, Contemporáneo, …) ── */}
       {featuredCategories.map((cat, i) => (
-        <FeaturedCategoryRow key={`${cat.style}-${i}`} style={cat.style} classes={cat.classes} />
+        <FeaturedCategoryRow
+          key={`${cat.style}-${i}`}
+          style={cat.style}
+          styleTranslations={cat.styleTranslations}
+          classes={cat.classes}
+        />
       ))}
 
       {/* ── ACADEMIAS ── */}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   addDays, daysUntil, countdownLabel, classTimingLabel, cancellationDeadline, canStillCancel,
   googleCalendarUrl, buildIcs, formatLongDate, pickInitialSchedule, hasStartPassedLima, formatDeadlineLima,
-  BOOKING_AUTO_CLOSE_HOURS, autoCloseCountdown, limaToDate,
+  BOOKING_AUTO_CLOSE_HOURS, autoCloseCountdown, limaToDate, hasClassEndedLima,
 } from './dates';
 
 describe('addDays', () => {
@@ -93,6 +93,24 @@ describe('calendario', () => {
     const ics = buildIcs({ ...ev, location: 'Av. 1, piso 2; Lima', details: 'a\nb' }, 'x');
     expect(ics).toContain('LOCATION:Av. 1\\, piso 2\\; Lima');
     expect(ics).toContain('DESCRIPTION:a\\nb');
+  });
+
+  it('usa +1 día en Google Calendar y .ics cuando cruza la medianoche (22:00 → 03:00)', () => {
+    const overnight = {
+      ...ev,
+      title: 'Social de salsa',
+      date: '2026-11-30',
+      startTime: '22:00',
+      endTime: '03:00',
+    };
+    const url = new URL(googleCalendarUrl(overnight));
+    expect(url.searchParams.get('dates')).toBe('20261130T220000/20261201T030000');
+
+    const ics = buildIcs(overnight, 'night');
+    // 2026-11-30 22:00 Lima = 2026-12-01T03:00:00Z
+    // 2026-12-01 03:00 Lima = 2026-12-01T08:00:00Z (5 horas después)
+    expect(ics).toContain('DTSTART:20261201T030000Z');
+    expect(ics).toContain('DTEND:20261201T080000Z');
   });
 });
 
@@ -186,5 +204,22 @@ describe('autoCloseCountdown', () => {
       shortLabel: '30 min',
       urgent: true,
     });
+  });
+});
+
+describe('hasClassEndedLima', () => {
+  it('mantiene activo un evento con cruce de medianoche (22:00-03:00) entre 00:00 y 02:59 Lima del día siguiente', () => {
+    // Sábado 2026-11-21 22:00 -> Domingo 2026-11-22 03:00 Lima
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-21', limaToDate('2026-11-21', '23:30'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '00:00'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '02:59'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-22', limaToDate('2026-11-22', '03:00'))).toBe(true);
+    expect(hasClassEndedLima('2026-11-21', '03:00', '22:00', '2026-11-23', limaToDate('2026-11-23', '00:00'))).toBe(true);
+  });
+
+  it('corta en endTime para eventos del mismo día sin cruce de medianoche', () => {
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-21', limaToDate('2026-11-21', '20:29'))).toBe(false);
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-21', limaToDate('2026-11-21', '20:30'))).toBe(true);
+    expect(hasClassEndedLima('2026-11-21', '20:30', '19:00', '2026-11-22', limaToDate('2026-11-22', '00:00'))).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
-import { fetchClassBySlugOrId } from '@/lib/classes/queries';
+import { fetchClassBySlugOrId, fetchSimilarActiveClasses } from '@/lib/classes/queries';
 import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { SITE_URL } from '@/lib/constants';
 import { truncateForMeta, getProfileUrl, safeJsonLd } from '@/lib/utils';
@@ -45,9 +45,6 @@ export async function generateMetadata({
         teacher: cls.teacher.name,
       });
   const canonicalPath = classUrl(cls);
-  // Vencida: se excluye del sitemap y los listados (fetchPublishedClasses),
-  // pero la URL sigue accesible por link directo — sin noindex quedaba
-  const isExpired = isClassExpired(cls);
   const coverUrl = cls.coverImage
     ? cls.coverImage.startsWith('http')
       ? cls.coverImage
@@ -58,7 +55,6 @@ export async function generateMetadata({
     title,
     description,
     alternates: buildAlternates(canonicalPath, locale),
-    ...(isExpired && { robots: { index: false, follow: true } }),
     openGraph: buildOpenGraph({
       locale,
       pathname: canonicalPath,
@@ -86,6 +82,9 @@ export default async function ClaseDetailPage({
   ]);
 
   if (!cls || cls.status !== 'published') notFound();
+
+  const isExpired = isClassExpired(cls);
+  const similarClasses = isExpired ? await fetchSimilarActiveClasses(cls, 4) : [];
 
   const bookingsOpenForStudents = globalFlags.bookings.roleModes.alumno === 'all';
   const bookingsDisabled = globalFlags.bookings.status === 'off';
@@ -136,6 +135,7 @@ export default async function ClaseDetailPage({
       price: cls.price,
       priceCurrency: cls.currency,
       url: localizedClassUrl,
+      ...(isExpired && { availability: 'https://schema.org/Discontinued' }),
     },
   };
 
@@ -146,6 +146,7 @@ export default async function ClaseDetailPage({
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
       <ClaseDetailClient
         cls={cls}
+        similarClasses={similarClasses}
         bookingsOpenForStudents={bookingsOpenForStudents}
         bookingsDisabled={bookingsDisabled}
       />

@@ -88,6 +88,7 @@
     "metrics": {
       "managedTotal": "Total managed",
       "classViews": "Class views",
+      "upcomingBookings": "Upcoming bookings",
       "yourClassViews": "Your class views",
       "profileViews": "Profile visits",
       "published": "Published"
@@ -99,6 +100,7 @@
     "noPublished": "You don't have any published classes yet",
     "viewsCount": "{count} views",
     "contactsCount": "{count} contacts",
+    "bookingsCount": "{count, plural, one {# booking} other {# bookings}}",
     "view": "View",
     "quickActions": {
       "createTitle": "Create new class",
@@ -214,10 +216,12 @@
       "spots": "Spots",
       "price": "Price",
       "views": "Views",
+      "bookings": "Bookings",
       "status": "Status",
       "actions": "Actions"
     },
     "viewsCount": "{count, plural, one {# view} other {# views}}",
+    "bookingsCount": "{count, plural, one {# booking} other {# bookings}}",
     "externalOrganizer": "External organizer: {name}",
     "assignedTo": "Assigned to: {name}",
     "deleteConfirm": "Delete?",
@@ -281,7 +285,8 @@
       "duplicating": "Duplicating…",
       "duplicated": "Class duplicated",
       "duplicateError": "Error duplicating class",
-      "viewFallback": "View"
+      "viewFallback": "View",
+      "openSettings": "Go to Settings"
     }
   },
   "wizard": {
@@ -399,6 +404,7 @@
       "classDateLabel": "Class date",
       "startTimeLabel": "Start time",
       "endTimeLabel": "End time",
+      "nextDayEndNotice": "Ends the next day ({duration})",
       "singleSessionSummary": "1 session on {date} from {start} to {end}",
       "startDateLabel": "Start date",
       "endDateLabel": "End date",
@@ -516,7 +522,8 @@
         "Mat": "Mat",
         "Otro": "Other"
       },
-      "customToBringPlaceholder": "Specify what to bring…"
+      "customToBringPlaceholder": "Specify what to bring…",
+      "whatsappHiddenWarning": "Your WhatsApp is hidden on your public profile. To publish with this channel, enable it in Settings or choose Instagram."
     },
     "step3": {
       "presaleArrow": " → presale {price}",
@@ -562,7 +569,8 @@
       "inReview": "Under review",
       "savingAndPublishing": "Saving & publishing…",
       "publishingClass": "Publishing class…",
-      "saveAndPublish": "Save & publish"
+      "saveAndPublish": "Save & publish",
+      "openSettings": "Go to Settings"
     },
     "booking": {
       "title": "Kynea bookings",
@@ -705,7 +713,8 @@
       "requiredNote": "At least WhatsApp or Instagram is required",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Local digits only, without country code, spaces, or dashes. {example}",
-      "websiteLabel": "Website"
+      "websiteLabel": "Website",
+      "whatsappPrivacyStudent": "Your number is private. It is only used to coordinate your bookings with the teacher."
     }
   },
   "importarCsv": {
@@ -1133,7 +1142,7 @@
         "coverImageRequired": "Cover image is required to publish.",
         "scheduleRequired": "You must add at least one schedule.",
         "scheduleDaysRequired": "Select at least one day of the week.",
-        "scheduleEndAfterStart": "End time must be later than start time.",
+        "scheduleEndAfterStart": "End time must be different from start time.",
         "startDateRequired": "Start date is required.",
         "startDatePast": "Start date cannot be in the past.",
         "endDateBeforeStart": "End date must be on or after the start date.",
@@ -1156,7 +1165,8 @@
       "deleteActiveBookings": "This class has active or pending bookings. Cancel the bookings first, then you can delete it.",
       "deleteHasBookingsHistory": "Cannot delete: this class has bookings. Archive it so it stops showing.",
       "deleteError": "Could not delete the class. Please try again.",
-      "copyAccessLinkError": "The class access link could not be copied"
+      "copyAccessLinkError": "The class access link could not be copied",
+      "whatsappHidden": "Your WhatsApp is hidden on your public profile. Enable it in Settings or choose Instagram as your contact channel to publish this class."
     },
     "image": {
       "tooLarge": "Image exceeds 5MB.",
@@ -1190,7 +1200,9 @@
     "onboarding": {
       "publicNameRequired": "Public name is required.",
       "nationalityRequired": "Nationality is required.",
-      "contactRequired": "Enter at least your WhatsApp or Instagram so students can contact you.",
+      "contactRequired": "Enter your WhatsApp number to continue.",
+      "whatsappRequired": "Enter your WhatsApp number to continue.",
+      "whatsappInvalid": "Enter a valid WhatsApp number (7 to 15 local digits, without country code).",
       "stylesRequired": "Select at least one style you teach."
     },
     "admin": {

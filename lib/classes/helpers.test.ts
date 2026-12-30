@@ -360,6 +360,37 @@ describe('isClassExpired', () => {
     expect(isClassExpired({ endDate: '2026-09-05' }, '2026-09-06')).toBe(true);
     expect(isClassExpired({ endDate: '2026-01-01' }, '2026-09-06')).toBe(true);
   });
+
+  it('keeps overnight classes active during early hours of endDate + 1 in Lima', () => {
+    // 2026-11-21 es Sábado (day_of_week = 5); evento 22:00-03:00 termina domingo 2026-11-22 03:00 Lima
+    const overnightWithTimeSlots = {
+      endDate: '2026-11-21',
+      timeSlots: [{ days: ['Sábado'], startTime: '22:00', endTime: '03:00' }],
+    };
+    // Domingo 01:00 Lima = 2026-11-22T06:00:00Z
+    expect(isClassExpired(overnightWithTimeSlots, '2026-11-22', new Date('2026-11-22T06:00:00Z'))).toBe(false);
+    // Domingo 02:59 Lima = 2026-11-22T07:59:00Z
+    expect(isClassExpired(overnightWithTimeSlots, '2026-11-22', new Date('2026-11-22T07:59:00Z'))).toBe(false);
+    // Domingo 03:00 Lima = 2026-11-22T08:00:00Z
+    expect(isClassExpired(overnightWithTimeSlots, '2026-11-22', new Date('2026-11-22T08:00:00Z'))).toBe(true);
+    // Lunes 00:00 Lima (endDate < yesterday)
+    expect(isClassExpired(overnightWithTimeSlots, '2026-11-23', new Date('2026-11-23T05:00:00Z'))).toBe(true);
+
+    // También soporta shape class_schedules
+    const overnightWithSchedules = {
+      endDate: '2026-11-21',
+      class_schedules: [{ day_of_week: 5, start_time: '22:00:00', end_time: '03:00:00' }],
+    };
+    expect(isClassExpired(overnightWithSchedules, '2026-11-22', new Date('2026-11-22T06:00:00Z'))).toBe(false);
+    expect(isClassExpired(overnightWithSchedules, '2026-11-22', new Date('2026-11-22T08:00:00Z'))).toBe(true);
+
+    // Un horario normal del mismo día sí expira al cambiar de fecha
+    const daytimeClass = {
+      endDate: '2026-11-21',
+      timeSlots: [{ days: ['Sábado'], startTime: '14:00', endTime: '16:00' }],
+    };
+    expect(isClassExpired(daytimeClass, '2026-11-22', new Date('2026-11-22T06:00:00Z'))).toBe(true);
+  });
 });
 
 describe('isClassActive', () => {

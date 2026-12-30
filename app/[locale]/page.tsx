@@ -4,6 +4,12 @@ import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { selectHomeRecommendedClasses } from '@/lib/classes/homeRecommendations';
+import {
+  pickHomeClientMessages,
+  slimHomeClass,
+  slimHomeDanceStyle,
+  slimHomeProfile,
+} from '@/lib/classes/homePayload';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import { fetchHomeStats } from '@/lib/stats/queries';
@@ -16,7 +22,6 @@ import { createClient } from '@/lib/supabase/server';
 import { SITE_URL } from '@/lib/constants';
 import { safeJsonLd } from '@/lib/utils';
 import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
-import { pickNamespaces } from '@/i18n/request';
 import { buildLocalizedUrl } from '@/lib/i18n/metadata';
 import HomeClient from './HomeClient';
 import AuthErrorBanner from '@/components/AuthErrorBanner';
@@ -25,7 +30,6 @@ import AuthErrorBanner from '@/components/AuthErrorBanner';
 // principal o secundario) se gana su propia fila destacada en el Home —
 // dinámico según el catálogo real, en vez de una lista fija a mano.
 const MIN_CLASSES_FOR_FEATURED_ROW = 4;
-const HOME_CLIENT_NAMESPACES = ['common', 'header', 'home', 'booking'] as const;
 
 const HOME_JSON_LD_COPY: Record<
   AppLocale,
@@ -240,11 +244,20 @@ export default async function Page({
     }
   }
 
-  const danceStylesWithClasses = danceStyles.filter(s => styleNamesWithClasses.has(s.name));
+  const featuredDanceStyles = (
+    danceStyles.some(s => s.is_featured === true)
+      ? danceStyles.filter(s => s.is_featured === true)
+      : danceStyles.slice(0, 9)
+  ).map(s => slimHomeDanceStyle(s, locale, { includeImage: true, includeFeatured: true }));
+
+  const danceStylesWithClasses = danceStyles
+    .filter(s => styleNamesWithClasses.has(s.name))
+    .map(s => slimHomeDanceStyle(s, locale));
+
   const styleTranslationsByName = new Map(
     danceStyles
-      .filter(s => s.translations && Object.keys(s.translations).length > 0)
-      .map(s => [s.name, s.translations!]),
+      .filter(s => s.translations?.[locale]?.trim())
+      .map(s => [s.name, { [locale]: s.translations![locale]!.trim() }]),
   );
 
   const featuredCategories = [...classesByStyle.entries()]
@@ -253,12 +266,14 @@ export default async function Page({
     .map(([style, styleClasses]) => ({
       style,
       ...(styleTranslationsByName.has(style) ? { styleTranslations: styleTranslationsByName.get(style) } : {}),
-      classes: styleClasses,
+      classes: styleClasses.map(cls => slimHomeClass(cls, locale)),
     }));
 
   // "Clases de baile para ti" — un subset acotado y con tope por profesor.
   // Ya no se serializan todas las clases al cliente, ahorrando ~81 KB de payload.
-  const recommendedClasses = selectHomeRecommendedClasses(classes);
+  const recommendedClasses = selectHomeRecommendedClasses(classes).map(cls => slimHomeClass(cls, locale));
+  const slimTeachers = teachers.map(t => slimHomeProfile(t, locale, 'profesor'));
+  const slimAcademias = academias.map(a => slimHomeProfile(a, locale, 'academia'));
 
   // Detección de ciudad por IP del visitante para sugerencias hiperlocales u online
   const headerList = await headers();
@@ -366,7 +381,7 @@ export default async function Page({
     ],
   };
 
-  const homeClientMessages = pickNamespaces(allMessages, HOME_CLIENT_NAMESPACES);
+  const homeClientMessages = pickHomeClientMessages(allMessages as Record<string, unknown>);
 
   return (
     <>
@@ -398,9 +413,9 @@ export default async function Page({
         <HomeClient
           recommendedClasses={recommendedClasses}
           featuredCategories={featuredCategories}
-          initialTeachers={teachers}
-          initialAcademias={academias}
-          danceStyles={danceStyles}
+          initialTeachers={slimTeachers}
+          initialAcademias={slimAcademias}
+          danceStyles={featuredDanceStyles}
           danceStylesWithClasses={danceStylesWithClasses}
           stats={stats}
           userRole={userRole}

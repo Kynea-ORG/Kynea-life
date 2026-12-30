@@ -140,6 +140,52 @@ describe('MisClasesClient · vistas en modo superusuario', () => {
   });
 });
 
+describe('MisClasesClient · reservas próximas en modo superusuario', () => {
+  it('muestra columna y contador de reservas en desktop y mobile cuando isSuperuser=true', () => {
+    const classes = [
+      makeClass({ id: 'c1', title: 'Salsa Casino' }),
+      makeClass({ id: 'c2', title: 'Bachata Sensual', status: 'draft' }),
+      makeClass({ id: 'c3', title: 'Marinera Norteña', status: 'archived' }),
+    ];
+
+    renderMisClases(
+      <MisClasesClient
+        initialClasses={classes}
+        isSuperuser
+        upcomingBookingsByClassId={{ c1: 5, c2: 1 }}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Mis clases' });
+    expect(within(table).getByRole('columnheader', { name: 'Reservas' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '5 reservas' })).toHaveTextContent('5');
+    expect(within(table).getByRole('cell', { name: '1 reserva' })).toHaveTextContent('1');
+    expect(within(table).getByRole('cell', { name: '0 reservas' })).toHaveTextContent('0');
+
+    // Mobile cards
+    expect(screen.getByText('5 reservas')).toBeInTheDocument();
+    expect(screen.getByText('1 reserva')).toBeInTheDocument();
+    expect(screen.getByText('0 reservas')).toBeInTheDocument();
+  });
+
+  it('no muestra la columna ni el contador de reservas cuando isSuperuser=false', () => {
+    const classes = [makeClass({ id: 'c1', title: 'Salsa Casino' })];
+
+    renderMisClases(
+      <MisClasesClient
+        initialClasses={classes}
+        isSuperuser={false}
+        upcomingBookingsByClassId={{ c1: 5 }}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Mis clases' });
+    expect(within(table).queryByRole('columnheader', { name: 'Reservas' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('cell', { name: '5 reservas' })).not.toBeInTheDocument();
+    expect(screen.queryByText('5 reservas')).not.toBeInTheDocument();
+  });
+});
+
 describe('MisClasesClient · acciones que fallan', () => {
   it('muestra el error de eliminar, mantiene la fila y ofrece Archivar', async () => {
     const message = 'No se puede eliminar: la clase tiene reservas. Archívala para que deje de mostrarse.';

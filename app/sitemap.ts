@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 import { DEFAULT_LOCALE, LOCALES, type AppLocale } from '@/i18n/routing';
 import { buildLocalizedUrl } from '@/lib/i18n/metadata';
 import { isAppLocale } from '@/lib/i18n/paths';
-import { fetchPublishedClasses } from '@/lib/classes/queries';
-import { classUrl } from '@/lib/classes/helpers';
+import { fetchPublishedClasses, fetchAllPublishedClassesForSitemap } from '@/lib/classes/queries';
+import { classUrl, isClassExpired } from '@/lib/classes/helpers';
 import { fetchFeaturedProfiles } from '@/lib/profiles/queries';
 import { fetchPublishedPosts } from '@/lib/blog/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
@@ -38,8 +38,9 @@ const STATIC_ROUTES: { path: string; changeFrequency: MetadataRoute.Sitemap[numb
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // fetchFeaturedProfiles(role) with no limit returns every profile with that
   // role — same call the public /profesores directory uses to list everyone.
-  const [classes, profesores, academias, posts, danceStyles] = await Promise.all([
+  const [classes, sitemapClasses, profesores, academias, posts, danceStyles] = await Promise.all([
     fetchPublishedClasses(),
+    fetchAllPublishedClassesForSitemap(),
     fetchFeaturedProfiles('profesor'),
     fetchFeaturedProfiles('academia'),
     fetchPublishedPosts(),
@@ -55,13 +56,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   }));
 
-  const classEntries: MetadataRoute.Sitemap = classes.map(cls => {
+  const classEntries: MetadataRoute.Sitemap = sitemapClasses.map(cls => {
     const pathname = classUrl(cls);
+    const expired = isClassExpired(cls);
     return {
       url: buildLocalizedUrl(pathname, DEFAULT_LOCALE),
-      lastModified: cls.publishedAt || cls.createdAt,
+      lastModified: cls.updatedAt,
       changeFrequency: 'weekly',
-      priority: 0.7,
+      priority: expired ? 0.4 : 0.7,
       alternates: {
         languages: buildSitemapLanguages(pathname),
       },
@@ -126,10 +128,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // generateMetadata() de /categorias/[slug] marca noindex a las categorías
   // sin clases vigentes (ver ese archivo), así que listarlas igual acá generaría
   // el error de Search Console "URL enviada marcada como noindex". Derivar
-  // directamente de `classes` (ya filtradas por fetchPublishedClasses) garantiza
-  // sincronización exacta sin consultas redundantes a la base de datos.
+  // directamente de `classes` (ya filtradas por fetchPublishedClasses), nunca
+  // de `sitemapClasses` (que también incluye finalizadas), garantiza que una
+  // categoría con solo clases finalizadas no entre al sitemap.
   const activeStyleNames = new Set<string>();
   for (const c of classes) {
+    if (isClassExpired(c)) continue;
     if (c.style) activeStyleNames.add(c.style);
     if (c.secondaryStyles) {
       for (const sec of c.secondaryStyles) activeStyleNames.add(sec.name);

@@ -1,4 +1,6 @@
 import { tServerError } from '@/lib/i18n/actionErrors';
+import { validateBookingWhatsApp } from '@/lib/bookings/contact';
+import { parsePhonePrefix } from '@/lib/countries';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -13,6 +15,71 @@ export interface OnboardingForm {
   // Other onboarding form fields (bio, representante, tiktok, etc.) are
   // tolerated but unused by this validator.
   [key: string]: unknown;
+}
+
+// ─── WhatsApp validator (shared by all 3 roles) ───────────────────────────────
+
+export function validateOnboardingWhatsApp(
+  waNumber: string | null | undefined,
+  locale?: string,
+): ValidationResult {
+  const trimmed = (waNumber ?? '').trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      errors: [{
+        field: 'whatsapp',
+        message: tServerError('onboarding.whatsappRequired', undefined, locale),
+      }],
+    };
+  }
+  const check = validateBookingWhatsApp(trimmed);
+  if (!check.valid) {
+    return {
+      ok: false,
+      errors: [{
+        field: 'whatsapp',
+        message: tServerError('onboarding.whatsappInvalid', undefined, locale),
+      }],
+    };
+  }
+  return { ok: true, errors: [] };
+}
+
+/**
+ * Server-side WhatsApp validator for full profile payloads (accepts either
+ * `+<dialCode><localDigits>` or `<localDigits>`). Rejects empty strings, URLs,
+ * letters, spaces, and numbers whose local part is outside 7–15 digits.
+ */
+export function validateProfileWhatsApp(
+  rawWhatsapp: string | null | undefined,
+  locale?: string,
+): ValidationResult {
+  const trimmed = (rawWhatsapp ?? '').trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      errors: [{
+        field: 'whatsapp',
+        message: tServerError('onboarding.whatsappRequired', undefined, locale),
+      }],
+    };
+  }
+  if (trimmed.startsWith('+')) {
+    if (!/^\+\d+$/.test(trimmed)) {
+      return {
+        ok: false,
+        errors: [{
+          field: 'whatsapp',
+          message: tServerError('onboarding.whatsappInvalid', undefined, locale),
+        }],
+      };
+    }
+    const parsed = parsePhonePrefix(trimmed);
+    const localDigits = trimmed.startsWith(parsed.code) ? parsed.number : trimmed.slice(1);
+    return validateOnboardingWhatsApp(localDigits, locale);
+  }
+  return validateOnboardingWhatsApp(trimmed, locale);
 }
 
 // ─── Validator ──────────────────────────────────────────────────────────────
@@ -38,15 +105,13 @@ export function validateStep(
       }
       break;
 
-    case 1:
-      // Ported verbatim from the previous inline check in handleNext.
-      if (!contact.waNumber && !form.instagram) {
-        errors.push({
-          field: 'whatsapp',
-          message: tServerError('onboarding.contactRequired', undefined, locale),
-        });
+    case 1: {
+      const waResult = validateOnboardingWhatsApp(contact.waNumber, locale);
+      if (!waResult.ok) {
+        errors.push(...waResult.errors);
       }
       break;
+    }
 
     case 2:
       if (form.styles.length === 0) {

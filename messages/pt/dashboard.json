@@ -88,6 +88,7 @@
     "metrics": {
       "managedTotal": "Total gerenciadas",
       "classViews": "Visualizações das aulas",
+      "upcomingBookings": "Reservas próximas",
       "yourClassViews": "Visualizações das suas aulas",
       "profileViews": "Visitas ao seu perfil",
       "published": "Publicadas"
@@ -99,6 +100,7 @@
     "noPublished": "Você ainda não tem aulas publicadas",
     "viewsCount": "{count} visualizações",
     "contactsCount": "{count} contatos",
+    "bookingsCount": "{count, plural, one {# reserva} other {# reservas}}",
     "view": "Ver",
     "quickActions": {
       "createTitle": "Criar nova aula",
@@ -214,10 +216,12 @@
       "spots": "Vagas",
       "price": "Preço",
       "views": "Visualizações",
+      "bookings": "Reservas",
       "status": "Status",
       "actions": "Ações"
     },
     "viewsCount": "{count, plural, one {# visualização} other {# visualizações}}",
+    "bookingsCount": "{count, plural, one {# reserva} other {# reservas}}",
     "externalOrganizer": "Organizador externo: {name}",
     "assignedTo": "Atribuída a: {name}",
     "deleteConfirm": "Excluir?",
@@ -281,7 +285,8 @@
       "duplicating": "Duplicando…",
       "duplicated": "Aula duplicada",
       "duplicateError": "Erro ao duplicar",
-      "viewFallback": "Ver"
+      "viewFallback": "Ver",
+      "openSettings": "Ir para Configurações"
     }
   },
   "wizard": {
@@ -399,6 +404,7 @@
       "classDateLabel": "Data da aula",
       "startTimeLabel": "Hora início",
       "endTimeLabel": "Hora fim",
+      "nextDayEndNotice": "Termina no dia seguinte ({duration})",
       "singleSessionSummary": "1 sessão em {date} das {start} às {end}",
       "startDateLabel": "Data de início",
       "endDateLabel": "Data de término",
@@ -516,7 +522,8 @@
         "Mat": "Tapete / Mat",
         "Otro": "Outro"
       },
-      "customToBringPlaceholder": "Especificar o que levar…"
+      "customToBringPlaceholder": "Especificar o que levar…",
+      "whatsappHiddenWarning": "Seu WhatsApp está oculto no seu perfil público. Para publicar com este canal, ative-o em Configurações ou escolha o Instagram."
     },
     "step3": {
       "presaleArrow": " → promocional {price}",
@@ -562,7 +569,8 @@
       "inReview": "Em análise",
       "savingAndPublishing": "Salvando e publicando…",
       "publishingClass": "Publicando aula…",
-      "saveAndPublish": "Salvar e publicar"
+      "saveAndPublish": "Salvar e publicar",
+      "openSettings": "Ir para Configurações"
     },
     "booking": {
       "title": "Reservas no Kynea",
@@ -705,7 +713,8 @@
       "requiredNote": "Pelo menos WhatsApp ou Instagram é obrigatório",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Apenas números locais, sem código do país, espaços ou traços. {example}",
-      "websiteLabel": "Site"
+      "websiteLabel": "Site",
+      "whatsappPrivacyStudent": "Seu número é privado. Ele só é usado para coordenar suas reservas com o professor."
     }
   },
   "importarCsv": {
@@ -1133,7 +1142,7 @@
         "coverImageRequired": "A imagem de capa é obrigatória para publicar.",
         "scheduleRequired": "Você deve adicionar pelo menos um horário.",
         "scheduleDaysRequired": "Selecione pelo menos um dia da semana.",
-        "scheduleEndAfterStart": "A hora de término deve ser posterior à hora de início.",
+        "scheduleEndAfterStart": "A hora de término deve ser diferente da hora de início.",
         "startDateRequired": "A data de início é obrigatória.",
         "startDatePast": "A data de início não pode estar no passado.",
         "endDateBeforeStart": "A data de término deve ser igual ou posterior à data de início.",
@@ -1156,7 +1165,8 @@
       "deleteActiveBookings": "Esta aula tem reservas ativas ou aguardando confirmação. Cancele as reservas primeiro e depois poderá excluí-la.",
       "deleteHasBookingsHistory": "Não é possível excluir: a aula tem reservas. Arquive-a para que deixe de aparecer.",
       "deleteError": "Não foi possível excluir a aula. Tente novamente.",
-      "copyAccessLinkError": "Não foi possível copiar o link de acesso da aula"
+      "copyAccessLinkError": "Não foi possível copiar o link de acesso da aula",
+      "whatsappHidden": "Seu WhatsApp está oculto no seu perfil público. Ative-o em Configurações ou escolha o Instagram como canal de contato para publicar esta aula."
     },
     "image": {
       "tooLarge": "A imagem excede 5MB.",
@@ -1190,7 +1200,9 @@
     "onboarding": {
       "publicNameRequired": "O nome público é obrigatório.",
       "nationalityRequired": "A nacionalidade é obrigatória.",
-      "contactRequired": "Informe pelo menos seu WhatsApp ou Instagram para que os alunos possam entrar em contato.",
+      "contactRequired": "Informe seu número de WhatsApp para continuar.",
+      "whatsappRequired": "Informe seu número de WhatsApp para continuar.",
+      "whatsappInvalid": "Informe um número de WhatsApp válido (entre 7 e 15 dígitos locais, sem prefixo).",
       "stylesRequired": "Selecione pelo menos um estilo que você ensina."
     },
     "admin": {

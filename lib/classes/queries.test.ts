@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { mapDbClassToType } from './queries';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockPublicFrom = vi.fn();
+vi.mock('@/lib/supabase/public', () => ({
+  getPublicClient: () => ({ from: mockPublicFrom }),
+}));
+vi.mock('@/lib/cache', () => ({
+  safeCache: <T extends (...args: never[]) => unknown>(fn: T) => fn,
+}));
+
+import {
+  fetchAllPublishedClassesForSitemap,
+  fetchPublishedClasses,
+  fetchSimilarActiveClasses,
+  mapDbClassToType,
+} from './queries';
 import type { DbClassRow } from './types';
 
 function makeDbRow(overrides: Partial<DbClassRow> = {}): DbClassRow {
@@ -94,5 +108,136 @@ describe('mapDbClassToType — DanceStyleRef', () => {
     expect(mapped.style).toBe('Salsa');
     expect(mapped.styleSlug).toBe('salsa');
     expect(mapped.secondaryStyles).toBeUndefined();
+  });
+});
+
+describe('fetchPublishedClasses — fecha Lima y cruce de medianoche', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('consulta usando yesterdayLima (no UTC today) y conserva eventos nocturnos aún en curso en la madrugada', async () => {
+    // 2026-11-22 01:30 Lima = 2026-11-22T06:30:00Z (todayLima = 2026-11-22, yesterdayLima = 2026-11-21)
+    vi.setSystemTime(new Date('2026-11-22T06:30:00Z'));
+
+    const orMock = vi.fn().mockReturnThis();
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: orMock,
+      order: vi.fn().mockResolvedValue({
+        data: [
+          makeDbRow({
+            id: 'overnight-active',
+            start_date: '2026-11-21',
+            end_date: '2026-11-21',
+            class_schedules: [{ id: 'sch-1', day_of_week: 5, start_time: '22:00:00', end_time: '03:00:00' }],
+          }),
+          makeDbRow({
+            id: 'daytime-expired',
+            start_date: '2026-11-21',
+            end_date: '2026-11-21',
+            class_schedules: [{ id: 'sch-2', day_of_week: 5, start_time: '14:00:00', end_time: '16:00:00' }],
+          }),
+          makeDbRow({
+            id: 'ongoing-no-end',
+            start_date: '2026-11-01',
+            end_date: null,
+          }),
+        ],
+        error: null,
+      }),
+    };
+    mockPublicFrom.mockReturnValue(chain);
+
+    const classes = await fetchPublishedClasses();
+    expect(orMock).toHaveBeenCalledWith('end_date.is.null,end_date.gte.2026-11-21');
+    expect(classes.map(c => c.id)).toEqual(['overnight-active', 'ongoing-no-end']);
+  });
+});
+
+describe('fetchAllPublishedClassesForSitemap — paginación >1000', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('pagina en lotes de 1000 con .range() hasta recibir una página incompleta', async () => {
+    const ranges: Array<[number, number]> = [];
+    const makeSitemapRow = (i: number) => ({
+      id: `cls-${i}`,
+      slug: `clase-${i}`,
+      type: 'taller',
+      end_date: null,
+      updated_at: '2026-11-20T00:00:00Z',
+      created_at: '2026-11-01T00:00:00Z',
+      class_styles: [{ is_main: true, dance_styles: { name: 'Salsa', slug: 'salsa' } }],
+    });
+
+    mockPublicFrom.mockImplementation(() => {
+      const chain = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn(async (from: number, to: number) => {
+          ranges.push([from, to]);
+          if (from === 0) {
+            return { data: Array.from({ length: 1000 }, (_, i) => makeSitemapRow(i)), error: null };
+          }
+          return { data: Array.from({ length: 120 }, (_, i) => makeSitemapRow(1000 + i)), error: null };
+        }),
+      };
+      return chain;
+    });
+
+    const result = await fetchAllPublishedClassesForSitemap();
+    expect(ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(result).toHaveLength(1120);
+    expect(result[0].id).toBe('cls-0');
+    expect(result[1119].id).toBe('cls-1119');
+  });
+});
+
+describe('fetchSimilarActiveClasses — filtro score > 0', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('excluye clases sin relación (score === 0) en lugar de rellenar hasta limit', async () => {
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      order: vi.fn().mockResolvedValue({
+        data: [
+          makeDbRow({
+            id: 'match-style',
+            class_styles: [{ style_id: 1, is_main: true, dance_styles: { id: 1, name: 'Salsa', slug: 'salsa' } }],
+            venue: { name: 'Estudio A', address: null, reference: null, maps_url: null, place_id: null, lat: null, lng: null, city: 'Cusco', district: 'Wanchaq', country_code: 'PE', map_image_url: null },
+          }),
+          makeDbRow({
+            id: 'unrelated',
+            class_styles: [{ style_id: 9, is_main: true, dance_styles: { id: 9, name: 'Ballet', slug: 'ballet' } }],
+            venue: { name: 'Estudio B', address: null, reference: null, maps_url: null, place_id: null, lat: null, lng: null, city: 'Arequipa', district: 'Yanahuara', country_code: 'PE', map_image_url: null },
+          }),
+        ],
+        error: null,
+      }),
+    };
+    mockPublicFrom.mockReturnValue(chain);
+
+    const similar = await fetchSimilarActiveClasses(
+      { id: 'target', style: 'Salsa', secondaryStyles: undefined, city: 'Lima', district: 'Miraflores' },
+      4,
+    );
+
+    expect(similar.map(c => c.id)).toEqual(['match-style']);
   });
 });

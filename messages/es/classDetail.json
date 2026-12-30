@@ -48,6 +48,10 @@
     "titleWithDate": "Esta clase ya finalizó el {date}",
     "description": "Las fechas programadas para este taller o curso ya concluyeron. Puedes consultar directamente al profesor por próximas ediciones o explorar clases similares."
   },
+  "similar": {
+    "title": "Clases activas similares",
+    "subtitle": "Explora clases vigentes de este estilo o zona."
+  },
   "header": {
     "by": "por",
     "levelPrefix": "Nivel {level}",

@@ -7,6 +7,7 @@ import { tServerError } from '@/lib/i18n/actionErrors';
 import { getActionLocale } from '@/lib/i18n/actionLocale';
 import type { AppLocale } from '@/i18n/routing';
 import { extractSocialHandle, buildWebsiteUrl } from '@/lib/utils';
+import { validateProfileWhatsApp } from '@/lib/onboarding/validation';
 
 export async function updateProfile(updates: {
   name?: string;
@@ -50,7 +51,13 @@ export async function updateProfile(updates: {
   if (updates.nationality      !== undefined) profileUpdate.nationality = updates.nationality;
   if (updates.years_experience !== undefined) profileUpdate.years_experience = updates.years_experience;
   if (updates.ruc              !== undefined) profileUpdate.ruc = updates.ruc;
-  if (updates.whatsapp         !== undefined) profileUpdate.whatsapp = updates.whatsapp;
+  if (updates.whatsapp         !== undefined) {
+    const waCheck = validateProfileWhatsApp(updates.whatsapp, locale);
+    if (!waCheck.ok) {
+      throw new Error(waCheck.errors[0].message);
+    }
+    profileUpdate.whatsapp = updates.whatsapp.trim();
+  }
   if (updates.show_whatsapp    !== undefined) profileUpdate.show_whatsapp = updates.show_whatsapp;
   if (updates.show_spots       !== undefined) profileUpdate.show_spots = updates.show_spots;
   if (updates.instagram        !== undefined) {
@@ -81,6 +88,10 @@ export async function updateProfile(updates: {
   if (Object.keys(profileUpdate).length > 0) {
     const { error } = await supabase.from('profiles').update(profileUpdate).eq('id', user.id);
     if (error) throw new Error(error.message);
+  }
+
+  if (updates.whatsapp !== undefined) {
+    await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
   }
 
   if (updates.primary_venue !== undefined) {

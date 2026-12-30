@@ -4,7 +4,7 @@ import { useLocale, useMessages, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import SmartImage from '@/components/SmartImage';
 import { Link, useRouter } from '@/i18n/navigation';
-import { PlusCircle, Edit2, Copy, Eye, EyeOff, ExternalLink, Trash2, MoreHorizontal, Clock, BookOpen, Loader2 } from 'lucide-react';
+import { PlusCircle, Edit2, Copy, Eye, EyeOff, ExternalLink, Trash2, MoreHorizontal, Clock, BookOpen, Loader2, CalendarCheck } from 'lucide-react';
 import { getStatusColor } from '@/lib/utils';
 import {
   formatLocalizedPrice,
@@ -25,21 +25,23 @@ import type { ClassStatus, DanceClass } from '@/lib/types';
 const STATUS_TAB_KEYS: (ClassStatus | 'all')[] = ['all', 'published', 'draft', 'finished', 'archived'];
 
 const DESKTOP_GRID_COLUMNS = '2.2fr 0.9fr 1fr 1.3fr 0.8fr 0.9fr 1.6fr';
-const SUPERUSER_DESKTOP_GRID_COLUMNS = '2.1fr 0.85fr 0.95fr 1.2fr 0.75fr 0.75fr 0.85fr 1.55fr';
+const SUPERUSER_DESKTOP_GRID_COLUMNS = '2.1fr 0.85fr 0.95fr 1.2fr 0.75fr 0.75fr 0.75fr 0.85fr 1.55fr';
 
 interface MisClasesClientProps {
   initialClasses: DanceClass[];
   academiaPending?: boolean;
   isSuperuser?: boolean;
+  upcomingBookingsByClassId?: Record<string, number>;
 }
 
-export default function MisClasesClient({ initialClasses, academiaPending = false, isSuperuser = false }: MisClasesClientProps) {
+export default function MisClasesClient({ initialClasses, academiaPending = false, isSuperuser = false, upcomingBookingsByClassId = {} }: MisClasesClientProps) {
   const t = useTranslations('dashboard.misClases');
   const locale = useLocale();
   const messages = useMessages() as Record<string, unknown>;
   const router = useRouter();
   const searchParams = useSearchParams();
   const formatViewsText = (views: number) => t('viewsCount', { count: views });
+  const formatBookingsText = (bookings: number) => t('bookingsCount', { count: bookings });
   const [isPending, startTransition] = useTransition();
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [mutatingAction, setMutatingAction] = useState<'publish' | 'hide' | 'duplicate' | null>(null);
@@ -117,6 +119,8 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
           const payload = res.error;
           if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
             showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
+          } else if (payload?.code === 'WHATSAPP_HIDDEN') {
+            showToast(payload.message, 'error', '/dashboard/configuracion', t('toasts.openSettings'));
           } else if (payload?.code === 'VALIDATION') {
             showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
           } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {
@@ -133,6 +137,8 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
         const payload = parsePublishError(err);
         if (payload?.code === 'MISSING_CONTACT_CHANNEL') {
           showToast(payload.message, 'error', profileFixHref(payload.missing ?? []), t('toasts.completeProfile'));
+        } else if (payload?.code === 'WHATSAPP_HIDDEN') {
+          showToast(payload.message, 'error', '/dashboard/configuracion', t('toasts.openSettings'));
         } else if (payload?.code === 'VALIDATION') {
           showToast(payload.message, 'error', `/dashboard/crear-clase?edit=${id}`, t('toasts.completeClass'));
         } else if (payload?.code === 'ACADEMIA_NOT_APPROVED') {
@@ -317,6 +323,7 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
             <span role="columnheader">{t('columns.schedule')}</span>
             <span role="columnheader">{t('columns.spots')}</span>
             {isSuperuser && <span role="columnheader">{t('columns.views')}</span>}
+            {isSuperuser && <span role="columnheader">{t('columns.bookings')}</span>}
             <span role="columnheader">{t('columns.price')}</span>
             <span role="columnheader">{t('columns.actions')}</span>
           </div>
@@ -378,6 +385,17 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                   >
                     <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{cls.metrics.views}</span>
+                  </div>
+                )}
+                {isSuperuser && (
+                  <div
+                    role="cell"
+                    className="text-xs text-neutral-600 flex items-center gap-1 whitespace-nowrap tabular-nums"
+                    title={formatBookingsText(upcomingBookingsByClassId[cls.id] ?? 0)}
+                    aria-label={formatBookingsText(upcomingBookingsByClassId[cls.id] ?? 0)}
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{upcomingBookingsByClassId[cls.id] ?? 0}</span>
                   </div>
                 )}
                 <div role="cell" className="text-xs font-semibold text-neutral-900">
@@ -542,6 +560,12 @@ export default function MisClasesClient({ initialClasses, academiaPending = fals
                     <span className="text-xs text-neutral-600 flex items-center gap-1 tabular-nums">
                       <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
                       {formatViewsText(cls.metrics.views)}
+                    </span>
+                  )}
+                  {isSuperuser && (
+                    <span className="text-xs text-neutral-600 flex items-center gap-1 tabular-nums">
+                      <CalendarCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      {formatBookingsText(upcomingBookingsByClassId[cls.id] ?? 0)}
                     </span>
                   )}
                 </div>
