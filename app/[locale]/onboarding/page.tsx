@@ -56,7 +56,6 @@ function OnboardingContent() {
   // simplemente termina su onboarding normal, tal cual.
   const [pendingRoleFlip, setPendingRoleFlip] = useState(false);
   const [whatsappOnlyMode, setWhatsappOnlyMode] = useState(false);
-  const [initialShowWhatsapp, setInitialShowWhatsapp] = useState(false);
   const [upgradeModalStage, setUpgradeModalStage] = useState<'idle' | 'preparing' | 'success'>('idle');
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('');
@@ -177,7 +176,6 @@ function OnboardingContent() {
             }
             // Existing alumno (or admin) who completed onboarding before WhatsApp was mandatory:
             // show simplified WhatsApp completion card instead of replaying the carousel.
-            setInitialShowWhatsapp(false);
             setWhatsappOnlyMode(true);
             setInitializing(false);
             return;
@@ -206,12 +204,11 @@ function OnboardingContent() {
             router.replace(redirectTarget ?? '/dashboard');
             return;
           }
-          setInitialShowWhatsapp(profile.show_whatsapp === true);
           setWhatsappOnlyMode(true);
           setInitializing(false);
           return;
         }
-        if (!isAlumnoUpgrade && profile.show_whatsapp === true) {
+        if (!isAlumnoUpgrade && hasWhatsapp && profile.show_whatsapp === true) {
           setShowWhatsappPublic(true);
         }
         // Pre-fill fields from existing profile (especially valuable in alumno->profesor upgrade)
@@ -447,7 +444,6 @@ function OnboardingContent() {
       <CompleteWhatsAppView
         role={role}
         redirectTo={redirectTarget ?? (role === 'alumno' ? '/clases' : '/dashboard')}
-        initialShowWhatsapp={initialShowWhatsapp}
       />
     );
   }
