@@ -6,6 +6,7 @@
 
 import { searchProfilesByName } from '@/lib/profiles/queries';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
+import { fetchDanceStyles } from '@/lib/catalog/queries';
 import type { StyleTranslations } from '@/lib/types';
 import { normalizeText, extractKeywords } from './normalize';
 
@@ -76,13 +77,14 @@ async function matchProfile(
 //     caller manda a /resultados con todo agrupado por tipo.
 export async function resolveSearch(
   query: string,
-  danceStyles: ResolvableStyle[]
+  danceStyles?: ResolvableStyle[]
 ): Promise<SearchResolution> {
   const raw = query.trim();
   if (!raw) return { type: 'ambiguous' };
+  const styles = danceStyles ?? await fetchDanceStyles().catch(() => []);
   const normalizedRaw = normalizeText(raw);
 
-  const rawStyle = await matchStyle(normalizedRaw, danceStyles);
+  const rawStyle = await matchStyle(normalizedRaw, styles);
   if (rawStyle) return rawStyle;
 
   const rawProfile = await matchProfile(raw, normalizedRaw);
@@ -91,7 +93,7 @@ export async function resolveSearch(
   const cleaned = extractKeywords(raw).join(' ');
   const normalizedCleaned = normalizeText(cleaned);
   if (cleaned && normalizedCleaned !== normalizedRaw) {
-    const cleanedStyle = await matchStyle(normalizedCleaned, danceStyles);
+    const cleanedStyle = await matchStyle(normalizedCleaned, styles);
     if (cleanedStyle) return cleanedStyle;
 
     const cleanedProfile = await matchProfile(cleaned, normalizedCleaned);
