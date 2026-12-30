@@ -63,7 +63,7 @@ describe('CompleteWhatsAppView', () => {
       });
     });
     expect(mockUpdateUser).toHaveBeenCalledWith({
-      data: { onboarding_done: true, whatsapp_completed: true },
+      data: { onboarding_done: true, whatsapp_completed: true, whatsapp_completed_v: 2 },
     });
     expect(mockPush).toHaveBeenCalledWith('/clases');
   });

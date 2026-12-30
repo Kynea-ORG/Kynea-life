@@ -96,7 +96,7 @@ describe('AlumnoWelcome', () => {
       });
     });
     expect(mockUpdateUser).toHaveBeenCalledWith({
-      data: { onboarding_done: true, whatsapp_completed: true },
+      data: { onboarding_done: true, whatsapp_completed: true, whatsapp_completed_v: 2 },
     });
     expect(mockTrackOnboardingComplete).toHaveBeenCalledWith({ role: 'alumno', skipped: true });
     expect(mockPush).toHaveBeenCalledWith('/clases/salsa-1');

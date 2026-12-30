@@ -9,6 +9,10 @@ import {
   localizePath,
 } from '@/lib/i18n/paths';
 import { authRateLimiter, searchAiRateLimiter, checkRateLimit, getClientIpFromHeaders } from '@/lib/ratelimit';
+import {
+  buildProfileAuthMetadataSync,
+  isWhatsAppMetadataVerified,
+} from '@/lib/auth/whatsappMetadata';
 
 const handleI18nRouting = createIntlMiddleware(routing);
 
@@ -255,10 +259,10 @@ export async function proxy(request: NextRequest) {
 
     if (!isAllowed) {
       const onboardingDone = user.user_metadata?.onboarding_done === true;
-      const whatsappCompleted = user.user_metadata?.whatsapp_completed === true;
+      const whatsappVerified = isWhatsAppMetadataVerified(user.user_metadata);
 
-      // Only query `profiles` when user_metadata has not yet confirmed onboarding + WhatsApp.
-      if ((!onboardingDone || !whatsappCompleted) && typeof supabase.from === 'function') {
+      // Only query `profiles` when user_metadata has not yet confirmed onboarding + verified WhatsApp.
+      if ((!onboardingDone || !whatsappVerified) && typeof supabase.from === 'function') {
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('whatsapp, is_admin')
@@ -268,35 +272,30 @@ export async function proxy(request: NextRequest) {
         const isAdmin = !profileError && profile?.is_admin === true;
         const hasWhatsapp = !profileError && Boolean(profile?.whatsapp && profile.whatsapp.trim());
 
-        // Admins are exempt from both onboarding_done and mandatory WhatsApp gates.
-        if (isAdmin) {
-          if (typeof supabase.auth.updateUser === 'function') {
-            try {
-              await supabase.auth.updateUser({
-                data: { onboarding_done: true, whatsapp_completed: true },
-              });
-            } catch {
-              // Best-effort metadata sync so subsequent requests skip the DB query.
-            }
-          }
-        } else if (!onboardingDone) {
+        // Admins are exempt from full onboarding_done, but NOT from mandatory WhatsApp.
+        if (!isAdmin && !onboardingDone) {
           const redirectRes = NextResponse.redirect(
             new URL(localizePath('/onboarding', activeLocale), request.url),
           );
           copyResponseCookies(intlResponse, redirectRes);
           return applyCookies(redirectRes, supabaseCookies);
-        } else if (!profileError && profile) {
-          if (hasWhatsapp) {
-            // Existing user who already has profiles.whatsapp but lacks metadata flag:
-            // sync user_metadata once so future navigations avoid querying profiles.
-            if (typeof supabase.auth.updateUser === 'function') {
-              try {
-                await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
-              } catch {
-                // Best-effort metadata sync
-              }
+        }
+
+        if (!profileError && profile) {
+          const metadataSync = buildProfileAuthMetadataSync({
+            userMetadata: user.user_metadata,
+            hasWhatsapp,
+            isAdmin,
+          });
+          if (metadataSync && typeof supabase.auth.updateUser === 'function') {
+            try {
+              await supabase.auth.updateUser({ data: metadataSync });
+            } catch {
+              // Best-effort metadata sync
             }
-          } else {
+          }
+
+          if (!hasWhatsapp) {
             const onboardingUrl = new URL(localizePath('/onboarding', activeLocale), request.url);
             onboardingUrl.searchParams.set('complete', 'whatsapp');
             const originalTarget = `${pathWithoutLocale}${request.nextUrl.search}`;

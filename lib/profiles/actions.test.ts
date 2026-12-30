@@ -64,7 +64,7 @@ describe('updateProfile server-side WhatsApp validation', () => {
   it('accepts valid international and local WhatsApp numbers and marks whatsapp_completed=true', async () => {
     await updateProfile({ whatsapp: '+51987654321' });
     expect(mockProfileUpdate).toHaveBeenCalledWith({ whatsapp: '+51987654321' });
-    expect(mockUpdateUser).toHaveBeenCalledWith({ data: { whatsapp_completed: true } });
+    expect(mockUpdateUser).toHaveBeenCalledWith({ data: { whatsapp_completed: true, whatsapp_completed_v: 2 } });
 
     vi.clearAllMocks();
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
@@ -73,7 +73,7 @@ describe('updateProfile server-side WhatsApp validation', () => {
 
     await updateProfile({ whatsapp: '987654321' });
     expect(mockProfileUpdate).toHaveBeenCalledWith({ whatsapp: '987654321' });
-    expect(mockUpdateUser).toHaveBeenCalledWith({ data: { whatsapp_completed: true } });
+    expect(mockUpdateUser).toHaveBeenCalledWith({ data: { whatsapp_completed: true, whatsapp_completed_v: 2 } });
   });
 
   it('allows partial profile updates when whatsapp is omitted', async () => {

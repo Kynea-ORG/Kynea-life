@@ -652,7 +652,6 @@
       "saveCoverPositionError": "Error al guardar la posición de la portada",
       "saveCoverZoomError": "Error al guardar el zoom de la portada",
       "removeCoverError": "Error al eliminar la portada",
-      "contactRequired": "Ingresa al menos tu WhatsApp o Instagram para que los alumnos puedan contactarte.",
       "saveError": "Error al guardar"
     },
     "photo": {
@@ -710,7 +709,7 @@
     },
     "contact": {
       "title": "Contacto y redes",
-      "requiredNote": "Al menos WhatsApp o Instagram es obligatorio",
+      "requiredNote": "WhatsApp es obligatorio",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Solo números locales, sin código de país, espacios ni guiones. {example}",
       "websiteLabel": "Sitio web",

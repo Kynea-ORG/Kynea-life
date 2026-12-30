@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { roleMismatchNotice } from '@/lib/auth/redirectByRole';
+import { buildProfileAuthMetadataSync } from '@/lib/auth/whatsappMetadata';
 import { safeRedirectPath, isSameOrigin } from '@/lib/utils';
 import { extractLocaleFromPath, isAppLocale, localizePath, stripLocaleFromPath } from '@/lib/i18n/paths';
 import { DEFAULT_LOCALE, type AppLocale } from '@/i18n/routing';
@@ -110,16 +111,13 @@ export async function GET(request: Request) {
         // Sync metadata for existing users so proxy.ts can skip repeated profiles queries.
         const hasWhatsapp = Boolean(profile.whatsapp && profile.whatsapp.trim());
         const isAdmin = profile.is_admin === true;
-        if (
-          (hasWhatsapp || isAdmin) &&
-          (user.user_metadata?.whatsapp_completed !== true || (isAdmin && user.user_metadata?.onboarding_done !== true))
-        ) {
-          await supabase.auth.updateUser({
-            data: {
-              whatsapp_completed: true,
-              ...(isAdmin ? { onboarding_done: true } : {}),
-            },
-          });
+        const metadataSync = buildProfileAuthMetadataSync({
+          userMetadata: user.user_metadata,
+          hasWhatsapp,
+          isAdmin,
+        });
+        if (metadataSync) {
+          await supabase.auth.updateUser({ data: metadataSync });
         }
 
         // Existing user with a role — redirect to their area, or back to
