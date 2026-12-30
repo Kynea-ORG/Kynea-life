@@ -5,7 +5,7 @@ import * as classesQueries from '@/lib/classes/queries';
 import * as publicClient from '@/lib/supabase/public';
 import * as ratelimitModule from '@/lib/ratelimit';
 import * as authUser from '@/lib/auth/getUser';
-import { searchClassesWithAi } from './searchService';
+import { HYBRID_MATCH_THRESHOLD, searchClassesWithAi } from './searchService';
 import type { DanceClass } from '@/lib/types';
 
 describe('searchClassesWithAi', () => {
@@ -880,6 +880,64 @@ describe('searchClassesWithAi', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('umbral de similitud híbrido (match_threshold) y estado vacío limpio', () => {
+    it('envía HYBRID_MATCH_THRESHOLD a match_classes_hybrid y embebe la consulta del usuario en lugar del texto expandido', async () => {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: false,
+        filters: {},
+        semanticQuery: 'Toalla como elemento útil para llevar a una clase de danza o baile.',
+        aiSummary: 'Buscando clases relacionadas con toalla.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+      });
+      const fakeVector = Array(768).fill(0.01);
+      const embedSpy = vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(fakeVector);
+      const rpc = vi.fn().mockResolvedValue({ data: [{ id: 'cls-adult' }], error: null });
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+      vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([mockAdultClass]);
+
+      const result = await searchClassesWithAi('toalla', { loadDanceStyles: async () => [], loadCatalog: async () => [] });
+
+      expect(embedSpy).toHaveBeenCalledWith('toalla', 'query');
+      expect(rpc).toHaveBeenCalledWith('match_classes_hybrid', expect.objectContaining({
+        p_query: 'toalla',
+        query_embedding: fakeVector,
+        match_threshold: HYBRID_MATCH_THRESHOLD,
+      }));
+      expect(result.classes).toEqual([mockAdultClass]);
+    });
+
+    it('cuando match_classes_hybrid responde OK con [] devuelve classes: [] sin activar fallback() ni rellenar el catálogo', async () => {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+        isOutOfDomain: false,
+        filters: {},
+        semanticQuery: 'Baile y danza sobre patines',
+        aiSummary: 'Buscando clases con patines.',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+      });
+      const fakeVector = Array(768).fill(0.01);
+      vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(fakeVector);
+      const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+      vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+      const fetchSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockAdultClass]);
+
+      const result = await searchClassesWithAi('patines', { loadDanceStyles: async () => [], loadCatalog: async () => [] });
+
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('match_classes_hybrid', expect.objectContaining({
+        match_threshold: HYBRID_MATCH_THRESHOLD,
+      }));
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(result.classes).toEqual([]);
+      expect(result.matchBadges).toEqual([]);
+      expect(result.interpretation).not.toBeNull();
+      expect(result.aiSummary).toBeTruthy();
     });
   });
 });

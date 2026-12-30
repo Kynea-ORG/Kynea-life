@@ -93,3 +93,26 @@ it('mantiene presupuesto post-IA independiente aunque searchClassesWithAi tarde 
     vi.useRealTimers();
   }
 });
+
+it('conserva estado vacío limpio con suggestedStyles cuando la búsqueda híbrida devuelve 0 clases', async () => {
+  danceStyles.mockReset();
+  published.mockReset();
+  danceStyles.mockResolvedValue(DEFAULT_STYLES);
+  published.mockResolvedValue([{ id: 'c1', style: 'Salsa', teacher: { id: 't1' } }]);
+  profiles.mockResolvedValue([]);
+  search.mockResolvedValue({
+    classes: [],
+    aiSummary: 'No encontramos clases para tu búsqueda.',
+    matchBadges: [],
+    interpretation: { isOutOfDomain: false, filters: {}, matchBadges: [], isDirectProfileSearch: false },
+  });
+
+  const page = await ResultadosPage({
+    params: Promise.resolve({ locale: 'es' }),
+    searchParams: Promise.resolve({ q: 'patines' }),
+  });
+  const props = page.props.children.props;
+  expect(props.classes).toEqual([]);
+  expect(props.isOutOfDomain).toBe(false);
+  expect(props.suggestedStyles).toEqual(['Salsa']);
+});
