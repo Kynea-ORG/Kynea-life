@@ -158,3 +158,8 @@ describe('resolveSearch — natural-language phrasing (filler-word cleanup)', ()
     expect(result).toEqual({ type: 'ambiguous' });
   });
 });
+
+it('no pierde el tipo al resolver un estilo exacto tras quitar stopwords', async () => {
+  mockedSearch.mockResolvedValue([]);
+  expect(await resolveSearch('taller de salsa', danceStyles)).toEqual({ type: 'ambiguous' });
+});

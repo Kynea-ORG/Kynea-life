@@ -1,4 +1,7 @@
 // lib/ai/gemini.ts
+import { sanitizeDocument, validEmbedding, type EmbeddingPurpose } from './embeddingUtils';
+import { CLASS_TYPES } from '@/lib/types';
+import { isClassType } from '@/lib/search/normalize';
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
 import { checkQueryDomain, type DomainGuardStyle } from './domainGuard';
@@ -15,7 +18,22 @@ function getApiKey(): string | null {
   return process.env.AI_API_KEY || null;
 }
 
-const EMBEDDING_MODELS = ['gemini-embedding-001', 'gemini-embedding-2'];
+function embeddingModel() {
+  return process.env.AI_EMBEDDING_MODEL?.trim() || 'gemini-embedding-001';
+}
+
+function geminiInput(text: string, model: string, purpose: EmbeddingPurpose) {
+  const task = purpose === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT';
+  const prefix = model.startsWith('gemini-embedding-2')
+    ? (purpose === 'query' ? 'task: search result | query: ' : 'title: clase | text: ')
+    : '';
+  return {
+    model: `models/${model}`,
+    ...(prefix ? {} : { taskType: task }),
+    content: { parts: [{ text: prefix + text }] },
+    outputDimensionality: 768,
+  };
+}
 
 /**
  * Límite estricto de caracteres para consultas de búsqueda en lenguaje natural.
@@ -80,85 +98,63 @@ export function clearAiCache(): void {
  * Consulta primero el cache en memoria antes de consumir la API externa.
  * Falla silenciosamente devolviendo null si la API key no existe o hay un error.
  */
-export async function generateEmbedding(text: string): Promise<number[] | null> {
-  const sanitized = sanitizeSearchQuery(text);
+export async function generateEmbedding(text: string, purpose: EmbeddingPurpose = 'query'): Promise<number[] | null> {
+  const model = embeddingModel();
+  const sanitized = purpose === 'query' ? sanitizeSearchQuery(text) : sanitizeDocument(text, model);
   const apiKey = getApiKey();
   if (!apiKey || !sanitized) return null;
 
-  const cacheKey = sanitized.toLowerCase();
+  const cacheKey = `${model}:${purpose}:${purpose === 'query' ? sanitized.trim().toLowerCase() : sanitized}`;
   const cached = getFromCache(embeddingCache, cacheKey);
   if (cached !== undefined) return cached;
 
-  for (const model of EMBEDDING_MODELS) {
-    try {
-      const url = `${GEMINI_BASE_URL}/${model}:embedContent?key=${apiKey}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: `models/${model}`,
-          content: {
-            parts: [{ text: sanitized }],
-          },
-          outputDimensionality: 768,
-        }),
-      });
-
-      if (!res.ok) {
-        continue;
-      }
-
-      const data = await res.json();
-      const values = data?.embedding?.values;
-      if (Array.isArray(values) && values.length > 0) {
-        const result = values as number[];
-        setInCache(embeddingCache, cacheKey, result);
-        return result;
-      }
-    } catch (err) {
-      console.warn(`[gemini:generateEmbedding] Error with ${model}:`, err);
+  try {
+    const res = await fetch(`${GEMINI_BASE_URL}/${model}:embedContent?key=${apiKey}`, {
+      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(geminiInput(sanitized, model, purpose)),
+    });
+    if (!res.ok) return null;
+    const values = (await res.json())?.embedding?.values;
+    if (validEmbedding(values)) {
+      setInCache(embeddingCache, cacheKey, values);
+      return values;
     }
+  } catch (err) {
+    console.warn(`[gemini:generateEmbedding] Error with ${model}:`, err);
   }
-
   return null;
 }
 
 /**
  * Genera embeddings en lote para múltiples textos (máximo 100 por petición).
  */
-export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+export async function batchGenerateEmbeddings(texts: string[], purpose: EmbeddingPurpose = 'document'): Promise<(number[] | null)[]> {
   const apiKey = getApiKey();
   if (!apiKey || !texts.length) return texts.map(() => null);
 
-  for (const model of EMBEDDING_MODELS) {
-    try {
-      const url = `${GEMINI_BASE_URL}/${model}:batchEmbedContents?key=${apiKey}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          requests: texts.map(t => ({
-            model: `models/${model}`,
-            content: { parts: [{ text: t.trim() || 'clase de baile' }] },
-            outputDimensionality: 768,
-          })),
-        }),
-      });
-
-      if (!res.ok) {
-        continue;
-      }
-
+  const model = embeddingModel();
+  const requests = texts.map(t => geminiInput(
+    purpose === 'query' ? sanitizeSearchQuery(t) : sanitizeDocument(t, model), model, purpose,
+  ));
+  try {
+    const res = await fetch(`${GEMINI_BASE_URL}/${model}:batchEmbedContents?key=${apiKey}`, {
+      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests }),
+    });
+    if (res.ok) {
       const data = await res.json();
-      const embeddings = data?.embeddings;
-      if (Array.isArray(embeddings)) {
-        return embeddings.map(e => (Array.isArray(e?.values) ? (e.values as number[]) : null));
-      }
-    } catch (err) {
-      console.warn(`[gemini:batchGenerateEmbeddings] Error with ${model}:`, err);
+      return texts.map((_, i) => {
+        const vector = data?.embeddings?.[i]?.values;
+        return validEmbedding(vector) ? vector : null;
+      });
     }
+  } catch (err) {
+    console.warn(`[gemini:batchGenerateEmbeddings] Error with ${model}:`, err);
   }
-
   return texts.map(() => null);
 }
 
@@ -181,6 +177,7 @@ const SEARCH_RESPONSE_SCHEMA = {
           items: { type: 'INTEGER' },
           nullable: true,
         },
+        type: { type: 'STRING', enum: CLASS_TYPES, nullable: true },
         modality: { type: 'STRING', enum: ['Presencial', 'Online'], nullable: true },
         level: { type: 'STRING', nullable: true },
         ageGroup: { type: 'STRING', nullable: true },
@@ -274,13 +271,14 @@ IDIOMA ACTIVO DE RESPUESTA: ${outputLanguage} (locale="${activeLocale}").
 
 1. "isOutOfDomain": Booleano de pertenencia al dominio de Kynea:
    - true: Únicamente si la consulta NO guarda ninguna relación con el baile, danza, movimiento corporal, música bailable, academias o profesores de baile (ej. preguntas de programación informática como "¿qué es json?", "what is sql?", recetas de cocina, tareas de matemáticas, medicina, mecánica, finanzas, política).
-   - false: Si la consulta busca clases de baile, estilos, profesores, academias, horarios, niveles, música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
+   - false: Si la consulta busca clases de baile, estilos, profesores, academias, organizadores, sedes, horarios, niveles, requisitos, vestimenta, calzado o equipamiento (p. ej. rodilleras), música bailable, metas de bienestar físico/emocional a través del baile (sin importar ciudad o país), O si es un nombre propio de persona, profesor o academia (1 a 3 palabras sin señales claras de otro rubro como programación, cocina, medicina o finanzas, ej. "ari paitan", "zeus villanueva", "mi herencia").
 2. "filters": Filtros relacionales con valores canónicos de BD (debe ser {} si isOutOfDomain es true):
    - style: Nombre canónico del estilo de baile reconocido (tal como aparece en el catálogo).
    - district: Distrito o zona específica.
    - city: Ciudad o país mencionado si el usuario lo especifica (default "Lima" únicamente si el distrito mencionado pertenece a Lima; null si el usuario no especifica ciudad, país ni distrito).
    - maxPrice: Precio máximo numérico en Soles.
    - daysOfWeek: Array de enteros donde 0=Lunes, 1=Martes, 2=Miércoles, 3=Jueves, 4=Viernes, 5=Sábado, 6=Domingo.
+   - type: solo si hay un tipo explícito (taller, clase-suelta/drop-in/aula avulsa, programa/curso/course, masterclass, evento/event, workshop). "Clases de salsa" no implica taller. Usa null si no se especifica.
    - modality: "Presencial" u "Online".
    - level: "Principiante", "Intermedio", "Avanzado".
    - ageGroup: "Niños" (solo si pide infantil/chibolos/kids/children/crianças), "Adultos".
@@ -369,7 +367,7 @@ export async function parseSearchQuery(
   }
 
   // Clave de caché particionada por texto, fecha, zona horaria e idioma
-  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
+  const cacheKey = `${process.env.AI_SEARCH_MODEL ?? 'gemini'}::${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
   const cached = getFromCache(queryInterpretationCache, cacheKey);
   if (cached !== undefined) return cached;
 
@@ -409,10 +407,13 @@ export async function parseSearchQuery(
     locale
   );
 
+  const signal = AbortSignal.timeout(450);
   for (const model of modelsToTry) {
+    if (signal.aborted) return null;
     try {
       const url = `${GEMINI_BASE_URL}/${model}:generateContent?key=${apiKey}`;
       const res = await fetch(url, {
+        signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -434,6 +435,7 @@ export async function parseSearchQuery(
       });
 
       if (!res.ok) {
+        if (res.status === 429) return null;
         // If model doesn't exist or 404, try next fallback model
         if (res.status === 404 || res.status === 400) {
           continue;
@@ -450,6 +452,7 @@ export async function parseSearchQuery(
       const isOutOfDomain = Boolean(parsed.isOutOfDomain);
       const rawFilters = isOutOfDomain ? {} : (parsed.filters ?? {});
       const filters = { ...rawFilters };
+      if (!isClassType(filters.type)) delete filters.type;
 
       // Si el LLM confundió el grupo etario con el nivel (ej. level: 'Adultos'), corregir a ageGroup
       if (filters.level) {

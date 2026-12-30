@@ -8,13 +8,15 @@ import type { AppLocale } from '@/i18n/routing';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import type { StyleTranslations } from '@/lib/types';
 import { normalizeAiLocale } from './locale';
+import { classSearchIntent, isClassType, normalizeText } from '@/lib/search/normalize';
+import { typeLabel, requirementsLabel, matchesTypeTag } from './classLabels';
 import type { AiSearchFilters } from './types';
 
 type RawParams = Record<string, string | string[] | undefined>;
 
 export type FilterChipKind =
   | 'style' | 'district' | 'city' | 'price' | 'days'
-  | 'time' | 'modality' | 'level' | 'age' | 'tag';
+  | 'type' | 'noRequirements' | 'time' | 'modality' | 'level' | 'age' | 'tag';
 
 export interface FilterChip {
   kind: FilterChipKind;
@@ -75,6 +77,9 @@ export function parseFilterParams(params: RawParams): {
     .map(Number);
   if (days.length > 0) filters.daysOfWeek = days;
 
+  const type = first(params.type);
+  if (isClassType(type)) filters.type = type;
+  if (first(params.noRequirements) === '1') filters.noRequirements = true;
   const modality = first(params.modality);
   if (MODALITIES.includes(modality as (typeof MODALITIES)[number])) {
     filters.modality = modality as AiSearchFilters['modality'];
@@ -115,19 +120,13 @@ export function buildRefinementHref(
   if (filters.maxPrice) p.set('price', String(filters.maxPrice));
   if (filters.daysOfWeek?.length) p.set('days', filters.daysOfWeek.join(','));
   if (filters.timeOfDay) p.set('time', filters.timeOfDay);
+  if (filters.type) p.set('type', filters.type);
+  if (filters.noRequirements) p.set('noRequirements', '1');
   if (filters.modality) p.set('modality', filters.modality);
   if (filters.level) p.set('level', filters.level);
   if (filters.ageGroup) p.set('age', filters.ageGroup);
   if (tags.length) p.set('tags', tags.join(','));
   return `/resultados?${p.toString()}`;
-}
-
-function normalizeText(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
 }
 
 function isBeginnerTerm(norm: string): boolean {
@@ -280,6 +279,10 @@ export function isTagRedundantWithFilter(
   const normTag = normalizeText(tag);
   if (!normTag) return true;
 
+  const intent = classSearchIntent(normTag);
+  if (filters.type && matchesTypeTag(normTag, filters.type, intent.type)) return true;
+  if (filters.noRequirements && intent.noRequirements) return true;
+
   // 1. Estilo
   if (filters.style) {
     const candidateStyles = new Set<string>([normalizeText(filters.style)]);
@@ -393,6 +396,10 @@ function isTagRelatedToChip(tag: string, chip: FilterChip): boolean {
   if (normTag === normLabel || (chip.value && normTag === normalizeText(chip.value))) return true;
 
   switch (chip.kind) {
+    case 'type':
+      return Boolean(chip.value && isClassType(chip.value) && matchesTypeTag(normTag, chip.value, classSearchIntent(normTag).type));
+    case 'noRequirements':
+      return classSearchIntent(normTag).noRequirements;
     case 'age':
       if (isAdultTerm(normLabel)) return isAdultTerm(normTag);
       if (isKidsTerm(normLabel)) return isKidsTerm(normTag);
@@ -473,6 +480,8 @@ export function buildFilterChips(
     );
     addChip({ kind: 'style', label: localizedStyle, value: filters.style });
   }
+  if (filters.type) addChip({ kind: 'type', label: typeLabel(filters.type, activeLocale), value: filters.type });
+  if (filters.noRequirements) addChip({ kind: 'noRequirements', label: requirementsLabel[activeLocale] });
   if (filters.district) addChip({ kind: 'district', label: filters.district });
   if (filters.city) addChip({ kind: 'city', label: filters.city });
   if (filters.maxPrice) addChip({ kind: 'price', label: formatPriceChip(filters.maxPrice, activeLocale) });
@@ -507,6 +516,8 @@ const KIND_TO_FILTER_KEYS: Record<Exclude<FilterChipKind, 'tag'>, (keyof AiSearc
   price: ['maxPrice'],
   days: ['daysOfWeek'],
   time: ['timeOfDay'],
+  type: ['type'],
+  noRequirements: ['noRequirements'],
   modality: ['modality'],
   level: ['level'],
   age: ['ageGroup'],

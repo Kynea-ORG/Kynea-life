@@ -3,7 +3,7 @@ import { getPublicClient } from '@/lib/supabase/public';
 import { safeCache } from '@/lib/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mapTeacher } from '@/lib/profiles/queries';
-import { normalizeText, searchKeywords } from '@/lib/search/normalize';
+import { classSearchIntent } from '@/lib/search/normalize';
 import { DAY_MAP, getTodayLima, isClassExpired } from './helpers';
 import { addDays } from '@/lib/bookings/dates';
 import { fetchClassAccessLink } from './classAccess';
@@ -12,8 +12,7 @@ import type {
   DanceStyle, Level, Modality, PriceType,
 } from '@/lib/types';
 import type { ClassFilters, DbClassRow, DbClassStyle } from './types';
-import { fetchWomanTeacherIds } from '@/lib/profiles/women';
-import { isAppLocale } from '@/lib/i18n/paths';
+import { CLASS_COLUMNS } from './columns';
 
 export type { ClassFilters };
 
@@ -176,16 +175,14 @@ export function mapDbClassToType(
     autoPublishError:  row.auto_publish_error ?? undefined,
     ...(row.created_by_superuser ? { createdBySuperuser: true } : {}),
     ...(externalOrganizer ? { externalOrganizer } : {}),
-    sourceLocale: isAppLocale((row as DbClassRow & { source_locale?: string | null }).source_locale)
-      ? ((row as DbClassRow & { source_locale?: string | null }).source_locale as 'es' | 'en' | 'pt')
-      : 'es',
+    sourceLocale: 'es',
   };
 }
 
 // ── SELECT fragments ──────────────────────────────────────────────────────────
 
 export const CLASS_SELECT = `
-  *,
+  ${CLASS_COLUMNS},
   level:class_levels(id, name),
   class_styles(style_id, is_main, dance_styles(id, name, slug, translations)),
   class_schedules(id, day_of_week, start_time, end_time),
@@ -197,146 +194,35 @@ export const CLASS_SELECT = `
   )
 `;
 
-// ── Filter resolution helpers (each returns null = filter inactive, [] = no matches) ─────────
-
-async function resolveStyleClassIds(
-  supabase: SupabaseClient,
-  styles: string[] | undefined
-): Promise<string[] | null> {
-  if (!styles?.length) return null;
-  const { data: styleRows } = await supabase
-    .from('dance_styles').select('id').in('name', styles).is('deleted_at', null);
-  const styleIds = (styleRows ?? []).map((r: { id: number }) => r.id);
-  if (!styleIds.length) return [];
-  const { data } = await supabase
-    .from('class_styles').select('class_id').in('style_id', styleIds);
-  return [...new Set((data ?? []).map((r: { class_id: string }) => r.class_id))];
-}
-
-async function resolveLevelIds(
-  supabase: SupabaseClient,
-  levels: string[] | undefined
-): Promise<number[] | null> {
-  if (!levels?.length) return null;
-  const { data } = await supabase
-    .from('class_levels').select('id').in('name', levels);
-  return (data ?? []).map((r: { id: number }) => r.id);
-}
-
-async function resolveDayClassIds(
-  supabase: SupabaseClient,
-  days: string[] | undefined
-): Promise<string[] | null> {
-  if (!days?.length) return null;
-  const dayNums = days.map(d => DAY_MAP[d]).filter((n): n is number => n !== undefined);
-  if (!dayNums.length) return null;
-  const { data } = await supabase
-    .from('class_schedules').select('class_id').in('day_of_week', dayNums);
-  return [...new Set((data ?? []).map((r: { class_id: string }) => r.class_id))];
-}
-
-async function resolveLocationVenueIds(
-  supabase: SupabaseClient,
-  city: string | undefined,
-  district: string | undefined
-): Promise<string[] | null> {
-  if (!city && !district) return null;
-  let q = supabase.from('venues').select('id');
-  if (city) {
-    const cleanCity = city.trim().replace(/^provincia de /i, '').replace(/ province$/i, '');
-    q = q.ilike('city', `%${cleanCity}%`);
-  }
-  if (district) {
-    const trimmedDistrict = district.trim();
-    if (trimmedDistrict.toLowerCase() === 'santiago de surco' || trimmedDistrict.toLowerCase() === 'surco') {
-      q = q.ilike('district', '%Surco%');
-    } else {
-      q = q.ilike('district', `%${trimmedDistrict}%`);
+// La RPC aplica todos los filtros antes de ordenar y paginar, sin enviar
+// listas de IDs de estilos, horarios o locales a PostgREST.
+async function searchPublishedClasses(supabase: SupabaseClient, filters: ClassFilters) {
+  const intent = classSearchIntent(filters.query ?? '');
+  if (intent.type && filters.types?.length && !filters.types.includes(intent.type)) return [];
+  const days = filters.days?.map(d => DAY_MAP[d]).filter(n => n !== undefined).map(String);
+  const params = {
+    ...filters,
+    query: undefined,
+    types: intent.type ? [intent.type] : filters.types,
+    noRequirements: intent.noRequirements,
+    days: days?.length ? days : undefined,
+    city: filters.city?.replace(/^provincia de | province$/i, ''),
+    district: filters.district === 'santiago de surco' ? 'surco' : filters.district,
+  };
+  const results: DanceClass[] = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.rpc('search_published_class_ids', {
+      p_query: intent.lexical, p_filters: params, p_offset: offset, p_limit: pageSize,
+    });
+    if (error) {
+      console.error('search_published_class_ids:', error.message);
+      return [];
     }
+    const ids = (data ?? []).map((row: { id: string }) => row.id);
+    if (ids.length) results.push(...await fetchClassesByIds(ids));
+    if (ids.length < pageSize) return results;
   }
-  const { data } = await q;
-  return (data ?? []).map((r: { id: string }) => r.id);
-}
-
-async function resolveCountryVenueIds(
-  supabase: SupabaseClient,
-  country: string | undefined
-): Promise<string[] | null> {
-  if (!country) return null;
-  const { data } = await supabase
-    .from('venues').select('id').eq('country_code', country);
-  return (data ?? []).map((r: { id: string }) => r.id);
-}
-
-// PostgREST .or() filter strings break on raw commas/parens in the value —
-// strip them so a free-text search never corrupts the filter syntax.
-function sanitizeForOrFilter(text: string): string {
-  return text.replace(/[,()]/g, ' ').trim();
-}
-
-// One search keyword's match condition, ORed across every field it could
-// plausibly hit (title, dance style, venue city/district) — e.g. for
-// "miraflores" this becomes "title ILIKE %miraflores% OR venue_id IN (...) OR
-// id IN (...)". Returns null when the keyword resolves to nothing at all (no
-// title can match it either, once sanitized down to nothing).
-async function resolveKeywordCondition(
-  supabase: SupabaseClient,
-  keyword: string
-): Promise<string | null> {
-  const safe = sanitizeForOrFilter(keyword);
-  if (!safe) return null;
-
-  const [{ data: venueRows }, { data: styleRows }] = await Promise.all([
-    supabase.from('venues').select('id').or(`city.ilike.%${safe}%,district.ilike.%${safe}%`),
-    supabase.from('dance_styles').select('id, name, translations').is('deleted_at', null),
-  ]);
-  const venueIds = (venueRows ?? []).map((r: { id: string }) => r.id);
-  const normalizedKeyword = normalizeText(safe);
-  const styleIds = (
-    (styleRows ?? []) as Array<{
-      id: number;
-      name: string;
-      translations?: Record<string, string> | null;
-    }>
-  )
-    .filter(row => {
-      if (normalizeText(row.name).includes(normalizedKeyword)) return true;
-      const tr = row.translations;
-      if (!tr || typeof tr !== 'object') return false;
-      return Object.values(tr).some(
-        val => typeof val === 'string' && normalizeText(val).includes(normalizedKeyword),
-      );
-    })
-    .map(r => r.id);
-
-  let styleClassIds: string[] = [];
-  if (styleIds.length) {
-    const { data } = await supabase.from('class_styles').select('class_id').in('style_id', styleIds);
-    styleClassIds = [...new Set((data ?? []).map((r: { class_id: string }) => r.class_id))];
-  }
-
-  const orParts = [`title.ilike.%${safe}%`];
-  if (venueIds.length) orParts.push(`venue_id.in.(${venueIds.join(',')})`);
-  if (styleClassIds.length) orParts.push(`id.in.(${styleClassIds.join(',')})`);
-  return orParts.join(',');
-}
-
-// Lets the free-text search box understand a full phrase, not just a
-// literal substring — "salsa en miraflores" needs to require BOTH "salsa"
-// (title or dance style) AND "miraflores" (title or venue), each checked
-// across every field independently. Chaining one .or() call per keyword
-// onto the query builder is what gives that AND-across-keywords,
-// OR-across-fields shape: PostgREST ANDs separately chained filters
-// together, so this reads as (kw1 in title|style|venue) AND (kw2 in
-// title|style|venue) AND ... — a class matching only "miraflores" (a
-// common district shared by dozens of unrelated classes) no longer
-// drowns out ones that actually match every word the user typed.
-async function resolveKeywordConditions(
-  supabase: SupabaseClient,
-  keywords: string[]
-): Promise<string[]> {
-  const conditions = await Promise.all(keywords.map(kw => resolveKeywordCondition(supabase, kw)));
-  return conditions.filter((c): c is string => c !== null);
 }
 
 // ── Class queries ─────────────────────────────────────────────────────────────
@@ -360,67 +246,28 @@ function serializeFilters(filters?: ClassFilters): string {
 
 async function queryPublishedClasses(filters?: ClassFilters): Promise<DanceClass[]> {
   const supabase = getPublicClient();
-  const keywords = filters?.query ? searchKeywords(filters.query) : [];
+  if (filters) return searchPublishedClasses(supabase, filters);
 
-  // Resolve join-based filters in parallel — null means inactive, [] means no matches
-  const [styleClassIds, levelIds, dayClassIds, locationVenueIds, countryVenueIds, keywordConditions, womanTeacherIds] = await Promise.all([
-    resolveStyleClassIds(supabase, filters?.styles),
-    resolveLevelIds(supabase, filters?.levels),
-    resolveDayClassIds(supabase, filters?.days),
-    resolveLocationVenueIds(supabase, filters?.city, filters?.district),
-    resolveCountryVenueIds(supabase, filters?.country),
-    resolveKeywordConditions(supabase, keywords),
-    filters?.womenTeachers ? fetchWomanTeacherIds(supabase) : Promise.resolve<string[] | null>(null),
-  ]);
-
-  // Early exit: any active filter resolved to zero matches → no results possible
-  if (styleClassIds?.length === 0 || levelIds?.length === 0 ||
-      dayClassIds?.length === 0 || locationVenueIds?.length === 0 || countryVenueIds?.length === 0 ||
-      womanTeacherIds?.length === 0) {
-    return [];
+  // Catálogo sin filtros: evitar el viaje adicional de la RPC y el límite
+  // implícito de PostgREST. Incluir ayer por las clases que cruzan medianoche.
+  const yesterdayLima = addDays(getTodayLima(), -1);
+  const pageSize = 500;
+  const results: DanceClass[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('classes')
+      .select(CLASS_SELECT)
+      .eq('status', 'published')
+      .or(`end_date.is.null,end_date.gte.${yesterdayLima}`)
+      .order('published_at', { ascending: false })
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      console.error('fetchPublishedClasses error:', error.message);
+      return [];
+    }
+    results.push(...(data ?? []).map(row => mapDbClassToType(row as unknown as DbClassRow)));
+    if (!data || data.length < pageSize) return results;
   }
-
-  const now = new Date();
-  const todayLima = getTodayLima(now);
-  const yesterdayLima = addDays(todayLima, -1);
-
-  let q = supabase
-    .from('classes')
-    .select(CLASS_SELECT)
-    .eq('status', 'published')
-    // Usa yesterdayLima como cota inferior en SQL (evita que Postgres 'today'
-    // en UTC corte a las 19:00 Lima y mantiene visibles eventos nocturnos aún
-    // en curso tras la medianoche); luego filtramos exacto con isClassExpired.
-    .or(`end_date.is.null,end_date.gte.${yesterdayLima}`)
-    .order('published_at', { ascending: false });
-
-  // Direct-column filters
-  if (filters?.modalities?.length) q = q.in('modality', filters.modalities);
-  if (filters?.types?.length)      q = q.in('type', filters.types);
-  if (filters?.withSpots)          q = q.gt('available_spots', 0);
-
-  // Free-text search: every keyword must match SOMEWHERE (title, dance
-  // style, or venue city/district) — see resolveKeywordConditions. Chaining
-  // one .or() per keyword is what makes them all required at once instead
-  // of any single one being enough.
-  for (const condition of keywordConditions) q = q.or(condition);
-
-  // ID-based filters (from join resolution)
-  if (styleClassIds?.length)    q = q.in('id', styleClassIds);
-  if (levelIds?.length)         q = q.in('level_id', levelIds);
-  if (dayClassIds?.length)      q = q.in('id', dayClassIds);
-  if (locationVenueIds?.length) q = q.in('venue_id', locationVenueIds);
-  if (countryVenueIds?.length)  q = q.in('venue_id', countryVenueIds);
-  if (womanTeacherIds?.length)  q = q.in('teacher_id', womanTeacherIds);
-
-  const { data, error } = await q;
-  if (error) {
-    console.error('fetchPublishedClasses error:', error.message);
-    return [];
-  }
-  return (data ?? [])
-    .map(row => mapDbClassToType(row as unknown as DbClassRow))
-    .filter(cls => !isClassExpired(cls, todayLima, now));
 }
 
 const getCachedPublishedClasses = safeCache(
@@ -434,7 +281,11 @@ const getCachedPublishedClasses = safeCache(
 
 export async function fetchPublishedClasses(filters?: ClassFilters): Promise<DanceClass[]> {
   const filterKey = serializeFilters(filters);
-  return getCachedPublishedClasses(filterKey);
+  // La hora de cierre puede caer dentro del TTL de caché.
+  const classes = await getCachedPublishedClasses(filterKey);
+  const now = new Date();
+  const today = getTodayLima(now);
+  return classes.filter(cls => !isClassExpired(cls, today, now));
 }
 
 export interface SitemapClass {

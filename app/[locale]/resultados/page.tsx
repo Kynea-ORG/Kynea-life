@@ -7,6 +7,8 @@ import { DEFAULT_LOCALE, routing, type AppLocale } from '@/i18n/routing';
 import { pickNamespaces } from '@/i18n/request';
 import { buildAlternates } from '@/lib/i18n/metadata';
 import { searchClassesWithAi } from '@/lib/ai/searchService';
+import { searchBudget, within } from '@/lib/ai/budget';
+import { classSearchIntent, hasNoRequirements } from '@/lib/search/normalize';
 import { parseFilterParams } from '@/lib/ai/filterParams';
 import { findRelaxations } from '@/lib/ai/relaxations';
 import { slimHomeDanceStyle } from '@/lib/classes/homePayload';
@@ -32,7 +34,7 @@ export async function generateMetadata({
   const locale: AppLocale = hasLocale(routing.locales, rawLocale) ? rawLocale : DEFAULT_LOCALE;
   const [t, styleTranslations] = await Promise.all([
     getTranslations({ locale, namespace: 'catalog' }),
-    fetchDanceStyles().then(buildStyleTranslationsMap).catch(() => ({})),
+    within(fetchDanceStyles().then(buildStyleTranslationsMap), 200, {}),
   ]);
   const query = (params.q as string | undefined)?.trim() || '';
   const { filters, tags, refined } = parseFilterParams(params);
@@ -66,6 +68,7 @@ export default async function ResultadosPage({
 
   if (!query) redirect({ href: '/clases', locale });
 
+  const remainingMs = searchBudget(950);
   const headerList = await headers();
   const userTimezone = headerList.get('x-vercel-ip-timezone') || 'America/Lima';
   const clientIp = getClientIpFromHeaders(headerList);
@@ -89,9 +92,9 @@ export default async function ResultadosPage({
       loadCatalog,
       refinement: refined ? { filters, tags } : undefined,
     }),
-    searchProfilesByName(query),
-    fetchDanceStyles().catch(() => []),
-    loadCatalog().catch(() => []),
+    within(searchProfilesByName(query), 350, []),
+    within(fetchDanceStyles(), 250, []),
+    within(loadCatalog(), 350, []),
   ]);
   const styleTranslations = buildStyleTranslationsMap(danceStyles);
   const activeNames = new Set(published.flatMap(cls => [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)]));
@@ -109,23 +112,25 @@ export default async function ResultadosPage({
 
   // Si encontramos un perfil destacado (ej. "Mi Herencia Afro y Peruana"), buscar sus clases publicadas
   const targetProfile = academias[0] || profesores[0];
-  let teacherClasses: typeof aiSearchResult.classes = [];
-  if (targetProfile) {
-    try {
-      const allTeacherClasses = await loadLocalCatalog();
-      teacherClasses = allTeacherClasses.filter(c => c.teacher?.id === targetProfile.id);
-    } catch {
-      teacherClasses = [];
-    }
-  }
+  const constraint = refined ? filters : classSearchIntent(query);
+  const type = constraint.type ?? aiSearchResult.interpretation?.filters.type;
+  const teacherClasses = targetProfile
+    ? (await within(loadLocalCatalog(), remainingMs(), [])).filter(c =>
+        c.teacher?.id === targetProfile.id && (!type || c.type === type)
+        && (!constraint.noRequirements || hasNoRequirements(c.requirements)))
+    : [];
 
   // Clases restantes que no sean del profesor o academia principal para la sección "Otras clases recomendadas"
   const teacherClassIds = new Set(teacherClasses.map(c => c.id));
   const isDirectProfile = Boolean(aiSearchResult.interpretation?.isDirectProfileSearch);
-  const skipOtherClasses = matchedAnyProfile && (teacherClasses.length === 0 || isDirectProfile);
-  const otherClasses = skipOtherClasses
+  // Un organizador externo puede parecer un nombre de perfil al modelo,
+  // pero sólo existe en el índice de clases (teacher_id nulo).
+  const candidates = isDirectProfile && !matchedAnyProfile
+    ? await within(fetchPublishedClasses({ query, city }), remainingMs(), [])
+    : aiSearchResult.classes;
+  const otherClasses = matchedAnyProfile && isDirectProfile
     ? []
-    : aiSearchResult.classes.filter(c => !teacherClassIds.has(c.id));
+    : candidates.filter(c => !teacherClassIds.has(c.id) && (!type || c.type === type));
   // Lista unificada para la cantidad global de resultados: primero las de la academia/profesor, luego las demás
   const allClasses = [...teacherClasses, ...otherClasses];
 
@@ -137,14 +142,15 @@ export default async function ResultadosPage({
           ? findRelaxations({
               query,
               city,
-              filters: interpreted?.filters ?? {},
+              budgetMs: Math.min(200, remainingMs()),
+              filters: interpreted?.filters ?? (refined ? filters : {}),
               tags: interpreted?.matchBadges ?? [],
               locale,
               styleTranslations,
               search: async o => (await searchClassesWithAi(query, { city: o.city, userTimezone, locale, clientIp, refinement: { filters: o.filters, tags: o.tags } })).classes.length,
             })
           : Promise.resolve([]),
-        loadLocalCatalog()
+        within(loadLocalCatalog(), remainingMs(), [])
           .then(cs => computeCatalogSignals(cs).styles.slice(0, 6).map(s => s.name))
           .catch(() => [] as string[]),
       ])
@@ -177,8 +183,8 @@ export default async function ResultadosPage({
         relaxations={relaxations}
         suggestedStyles={suggestedStyles}
         styleTranslations={styleTranslations}
-        interpretedFilters={aiSearchResult.interpretation?.filters ?? null}
-        interpretedTags={aiSearchResult.interpretation?.matchBadges ?? []}
+        interpretedFilters={aiSearchResult.interpretation?.filters ?? (refined ? filters : null)}
+        interpretedTags={aiSearchResult.interpretation?.matchBadges ?? (refined ? tags : [])}
         classes={allClasses}
         teacherClasses={teacherClasses}
         otherClasses={otherClasses}

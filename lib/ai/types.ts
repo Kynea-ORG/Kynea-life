@@ -1,6 +1,10 @@
 // lib/ai/types.ts
 
+import type { ClassType } from '@/lib/types';
+
 export interface AiSearchFilters {
+  type?: ClassType | null;
+  noRequirements?: boolean;
   style?: string | null;
   district?: string | null;
   city?: string | null;
@@ -28,6 +32,12 @@ export interface AiSearchInterpretation {
 export interface ClassEmbeddingInput {
   title: string;
   styles: string[];
+  teacherName?: string | null;
+  externalOrganizerName?: string | null;
+  type?: ClassType | null;
+  toBring?: string[] | null;
+  footwear?: string[] | null;
+  clothing?: string | null;
   level?: string | null;
   modality: string;
   ageGroup?: string | null;

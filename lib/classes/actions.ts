@@ -1,4 +1,7 @@
 'use server';
+import { after } from 'next/server';
+import { syncClassEmbedding } from '@/lib/ai/syncClassEmbedding';
+import { COPY_SELECT, copyColumns } from './columns';
 import { redirect } from 'next/navigation';
 import { localizePath } from '@/lib/i18n/paths';
 import { tServerError } from '@/lib/i18n/actionErrors';
@@ -192,10 +195,15 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     }
   }
 
+  const seriesMonths = cols.recurrence === 'mensual'
+    ? parseSeriesMonths(formData.get('seriesMonths') as string | null, getTodayLima(), cols.start_date ?? '')
+    : [];
+
   const { data: newClass, error } = await supabase
     .from('classes')
     .insert({
       ...cols,
+      ...(seriesMonths.length > 0 && { series_id: globalThis.crypto.randomUUID() }),
       teacher_id:    targetTeacherId,
       ...(isSuperuser && {
         created_by_superuser: true,
@@ -237,9 +245,6 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
   // Copias mensuales (serie): una por mes marcado en el calendario del wizard, en borrador.
   // Solo al crear una clase Mensual. No pasan por el rate limit: se cuenta 1 por createClass.
   // Si la original sale publicada, las copias se programan para publicarse solas 14 días antes.
-  const seriesMonths = cols.recurrence === 'mensual'
-    ? parseSeriesMonths(formData.get('seriesMonths') as string | null, getTodayLima(), cols.start_date ?? '')
-    : [];
   let seriesCopies = 0;
   if (seriesMonths.length > 0) {
     const series = await createSeriesCopies(supabase, {
@@ -260,6 +265,7 @@ export async function createClass(formData: FormData): Promise<ClassActionResult
     }
   }
 
+  if (cols.status === 'published') after(async () => { await syncClassEmbedding(classId); });
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath('/clases');
   revalidateLocalizedPath('/');
@@ -368,7 +374,7 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
   // `.select()` devuelve las filas realmente actualizadas. Sin él PostgREST
   // responde `{ error: null }` aunque RLS o un id inexistente dejen 0 filas, y
   // la UI mostraría un éxito falso (así "Ocultar" podía no persistir nada).
-  const { data: updatedRows, error } = await updateQuery.select('id');
+  const { data: updatedRows, error } = await updateQuery.select('id, status');
 
   if (error) return { ok: false, error: { code: 'VALIDATION', message: translateGuardError(error.message) ?? error.message } };
   if (!updatedRows?.length) {
@@ -380,6 +386,14 @@ export async function updateClass(classId: string, updates: ClassUpdatePayload):
     await generateClassSessions(supabase, classId);
   }
 
+  const updatedStatus = (updatedRows[0] as { id: string; status?: string } | undefined)?.status;
+  if (
+    payload.status !== 'draft' &&
+    payload.status !== 'archived' &&
+    (updatedStatus === undefined || updatedStatus === 'published')
+  ) {
+    after(async () => { await syncClassEmbedding(classId); });
+  }
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath(`/clases/${classId}`);
   revalidateLocalizedPath('/clases');
@@ -477,11 +491,11 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
   await assertRole(supabase, user.id, ['profesor', 'academia']);
   const isSuperuser = await isSuperuserModeActive();
 
-  let origQuery = supabase.from('classes').select('*').eq('id', classId);
+  let origQuery = supabase.from('classes').select(COPY_SELECT).eq('id', classId);
   if (!isSuperuser) origQuery = origQuery.eq('teacher_id', user.id);
 
   const [originalResult, stylesResult, schedulesResult] = await Promise.all([
-    origQuery.single(),
+    origQuery.single<Record<string, unknown>>(),
     supabase.from('class_styles').select('style_id, is_main').eq('class_id', classId),
     supabase.from('class_schedules').select('day_of_week, start_time, end_time').eq('class_id', classId),
   ]);
@@ -494,8 +508,7 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
     return { ok: false, error: { code: 'VALIDATION', message: tServerError('classes.duplicateError', undefined, locale) } };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id, created_at, published_at, views_count, contacts_count, saved_count, slug, updated_at, ...rest } = originalResult.data;
+  const rest = copyColumns(originalResult.data);
 
   if (rest.booking_mode && rest.booking_mode !== 'none' && !(await hasFeatureFlag('bookings'))) {
     rest.booking_mode = 'none';
@@ -503,7 +516,12 @@ export async function duplicateClass(classId: string): Promise<ClassActionResult
 
   const { data: newClass, error: insertError } = await supabase
     .from('classes')
-    .insert({ ...rest, title: `${originalResult.data.title} (${tServerError('classes.duplicateSuffix', undefined, locale)})`, status: 'draft' })
+    .insert({
+      ...rest,
+      available_spots: rest.max_spots,
+      title: `${originalResult.data.title} (${tServerError('classes.duplicateSuffix', undefined, locale)})`,
+      status: 'draft',
+    })
     .select('id')
     .single();
 
@@ -825,6 +843,7 @@ export async function updateClassFromForm(classId: string, formData: FormData): 
   // Clases "por fecha": (re)genera las fechas con el horario y el cupo recién guardados.
   if (cols.booking_mode === 'session') await generateClassSessions(supabase, classId);
 
+  if (cols.status === 'published') after(async () => { await syncClassEmbedding(classId); });
   revalidateLocalizedPath('/dashboard/mis-clases');
   revalidateLocalizedPath(`/clases/${classId}`);
   revalidateLocalizedPath('/clases');

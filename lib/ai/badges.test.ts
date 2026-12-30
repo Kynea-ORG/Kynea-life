@@ -1,6 +1,6 @@
 // lib/ai/badges.test.ts
 import { describe, it, expect } from 'vitest';
-import { getValidClassBadges, hasMorningBadgeIntent } from './badges';
+import { matchesClassBadges, getValidClassBadges, hasMorningBadgeIntent } from './badges';
 import type { DanceClass } from '@/lib/types';
 
 describe('getValidClassBadges', () => {
@@ -279,3 +279,27 @@ describe('getValidClassBadges', () => {
 
 
 
+
+it('los badges no verificables se ocultan sin vetar la clase y el tipo sí se comprueba', () => {
+  const cls = { type: 'programa' } as DanceClass;
+  expect(getValidClassBadges(cls, ['Rodilleras', 'Programa', 'Taller'])).toEqual(['Programa']);
+  expect(matchesClassBadges(cls, ['Rodilleras'])).toBe(true);
+  expect(matchesClassBadges(cls, ['Rodilleras', 'Taller'])).toBe(false);
+});
+
+it('permite badges de horario con "oficina" en clases no-taller y acepta "Workshop" en taller', () => {
+  const dropIn = {
+    type: 'clase-suelta',
+    timeSlots: [
+      { days: ['Lunes'], startTime: '07:00', endTime: '08:00' },
+      { days: ['Lunes'], startTime: '19:30', endTime: '20:30' },
+    ],
+  } as DanceClass;
+  expect(getValidClassBadges(dropIn, ['Antes de la oficina', 'Después de la oficina'])).toEqual([
+    'Antes de la oficina',
+    'Después de la oficina',
+  ]);
+  const taller = { type: 'taller' } as DanceClass;
+  expect(getValidClassBadges(taller, ['Workshop'])).toEqual(['Workshop']);
+  expect(getValidClassBadges({ type: 'programa' } as DanceClass, ['Workshop'])).toEqual([]);
+});

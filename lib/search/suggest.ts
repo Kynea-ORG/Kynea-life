@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import type { ClassType, DbDanceStyle, StyleTranslations } from '@/lib/types';
-import { normalizeText } from './normalize';
+import { isClassType, normalizeText } from './normalize';
 
 export type SearchStyleOption = Pick<DbDanceStyle, 'id' | 'name' | 'slug'> & {
   translations?: StyleTranslations | null;
@@ -42,11 +42,6 @@ function nonEmpty(value: unknown): value is string {
 
 function validSlug(value: unknown): value is string {
   return nonEmpty(value) && !/[\s/\\?#]/.test(value) && value !== '.' && value !== '..';
-}
-
-const types = new Set<string>(['taller', 'clase-suelta', 'programa', 'masterclass', 'evento', 'workshop'] satisfies ClassType[]);
-function isClassType(value: unknown): value is ClassType {
-  return typeof value === 'string' && types.has(value);
 }
 
 function parseClass(row: unknown): SuggestedClass | null {

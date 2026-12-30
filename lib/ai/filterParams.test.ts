@@ -252,3 +252,22 @@ describe('removeChip', () => {
     expect(removeChip(friFilters, [...unrelatedTags, 'Sexta'], friChipPt).tags).toEqual(unrelatedTags);
   });
 });
+
+it('conserva tipo y requisitos entre chips y URL y permite quitarlos', () => {
+  const filters: AiSearchFilters = { type: 'clase-suelta', noRequirements: true };
+  const href = buildRefinementHref('drop-in', undefined, filters, []);
+  const parsed = parseFilterParams(Object.fromEntries(new URL(href, 'https://test').searchParams));
+  expect(parsed.filters).toEqual(filters);
+  const chips = buildFilterChips(filters, [], 'pt');
+  expect(chips.map(c => c.label)).toEqual(['Aula avulsa', 'Sem requisitos']);
+  expect(removeChip(filters, ['Drop-in'], chips[0])).toEqual({ filters: { noRequirements: true }, tags: [] });
+  expect(parseFilterParams({ type: 'invalido' }).filters).toEqual({});
+});
+
+it.each(['en', 'pt'] as const)('no duplica el chip Workshop cuando filters.type es taller en %s', locale => {
+  const filters: AiSearchFilters = { type: 'taller', style: 'Salsa' };
+  const chips = buildFilterChips(filters, ['Workshop'], locale);
+  expect(chips.filter(c => c.label === 'Workshop')).toHaveLength(1);
+  const workshopChip = chips.find(c => c.kind === 'type')!;
+  expect(removeChip(filters, ['Workshop'], workshopChip)).toEqual({ filters: { style: 'Salsa' }, tags: [] });
+});

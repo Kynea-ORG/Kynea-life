@@ -6,6 +6,7 @@
 // estilos y horarios con el nuevo class_id. Las copias nacen SIEMPRE en borrador;
 // con `autoPublish` quedan programadas para publicarse solas 14 días antes de su
 // inicio (la función SQL publish_due_series_copies, migración 62).
+import { COPY_SELECT, copyColumns } from './columns';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tServerError } from '@/lib/i18n/actionErrors';
 import { autoPublishDate, monthLabel, shiftToMonth } from './series';
@@ -14,9 +15,6 @@ import { fetchClassAccessLink, syncClassAccess } from './classAccess';
 export type SeriesCopiesResult =
   | { ok: true; createdIds: string[] }
   | { ok: false; message: string };
-
-// Columnas que NO se heredan de la original.
-const OMITTED = ['id', 'created_at', 'updated_at', 'views_count', 'contacts_count', 'saved_count', 'slug', 'published_at'] as const;
 
 function monthSlug(month: string): string {
   return monthLabel(month).toLowerCase().replace(/\s+/g, '-');
@@ -29,7 +27,7 @@ export async function createSeriesCopies(
   const { originalId, teacherId, months, autoPublish, locale } = params;
   if (months.length === 0) return { ok: true, createdIds: [] };
 
-  let origQuery = supabase.from('classes').select('*').eq('id', originalId);
+  let origQuery = supabase.from('classes').select(`${COPY_SELECT},slug,series_id`).eq('id', originalId);
   if (teacherId !== null) origQuery = origQuery.eq('teacher_id', teacherId);
 
   const [originalRes, stylesRes, schedulesRes] = await Promise.all([
@@ -45,19 +43,10 @@ export async function createSeriesCopies(
   if (!startDate) return { ok: false, message: tServerError('series.missingStartDate', undefined, locale) };
   const endDate = (original.end_date as string | null) ?? startDate;
 
-  // La original también forma parte de la serie.
-  let seriesId = original.series_id as string | null;
-  if (!seriesId) {
-    seriesId = globalThis.crypto.randomUUID();
-    const { error } = await supabase.from('classes').update({ series_id: seriesId }).eq('id', originalId);
-    if (error) {
-      console.error('[createSeriesCopies] vincular serie:', error.code, error.message);
-      return { ok: false, message: tServerError('series.linkSeriesError', undefined, locale) };
-    }
-  }
-
-  const base = { ...original };
-  for (const k of OMITTED) delete base[k];
+  // M100 bloquea reasignaciones. El INSERT original ya debe tener la serie.
+  const seriesId = original.series_id;
+  if (!seriesId) return { ok: false, message: tServerError('series.linkSeriesError', undefined, locale) };
+  const base = copyColumns(original);
 
   const styles = (stylesRes.data ?? []) as { style_id: number; is_main: boolean }[];
   const schedules = (schedulesRes.data ?? []) as { day_of_week: number; start_time: string; end_time: string }[];

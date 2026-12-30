@@ -5,6 +5,7 @@
 // de verdad tienen resultados, con la cantidad exacta.
 import type { AppLocale } from '@/i18n/routing';
 import type { StyleTranslations } from '@/lib/types';
+import { within } from './budget';
 import { buildFilterChips, buildRefinementHref, removeChip } from './filterParams';
 import type { AiSearchFilters } from './types';
 
@@ -19,7 +20,7 @@ export interface Relaxation {
 type SearchCount = (opts: { city?: string; filters: AiSearchFilters; tags: string[] }) => Promise<number>;
 
 export async function findRelaxations({
-  query, city, filters, tags, search, max = 3, locale, styleTranslations,
+  query, city, filters, tags, search, max = 3, locale, styleTranslations, budgetMs = 200,
 }: {
   query: string;
   city?: string;
@@ -27,9 +28,11 @@ export async function findRelaxations({
   tags: string[];
   search: SearchCount;
   max?: number;
+  budgetMs?: number;
   locale?: AppLocale;
   styleTranslations?: Record<string, StyleTranslations>;
 }): Promise<Relaxation[]> {
+  if (budgetMs <= 0) return [];
   const candidates: { kind: Relaxation['kind']; label: string; city?: string; filters: AiSearchFilters; tags: string[] }[] =
     buildFilterChips(filters, tags, locale, styleTranslations).map(chip => {
       const next = removeChip(filters, tags, chip);
@@ -43,12 +46,9 @@ export async function findRelaxations({
 
   const counted = await Promise.all(
     candidates.map(async c => {
-      let count = 0;
-      try {
-        count = await search({ city: c.city, filters: c.filters, tags: c.tags });
-      } catch {
-        // Una consulta fallida solo descarta esa opción.
-      }
+      const count = await within(
+        Promise.resolve().then(() => search({ city: c.city, filters: c.filters, tags: c.tags })), budgetMs, 0,
+      );
       return { ...c, count };
     }),
   );

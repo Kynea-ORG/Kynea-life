@@ -208,11 +208,12 @@ describe('useClassFilters — estilos secundarios', () => {
     expect(result.current.results.map(c => c.id)).toEqual(['c-fusion']);
   });
 
-  it('encuentra la clase por texto libre cuando la palabra coincide con un estilo secundario', () => {
-    mockSearchParams = new URLSearchParams({ q: 'timba' });
+  it.each([true, false])('conserva coincidencias del servidor por equipamiento (includeStyles=%s)', includeStyles => {
+    mockSearchParams = new URLSearchParams({ q: 'rodilleras' });
+    const matches = [createSampleClass({ toBring: ['Rodilleras'] })];
     const { result } = renderHook(() =>
-      useClassFilters({ initialClasses: classes, baseUrl: '/clases', includeStyles: true })
+      useClassFilters({ initialClasses: matches, baseUrl: '/clases', includeStyles })
     );
-    expect(result.current.results.map(c => c.id)).toEqual(['c-fusion']);
+    expect(result.current.results).toEqual(matches);
   });
 });
