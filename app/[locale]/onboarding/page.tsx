@@ -56,7 +56,7 @@ function OnboardingContent() {
   // simplemente termina su onboarding normal, tal cual.
   const [pendingRoleFlip, setPendingRoleFlip] = useState(false);
   const [whatsappOnlyMode, setWhatsappOnlyMode] = useState(false);
-  const [initialShowWhatsapp, setInitialShowWhatsapp] = useState(true);
+  const [initialShowWhatsapp, setInitialShowWhatsapp] = useState(false);
   const [upgradeModalStage, setUpgradeModalStage] = useState<'idle' | 'preparing' | 'success'>('idle');
   const [step, setStep] = useState(0);
   const [role, setRole] = useState('');
@@ -94,7 +94,7 @@ function OnboardingContent() {
   });
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
-  const [showWhatsappPublic, setShowWhatsappPublic] = useState(true);
+  const [showWhatsappPublic, setShowWhatsappPublic] = useState(false);
 
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoPosition, setPhotoPosition] = useState('50% 50%');
@@ -206,13 +206,13 @@ function OnboardingContent() {
             router.replace(redirectTarget ?? '/dashboard');
             return;
           }
-          setInitialShowWhatsapp(profile.show_whatsapp ?? true);
+          setInitialShowWhatsapp(profile.show_whatsapp === true);
           setWhatsappOnlyMode(true);
           setInitializing(false);
           return;
         }
-        if (!isAlumnoUpgrade && typeof profile.show_whatsapp === 'boolean') {
-          setShowWhatsappPublic(profile.show_whatsapp);
+        if (!isAlumnoUpgrade && profile.show_whatsapp === true) {
+          setShowWhatsappPublic(true);
         }
         // Pre-fill fields from existing profile (especially valuable in alumno->profesor upgrade)
         setForm(f => ({

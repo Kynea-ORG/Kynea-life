@@ -59,6 +59,7 @@ describe('AlumnoWelcome', () => {
 
     expect(screen.getByText(/Agrega tu WhatsApp/i)).toBeDefined();
     expect(screen.getByText(/Tu número es privado/i)).toBeDefined();
+    expect(screen.getByText(/comunicaciones importantes de Kynea/i)).toBeDefined();
     expect(screen.queryByRole('button', { name: /Omitir/i })).toBeNull();
     expect(mockUpdateProfile).not.toHaveBeenCalled();
     expect(mockUpdateUser).not.toHaveBeenCalled();

@@ -148,4 +148,18 @@ describe('PerfilClient WhatsApp validation across all roles', () => {
     expect(igLabel?.textContent?.trim()).toBe('Instagram');
     expect(igLabel?.textContent).not.toContain('*');
   });
+
+  it('shows updated student WhatsApp privacy notice without mentioning reservas', () => {
+    render(
+      <PerfilClient
+        role="alumno"
+        profile={baseProfile}
+        primaryVenue={null}
+        danceStyles={[]}
+      />,
+    );
+
+    expect(screen.getByText(/comunicaciones importantes de Kynea/i)).toBeDefined();
+    expect(screen.queryByText(/reservas/i)).toBeNull();
+  });
 });

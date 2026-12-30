@@ -713,7 +713,7 @@
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Solo números locales, sin código de país, espacios ni guiones. {example}",
       "websiteLabel": "Sitio web",
-      "whatsappPrivacyStudent": "Tu número es privado. Solo se usa para coordinar tus reservas con el profesor."
+      "whatsappPrivacyStudent": "Tu número es privado. Solo se usa para comunicaciones importantes de Kynea."
     }
   },
   "importarCsv": {
