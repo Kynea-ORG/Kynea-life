@@ -46,6 +46,13 @@ const MATCH_MAX_BUDGET_MS = 1800;
 const MATCH_RESERVE_MS = 500;
 const HYDRATE_MIN_BUDGET_MS = 1200;
 const FALLBACK_MIN_BUDGET_MS = 2500;
+/**
+ * Umbral mínimo de similitud coseno (`text-embedding-3-small`, 768d) para que
+ * una clase sin coincidencia léxica entre por vía semántica en `match_classes_hybrid`.
+ * Calibrado contra `kynea-dev`: corta ruido/relleno (<=0.303) y conserva consultas
+ * semánticas de intención en ES/EN/PT (>=0.373) sin bloquear coincidencias léxicas.
+ */
+export const HYBRID_MATCH_THRESHOLD = 0.35;
 
 /**
  * Defensa en profundidad del rate limit de /resultados: el proxy limita por IP,
@@ -380,16 +387,20 @@ export async function searchClassesWithAi(
       const localizedStyle = localizeStyleFilter(filters.style, catalogStyles, locale);
 
       // Un refinamiento no reintroduce términos de chips eliminados.
+      // Embebemos la consulta sanitizada del usuario (no `semanticQuery` expandida por el LLM),
+      // porque las expansiones añaden términos genéricos ("clases de danza o baile") que inflan
+      // el coseno de consultas sin coincidencia (>0.50) e impiden separar ruido de intención real.
       const lexical = refined ? null : hybridKeywords(intent.lexical, filters);
       const embedBudget = Math.min(EMBED_MAX_BUDGET_MS, remainingMs() - EMBED_RESERVE_MS);
       const queryEmbedding = semanticQuery && lexical && embedBudget >= EMBED_MIN_BUDGET_MS
-        ? await within(generateEmbedding(semanticQuery, 'query'), embedBudget, null)
+        ? await within(generateEmbedding(trimmed, 'query'), embedBudget, null)
         : null;
       const supabase = getPublicClient();
       const strict = {
         p_query: lexical,
         p_model: embeddingModelKey(),
         query_embedding: queryEmbedding,
+        match_threshold: HYBRID_MATCH_THRESHOLD,
         filter_type: filters.type ?? null,
         filter_no_requirements: !!filters.noRequirements,
         filter_style: filters.style ?? null,
