@@ -253,6 +253,45 @@ describe('OpenAI Client (Agnostic / GPT-6 Luna & text-embedding-3-small)', () =>
       expect(result?.semanticQuery).toBe('bachata');
     });
 
+    it('crea AbortSignal independiente por intento para que gpt-4o-mini corra si gpt-6-luna aborta por timeout', async () => {
+      process.env.AI_API_KEY = 'sk-mock-key';
+      process.env.AI_PROVIDER = 'openai';
+      process.env.AI_SEARCH_MODEL = 'gpt-6-luna';
+
+      const mockPayload = {
+        isOutOfDomain: false,
+        filters: { style: 'Flamenco' },
+        semanticQuery: 'castañuelas flamenco',
+        aiSummary: 'Clases de flamenco con castañuelas',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+        profileTarget: null,
+      };
+
+      const signals: AbortSignal[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockImplementationOnce(async (_url, init) => {
+          if (init?.signal) signals.push(init.signal);
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        })
+        .mockImplementationOnce(async (_url, init) => {
+          if (init?.signal) signals.push(init.signal);
+          return {
+            ok: true,
+            json: async () => ({
+              choices: [{ message: { content: JSON.stringify(mockPayload) } }],
+            }),
+          } as Response;
+        });
+
+      const result = await parseSearchQuery('castañuelas');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(signals).toHaveLength(2);
+      expect(signals[0]).not.toBe(signals[1]);
+      expect(signals[1].aborted).toBe(false);
+      expect(result?.filters.style).toBe('Flamenco');
+    });
+
     it('sanea el campo level si el modelo confunde grupo etario con nivel', async () => {
       process.env.AI_API_KEY = 'sk-mock-key';
       process.env.AI_PROVIDER = 'openai';

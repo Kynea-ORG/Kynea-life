@@ -367,4 +367,17 @@ describe('proxy.ts + next-intl integration', () => {
       data: { whatsapp_completed: true, whatsapp_completed_v: 2 },
     });
   });
+
+  it('aplica fail-open rápido en /resultados si checkRateLimit tarda demasiado (Redis caído)', async () => {
+    vi.useFakeTimers();
+    try {
+      checkRateLimitMock.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = proxy(new NextRequest('https://www.kynea.dance/resultados?q=zapatillas'));
+      await vi.advanceTimersByTimeAsync(400);
+      const res = await pending;
+      expect(res.status).not.toBe(429);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

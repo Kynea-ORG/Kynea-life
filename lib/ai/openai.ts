@@ -385,9 +385,9 @@ export async function parseSearchQuery(
     locale
   );
 
-  const signal = AbortSignal.timeout(3500);
+  const PARSE_ATTEMPT_TIMEOUT_MS = 4000;
   for (const model of modelsToTry) {
-    if (signal.aborted) return null;
+    const signal = AbortSignal.timeout(PARSE_ATTEMPT_TIMEOUT_MS);
     try {
       const url = `${config.baseUrl}/chat/completions`;
       const res = await postChatCompletion(

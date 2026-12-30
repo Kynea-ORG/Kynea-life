@@ -30,4 +30,37 @@ describe('checkRateLimit', () => {
     expect(res.success).toBe(false);
     expect(res.remaining).toBe(0);
   });
+
+  it('configura el cliente Redis con retry: false para fallar rápido si el host cae', async () => {
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const redisCtor = vi.fn();
+
+    vi.resetModules();
+    vi.doMock('@upstash/redis', () => ({
+      Redis: class MockRedis {
+        constructor(config: unknown) {
+          redisCtor(config);
+        }
+      },
+    }));
+    process.env.UPSTASH_REDIS_REST_URL = 'https://example.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+
+    try {
+      await import('./ratelimit');
+      expect(redisCtor).toHaveBeenCalledWith(expect.objectContaining({
+        url: 'https://example.upstash.io',
+        token: 'test-token',
+        retry: false,
+      }));
+    } finally {
+      vi.doUnmock('@upstash/redis');
+      vi.resetModules();
+      if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    }
+  });
 });

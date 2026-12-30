@@ -360,4 +360,15 @@ describe('Gemini AI Client (Agnostic / AI_API_KEY)', () => {
       expect(ptOut?.aiSummary).toContain('A Kynea é uma plataforma dedicada à dança');
     });
   });
+
+  describe('buildSystemPrompt', () => {
+    it('incluye instrumentos y accesorios de danza para evitar falsos isOutOfDomain', () => {
+      const prompt = buildSystemPrompt();
+      expect(prompt).toContain('castañuelas');
+      expect(prompt).toContain('abanico');
+      expect(prompt).toContain('mantón');
+      expect(prompt).toContain('bastón');
+      expect(prompt).toContain('zapatillas');
+    });
+  });
 });

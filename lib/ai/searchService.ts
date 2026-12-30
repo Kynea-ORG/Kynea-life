@@ -31,16 +31,19 @@ const COMMON_DISTRICTS = [
   'San Borja', 'La Molina', 'Los Olivos', 'Independencia', 'Callao',
 ];
 
-const SEARCH_TOTAL_BUDGET_MS = 5500;
-const RATE_LIMIT_TIMEOUT_MS = 400;
-const PRELOAD_TIMEOUT_MS = 700;
-const PARSE_MAX_BUDGET_MS = 3200;
-const PARSE_RESERVE_MS = 1200;
+const SEARCH_TOTAL_BUDGET_MS = 8000;
+const RATE_LIMIT_TIMEOUT_MS = 350;
+const PRELOAD_STYLES_TIMEOUT_MS = 350;
+const PRELOAD_CATALOG_TIMEOUT_MS = 200;
+const PARSE_MAX_BUDGET_MS = 4000;
+const PARSE_RESERVE_MS = 2200;
 const STYLE_LOCALIZATION_TIMEOUT_MS = 500;
-const EMBED_MAX_BUDGET_MS = 900;
-const EMBED_RESERVE_MS = 900;
-const MATCH_MAX_BUDGET_MS = 1200;
-const MATCH_RESERVE_MS = 450;
+const EMBED_MIN_BUDGET_MS = 500;
+const EMBED_MAX_BUDGET_MS = 1000;
+const EMBED_RESERVE_MS = 1800;
+const MATCH_MIN_BUDGET_MS = 1200;
+const MATCH_MAX_BUDGET_MS = 1800;
+const MATCH_RESERVE_MS = 500;
 const HYDRATE_MIN_BUDGET_MS = 1200;
 const FALLBACK_MIN_BUDGET_MS = 2500;
 
@@ -165,6 +168,8 @@ export async function searchClassesWithAi(
     clientIp?: string;
     /** Comparte la carga del catálogo activo con el predictor de /resultados. */
     loadCatalog?: () => ReturnType<typeof fetchPublishedClasses>;
+    /** Comparte la carga de estilos de baile con /resultados para evitar llamadas duplicadas en frío. */
+    loadDanceStyles?: () => ReturnType<typeof fetchDanceStyles>;
   }
 ): Promise<AiSearchResult> {
   const remainingMs = searchBudget(SEARCH_TOTAL_BUDGET_MS);
@@ -218,11 +223,12 @@ export async function searchClassesWithAi(
   //    En refinamientos (r=1) no se llama a ningún modelo de IA, así que se omite el rate limit de IA y la precarga.
   let catalogStyles: DbDanceStyle[] = [];
   let preloadedCatalog: Awaited<ReturnType<typeof fetchPublishedClasses>> = [];
+  const loadStyles = options?.loadDanceStyles ?? fetchDanceStyles;
   if (!options?.refinement) {
     const [rateLimited, fetchedStyles, catalog] = await Promise.all([
       within(isSearchRateLimited(options?.clientIp), RATE_LIMIT_TIMEOUT_MS, false),
-      within(fetchDanceStyles(), PRELOAD_TIMEOUT_MS, [] as DbDanceStyle[]),
-      within(Promise.resolve().then(() => (options?.loadCatalog ?? fetchPublishedClasses)()), PRELOAD_TIMEOUT_MS, []),
+      within(Promise.resolve().then(() => loadStyles()), PRELOAD_STYLES_TIMEOUT_MS, [] as DbDanceStyle[]),
+      within(Promise.resolve().then(() => (options?.loadCatalog ?? fetchPublishedClasses)()), PRELOAD_CATALOG_TIMEOUT_MS, []),
     ]);
     if (rateLimited) return fallback();
     catalogStyles = fetchedStyles;
@@ -366,7 +372,7 @@ export async function searchClassesWithAi(
 
       if (locale !== 'es' && filters.style && catalogStyles.length === 0) {
         try {
-          catalogStyles = await within(fetchDanceStyles(), STYLE_LOCALIZATION_TIMEOUT_MS, []);
+          catalogStyles = await within(Promise.resolve().then(() => loadStyles()), STYLE_LOCALIZATION_TIMEOUT_MS, []);
         } catch {
           // Silencioso
         }
@@ -376,7 +382,7 @@ export async function searchClassesWithAi(
       // Un refinamiento no reintroduce términos de chips eliminados.
       const lexical = refined ? null : hybridKeywords(intent.lexical, filters);
       const embedBudget = Math.min(EMBED_MAX_BUDGET_MS, remainingMs() - EMBED_RESERVE_MS);
-      const queryEmbedding = semanticQuery && lexical && embedBudget > 0
+      const queryEmbedding = semanticQuery && lexical && embedBudget >= EMBED_MIN_BUDGET_MS
         ? await within(generateEmbedding(semanticQuery, 'query'), embedBudget, null)
         : null;
       const supabase = getPublicClient();
@@ -397,11 +403,21 @@ export async function searchClassesWithAi(
         match_count: 24,
       };
       async function match(params: typeof strict) {
-        const remaining = remainingMs() - MATCH_RESERVE_MS;
-        if (remaining < 1) throw new Error('Presupuesto de búsqueda agotado');
+        const matchBudget = Math.max(
+          MATCH_MIN_BUDGET_MS,
+          Math.min(MATCH_MAX_BUDGET_MS, remainingMs() - MATCH_RESERVE_MS),
+        );
         const response = await within(
-          supabase.rpc('match_classes_hybrid', params),
-          Math.min(MATCH_MAX_BUDGET_MS, remaining),
+          signal => {
+            const call = supabase.rpc('match_classes_hybrid', params) as PromiseLike<{
+              data: unknown;
+              error: { message: string } | null;
+            }> & {
+              abortSignal?: (s: AbortSignal) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+            };
+            return typeof call.abortSignal === 'function' ? call.abortSignal(signal) : call;
+          },
+          matchBudget,
           null,
         );
         if (!response || response.error) throw new Error(response?.error?.message ?? 'Timeout RPC');

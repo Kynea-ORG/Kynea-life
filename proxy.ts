@@ -9,12 +9,15 @@ import {
   localizePath,
 } from '@/lib/i18n/paths';
 import { authRateLimiter, searchAiRateLimiter, checkRateLimit, getClientIpFromHeaders } from '@/lib/ratelimit';
+import { within } from '@/lib/ai/budget';
 import {
   buildProfileAuthMetadataSync,
   isWhatsAppMetadataVerified,
 } from '@/lib/auth/whatsappMetadata';
 
 const handleI18nRouting = createIntlMiddleware(routing);
+const SEARCH_RATE_LIMIT_TIMEOUT_MS = 350;
+const FAIL_OPEN_RATE_LIMIT = { success: true, limit: 0, remaining: 0, reset: 0 } as const;
 
 type CookieToSet = {
   name: string;
@@ -158,7 +161,11 @@ export async function proxy(request: NextRequest) {
   const isSearchRoute = pathWithoutLocale === '/resultados';
   if (isSearchRoute) {
     const ip = getClientIp(request);
-    const { success, reset } = await checkRateLimit(searchAiRateLimiter, ip);
+    const { success, reset } = await within(
+      checkRateLimit(searchAiRateLimiter, ip),
+      SEARCH_RATE_LIMIT_TIMEOUT_MS,
+      FAIL_OPEN_RATE_LIMIT,
+    );
     if (!success) {
       const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
       return new NextResponse(
