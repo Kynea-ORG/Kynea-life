@@ -25,6 +25,12 @@ export default function AccionReservaClient({
   const statusT = useTranslations('booking.status');
   const locale = useLocale();
   const [status, setStatus] = useState<BookingStatus>(booking.status);
+  // Conserva el nombre inicial del alumno en el cliente: al confirmar/liberar,
+  // la Server Action revalida la ruta y `loadBookingActionByToken` omite PII
+  // porque el token ya quedó marcado como `used_at IS NOT NULL`.
+  const [initialStudentName] = useState(() => booking.studentName?.trim() || '');
+  const studentName = booking.studentName?.trim() || initialStudentName;
+  const studentFirstName = studentName.split(/\s+/)[0] || '';
   const [outcome, setOutcome] = useState<'confirmed' | 'released' | 'already_resolved' | null>(
     initialUsed || booking.status !== 'pending_confirmation' ? 'already_resolved' : null,
   );
@@ -43,9 +49,9 @@ export default function AccionReservaClient({
     window.history.replaceState(window.history.state, '', clean);
   }, []);
 
-  const waMsg = booking.studentName
+  const waMsg = studentName
     ? buildTeacherToStudentMessage({
-        studentName: booking.studentName,
+        studentName,
         classTitle: booking.classTitle,
         date: booking.date,
         confirmed: status === 'confirmed',
@@ -95,7 +101,9 @@ export default function AccionReservaClient({
             <div>
               <p className="font-bold text-green-text text-sm">{t('confirmedTitle')}</p>
               <p className="text-xs text-neutral-700 mt-0.5">
-                {t('confirmedBody', { student: booking.studentName ?? '' })}
+                {studentName
+                  ? t('confirmedBody', { student: studentName })
+                  : t('confirmedBodyFallback')}
               </p>
             </div>
           </div>
@@ -128,10 +136,10 @@ export default function AccionReservaClient({
         )}
 
         <div className="rounded-xl border border-neutral-200 divide-y divide-neutral-100 text-sm">
-          {booking.studentName && (
+          {studentName && (
             <div className="p-3.5 flex items-center justify-between gap-3">
               <span className="text-neutral-500">{t('student')}</span>
-              <span className="font-bold text-neutral-900 text-right">{booking.studentName}</span>
+              <span className="font-bold text-neutral-900 text-right">{studentName}</span>
             </div>
           )}
           {booking.date && (
@@ -171,7 +179,9 @@ export default function AccionReservaClient({
         {(studentChannels.whatsappUrl || studentChannels.instagramUrl) && (
           <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-4 space-y-2.5">
             <p className="text-xs font-bold text-neutral-700">
-              {t('contactOneClick', { student: (booking.studentName ?? '').split(' ')[0] })}
+              {studentFirstName
+                ? t('contactOneClick', { student: studentFirstName })
+                : t('contactOneClickFallback')}
             </p>
             <div className="flex flex-wrap gap-2">
               {studentChannels.whatsappUrl && (
@@ -227,7 +237,9 @@ export default function AccionReservaClient({
             ) : (
               <div className="rounded-xl border border-red/30 bg-red/5 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-neutral-800">
-                  {t('releaseConfirm', { student: booking.studentName ?? '' })}
+                  {studentName
+                    ? t('releaseConfirm', { student: studentName })
+                    : t('releaseConfirmFallback')}
                 </p>
                 <div className="flex gap-2">
                   <button
