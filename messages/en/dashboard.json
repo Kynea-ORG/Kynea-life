@@ -652,7 +652,6 @@
       "saveCoverPositionError": "Error saving cover position",
       "saveCoverZoomError": "Error saving cover zoom",
       "removeCoverError": "Error removing cover",
-      "contactRequired": "Enter at least your WhatsApp or Instagram so students can contact you.",
       "saveError": "Error saving changes"
     },
     "photo": {
@@ -710,7 +709,7 @@
     },
     "contact": {
       "title": "Contact & social media",
-      "requiredNote": "At least WhatsApp or Instagram is required",
+      "requiredNote": "WhatsApp is required",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Local digits only, without country code, spaces, or dashes. {example}",
       "websiteLabel": "Website",

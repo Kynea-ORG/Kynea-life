@@ -634,7 +634,6 @@ export default function PerfilClient({
               <SocialHandleInput
                 platform="instagram"
                 label="Instagram"
-                required
                 id="field-instagram"
                 inputRef={instagramInputRef}
                 value={instagram}

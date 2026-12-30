@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildProfileAuthMetadataSync } from '@/lib/auth/whatsappMetadata';
 
 export function roleMismatchNotice(
   incomingRole: string | null,
@@ -36,18 +37,14 @@ export async function redirectByRole(
   // Sync metadata on email login so proxy.ts avoids querying profiles on subsequent navigations.
   const hasWhatsapp = Boolean(profile?.whatsapp && profile.whatsapp.trim());
   const isAdmin = profile?.is_admin === true;
-  if (
-    (hasWhatsapp || isAdmin) &&
-    (user.user_metadata?.whatsapp_completed !== true || (isAdmin && user.user_metadata?.onboarding_done !== true)) &&
-    typeof supabase.auth.updateUser === 'function'
-  ) {
+  const metadataSync = buildProfileAuthMetadataSync({
+    userMetadata: user.user_metadata,
+    hasWhatsapp,
+    isAdmin,
+  });
+  if (metadataSync && typeof supabase.auth.updateUser === 'function') {
     try {
-      await supabase.auth.updateUser({
-        data: {
-          whatsapp_completed: true,
-          ...(isAdmin ? { onboarding_done: true } : {}),
-        },
-      });
+      await supabase.auth.updateUser({ data: metadataSync });
     } catch {
       // Best-effort sync; never block login navigation
     }

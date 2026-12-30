@@ -652,7 +652,6 @@
       "saveCoverPositionError": "Erro ao salvar a posição da capa",
       "saveCoverZoomError": "Erro ao salvar o zoom da capa",
       "removeCoverError": "Erro ao remover a capa",
-      "contactRequired": "Informe pelo menos seu WhatsApp ou Instagram para que os alunos possam entrar em contato.",
       "saveError": "Erro ao salvar"
     },
     "photo": {
@@ -710,7 +709,7 @@
     },
     "contact": {
       "title": "Contato e redes sociais",
-      "requiredNote": "Pelo menos WhatsApp ou Instagram é obrigatório",
+      "requiredNote": "WhatsApp é obrigatório",
       "whatsappLabel": "WhatsApp",
       "whatsappHint": "Apenas números locais, sem código do país, espaços ou traços. {example}",
       "websiteLabel": "Site",

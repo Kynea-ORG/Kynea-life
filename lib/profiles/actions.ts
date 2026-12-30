@@ -1,6 +1,7 @@
 'use server';
 import { cookies } from 'next/headers';
 import { revalidateLocalizedPath, safeRevalidateTag } from '@/lib/cache';
+import { buildWhatsAppVerifiedMetadata } from '@/lib/auth/whatsappMetadata';
 import { createClient } from '@/lib/supabase/server';
 import { isAppLocale } from '@/lib/i18n/paths';
 import { tServerError } from '@/lib/i18n/actionErrors';
@@ -91,7 +92,7 @@ export async function updateProfile(updates: {
   }
 
   if (updates.whatsapp !== undefined) {
-    await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
+    await supabase.auth.updateUser({ data: buildWhatsAppVerifiedMetadata() });
   }
 
   if (updates.primary_venue !== undefined) {

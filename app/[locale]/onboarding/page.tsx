@@ -6,6 +6,10 @@ import { Link, useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import { ChevronRight, ChevronLeft, Upload, Loader2, PartyPopper, Lock } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import {
+  buildWhatsAppVerifiedMetadata,
+  isWhatsAppMetadataVerified,
+} from '@/lib/auth/whatsappMetadata';
 import { updateProfile, upgradeToProfesor } from '@/lib/profiles/actions';
 import { uploadProfileImage } from '@/lib/profiles/imageActions';
 import ImagePositionPicker from '@/components/ImagePositionPicker';
@@ -133,7 +137,7 @@ function OnboardingContent() {
       if (!user) { setInitializing(false); return; }
       const { data: profile } = await supabase
         .from('profiles')
-        .select('role, name, bio, whatsapp, show_whatsapp, instagram, tiktok, youtube, website, years_experience, nationality, photo_url, photo_position, photo_zoom')
+        .select('role, is_admin, name, bio, whatsapp, show_whatsapp, instagram, tiktok, youtube, website, years_experience, nationality, photo_url, photo_position, photo_zoom')
         .eq('id', user.id)
         .single();
       if (profile?.role) {
@@ -159,16 +163,19 @@ function OnboardingContent() {
           router.replace(redirectTarget ? `/onboarding?redirect=${encodeURIComponent(redirectTarget)}` : '/onboarding');
         }
         const hasWhatsapp = Boolean(profile.whatsapp && profile.whatsapp.trim());
+        const isAdmin = profile.is_admin === true;
         if (profile.role === 'alumno' && !isUpgradeToProfesor) {
-          if (user.user_metadata?.onboarding_done === true) {
+          if (user.user_metadata?.onboarding_done === true || isAdmin) {
             if (hasWhatsapp) {
-              if (user.user_metadata?.whatsapp_completed !== true) {
-                await supabase.auth.updateUser({ data: { whatsapp_completed: true } });
+              if (!isWhatsAppMetadataVerified(user.user_metadata) || (isAdmin && user.user_metadata?.onboarding_done !== true)) {
+                await supabase.auth.updateUser({
+                  data: buildWhatsAppVerifiedMetadata(isAdmin ? { onboarding_done: true } : undefined),
+                });
               }
               router.replace(redirectTarget ?? '/clases');
               return;
             }
-            // Existing alumno who completed onboarding before WhatsApp was mandatory:
+            // Existing alumno (or admin) who completed onboarding before WhatsApp was mandatory:
             // show simplified WhatsApp completion card instead of replaying the carousel.
             setInitialShowWhatsapp(false);
             setWhatsappOnlyMode(true);
@@ -178,16 +185,18 @@ function OnboardingContent() {
           setInitializing(false);
           return;
         }
-        // Existing profesor/academia who already completed onboarding:
+        // Existing profesor/academia (or admin) who already completed onboarding:
         // redirect to dashboard if WhatsApp is saved, or show simplified WhatsApp card.
         const alreadyOnboarded =
           user.user_metadata?.onboarding_done === true ||
+          isAdmin ||
           Boolean(profile.bio || profile.whatsapp || profile.years_experience);
         if (!isAlumnoUpgrade && alreadyOnboarded) {
           if (hasWhatsapp) {
-            const { error: syncErr } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+            const syncPayload = buildWhatsAppVerifiedMetadata({ onboarding_done: true });
+            const { error: syncErr } = await supabase.auth.updateUser({ data: syncPayload });
             if (syncErr) {
-              const { error: retryErr } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+              const { error: retryErr } = await supabase.auth.updateUser({ data: syncPayload });
               if (retryErr && user.user_metadata?.onboarding_done !== true) {
                 setError(t('errors.syncSessionError'));
                 setInitializing(false);
@@ -374,9 +383,10 @@ function OnboardingContent() {
         });
 
         // Mark onboarding & WhatsApp as done so proxy.ts allows full navigation
-        const { error: authError } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+        const completedMetadata = buildWhatsAppVerifiedMetadata({ onboarding_done: true });
+        const { error: authError } = await supabase.auth.updateUser({ data: completedMetadata });
         if (authError) {
-          const { error: retryError } = await supabase.auth.updateUser({ data: { onboarding_done: true, whatsapp_completed: true } });
+          const { error: retryError } = await supabase.auth.updateUser({ data: completedMetadata });
           if (retryError) {
             throw new Error(t('errors.syncSessionError'));
           }
