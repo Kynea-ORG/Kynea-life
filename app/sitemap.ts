@@ -56,6 +56,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   }));
 
+  // fetchAllPublishedClassesForSitemap ya resuelve la categoría canónica
+  // (is_main DESC, style_id ASC), incluso si el estilo principal fue archivado.
   const classEntries: MetadataRoute.Sitemap = sitemapClasses.map(cls => {
     const pathname = classUrl(cls);
     const expired = isClassExpired(cls);

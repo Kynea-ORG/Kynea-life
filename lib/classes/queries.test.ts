@@ -86,6 +86,19 @@ function makeDbRow(overrides: Partial<DbClassRow> = {}): DbClassRow {
 }
 
 describe('mapDbClassToType — DanceStyleRef', () => {
+  it('desempata por style_id al faltar el principal, igual que sitemap y M111', async () => {
+    const row = makeDbRow();
+    row.class_styles = row.class_styles.filter(style => !style.is_main).reverse();
+    expect(mapDbClassToType(row).styleSlug).toBe('salsa');
+    const chain = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [row] }),
+    };
+    mockPublicFrom.mockReturnValueOnce(chain);
+    expect((await fetchAllPublishedClassesForSitemap())[0].styleSlug).toBe('salsa');
+    expect(chain.select).toHaveBeenCalledWith(expect.stringContaining('class_styles(style_id, is_main'));
+  });
+
   it('toma style/styleSlug/styleTranslations del estilo con is_main=true y arma secondaryStyles con slug y translations', () => {
     const mapped = mapDbClassToType(makeDbRow());
     expect(mapped.style).toBe('Bachata');

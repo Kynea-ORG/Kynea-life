@@ -75,12 +75,15 @@ function Avatar({
 export default function Header({
   transparent = false,
   homeNav = false,
+  initialHomeGuest = false,
   compact = false,
   compactSearch,
   className = '',
 }: {
   transparent?: boolean;
   homeNav?: boolean;
+  /** El Home ya resolvió el rol en SSR. Evita desplazar el buscador al hidratar. */
+  initialHomeGuest?: boolean;
   /** Solo con homeNav (desktop): al hacer scroll pasado el buscador del hero, la barra pasa a
    * blanca y muestra `compactSearch` en lugar de los links de negocio. */
   compact?: boolean;
@@ -132,16 +135,17 @@ export default function Header({
   // El patrón de nav "home" (links de negocio junto al logo, CTA
   // simplificado) solo tiene sentido para un visitante anónimo — logueado
   // ya ve el flujo normal (Publicar clase / avatar) sin importar homeNav.
-  const showHomeAnon = homeNav && !authLoading && !isLoggedIn;
+  const showHomeAnon = homeNav && (!authLoading || initialHomeGuest) && !isLoggedIn;
   const wantCompact = homeNav && compact && Boolean(compactSearch);
   // Al volver al hero la barra no desaparece de golpe: se queda fija mientras
   // se desliza hacia arriba (EXIT_MS) y recién ahí vuelve a absoluta.
   const [leaving, setLeaving] = useState(false);
   const [prevWantCompact, setPrevWantCompact] = useState(wantCompact);
-  if (wantCompact !== prevWantCompact) {
+  // Al cruzar a móvil desaparece el slot. Cancelar también una salida en curso.
+  if (wantCompact !== prevWantCompact || (leaving && !compactSearch)) {
     // Ajuste de estado durante el render (patrón de React para derivar de un cambio de prop).
     setPrevWantCompact(wantCompact);
-    setLeaving(prevWantCompact && !wantCompact);
+    setLeaving(prevWantCompact && !wantCompact && Boolean(compactSearch));
   }
   useEffect(() => {
     if (!leaving) return;
@@ -354,7 +358,7 @@ export default function Header({
         <div className="hidden md:flex items-center gap-3">
           <HeaderLanguageSwitcher overHero={overHero} />
 
-          {authLoading ? (
+          {authLoading && !showHomeAnon ? (
             <div className="w-40 h-9 bg-neutral-100 rounded-lg animate-pulse" />
           ) : isLoggedIn ? (
             <>

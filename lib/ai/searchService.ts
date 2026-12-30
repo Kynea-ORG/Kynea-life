@@ -80,6 +80,8 @@ export async function searchClassesWithAi(
      * anónimo del rate limit interno de búsqueda con IA.
      */
     clientIp?: string;
+    /** Comparte la carga del catálogo activo con el predictor de /resultados. */
+    loadCatalog?: () => ReturnType<typeof fetchPublishedClasses>;
   }
 ): Promise<AiSearchResult> {
   const locale = normalizeAiLocale(options?.locale);
@@ -148,7 +150,7 @@ export async function searchClassesWithAi(
     let districts: string[] = COMMON_DISTRICTS;
     let levels: string[] = [];
     try {
-      const signals = computeCatalogSignals(await fetchPublishedClasses());
+      const signals = computeCatalogSignals(await (options?.loadCatalog ?? fetchPublishedClasses)());
       danceStyles = signals.styles.map(s => s.name);
       if (signals.districts.length > 0) districts = signals.districts.map(d => d.name);
       levels = signals.levels;

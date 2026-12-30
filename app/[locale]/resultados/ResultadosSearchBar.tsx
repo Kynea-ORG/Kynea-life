@@ -1,11 +1,14 @@
 'use client';
-import { useState, useTransition, useRef, useEffect } from 'react';
+import { useSearchCombobox } from '@/components/search/SearchSuggestionsDropdown';
+import { beginSearch, suggestionNavigation } from '@/lib/search/suggestionNavigation';
+import type { SearchStyleOption } from '@/lib/search/suggest';
+import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
 import { Search, Loader2, X } from 'lucide-react';
 
 interface ResultadosSearchBarProps {
-  query?: string;
+  styles: SearchStyleOption[];
   city?: string;
   isSearching?: boolean;
   autoFocus?: boolean;
@@ -15,30 +18,23 @@ interface ResultadosSearchBarProps {
 // Nueva búsqueda desde la propia página de resultados: es una consulta nueva
 // (sin r=1), así que la IA vuelve a interpretarla desde cero.
 export default function ResultadosSearchBar({
-  city,
+  city, styles,
   isSearching: externalSearching,
   autoFocus,
   onSearch,
 }: ResultadosSearchBarProps) {
   const t = useTranslations('catalog');
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [internalSearching, startTransition] = useTransition();
   const [value, setValue] = useState('');
 
-  const isSearching = externalSearching ?? internalSearching;
+  const isSearching = externalSearching || internalSearching;
 
-  useEffect(() => {
-    if (autoFocus) {
-      inputRef.current?.focus();
-    }
-  }, [autoFocus]);
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  function submit() {
     const q = value.trim();
     if (!q || isSearching) return;
 
+    beginSearch(q, city);
     if (onSearch) {
       onSearch(q);
       return;
@@ -49,14 +45,20 @@ export default function ResultadosSearchBar({
     startTransition(() => {
       router.push(`/resultados?${params.toString()}`);
     });
-  };
+  }
+
+  const search = useSearchCombobox({
+    instanceId: 'resultados', query: value, styles, enabled: !isSearching, requireEdit: true,
+    onChange: setValue, onSubmit: submit,
+    navigation: suggestionNavigation(href => startTransition(() => router.push(href))),
+  });
 
   return (
-    <div className="w-full mb-3 sm:mb-4">
+    <div className="relative w-full mb-3 sm:mb-4">
       {/* Borde iridiscente con trazo uniforme de 2px exactos en los 4 lados (26px exterior / 24px interior) */}
       <div className="relative p-[2px] rounded-[26px] ai-border-gradient animate-ai-shimmer shadow-xs focus-within:shadow-[0_4px_24px_rgba(217,70,239,0.18)] transition-shadow">
         <form
-          onSubmit={submit}
+          onSubmit={search.submit}
           role="search"
           className="w-full bg-white rounded-[24px] p-2 flex items-center gap-2.5 sm:gap-3 transition-all min-h-[58px] sm:min-h-[64px]"
         >
@@ -71,10 +73,10 @@ export default function ResultadosSearchBar({
               {t('results.searchBarLabel')}
             </p>
             <input
-              ref={inputRef}
+              autoFocus={autoFocus}
+              {...search.inputProps}
               type="text"
               value={value}
-              onChange={e => setValue(e.target.value)}
               disabled={isSearching}
               maxLength={200}
               placeholder={t('results.searchBarPlaceholder')}
@@ -87,7 +89,7 @@ export default function ResultadosSearchBar({
           {value.length > 0 && !isSearching && (
             <button
               type="button"
-              onClick={() => setValue('')}
+              onClick={search.clear}
               aria-label={t('results.clearSearch')}
               className="text-neutral-400 hover:text-neutral-600 p-1.5 rounded-full transition-colors shrink-0"
             >
@@ -106,6 +108,7 @@ export default function ResultadosSearchBar({
           </button>
         </form>
       </div>
+      {search.dropdown}
     </div>
   );
 }

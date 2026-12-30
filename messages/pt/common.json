@@ -1,4 +1,15 @@
 {
+  "searchPredict": {
+    "listboxAria": "Sugestões de busca",
+    "stylesHeading": "Estilos",
+    "classesHeading": "Aulas",
+    "teachersHeading": "Professores e academias",
+    "roleTeacher": "Professor",
+    "roleAcademy": "Academia",
+    "searching": "Buscando…",
+    "noMatches": "Nenhum resultado",
+    "seeAllResults": "Ver todos os resultados para “{query}”"
+  },
   "brand": "Kynea",
   "tagline": "A primeira plataforma completa de dança na América Latina.",
   "meta": {

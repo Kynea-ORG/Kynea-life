@@ -27,7 +27,7 @@ function render(ui: React.ReactElement) {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); auth.loading = false; });
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -36,8 +36,9 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
   permanentRedirect: vi.fn(),
 }));
+const auth = vi.hoisted(() => ({ profile: null, loading: false, signOut: vi.fn() }));
 vi.mock('@/components/AuthProvider', () => ({
-  useAuth: () => ({ profile: null, loading: false, signOut: vi.fn() }),
+  useAuth: () => auth,
 }));
 vi.mock('@/lib/analytics', () => ({ trackAuthCtaClick: vi.fn() }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
@@ -45,6 +46,16 @@ vi.mock('next/dynamic', () => ({ default: () => () => null }));
 const slot = <div data-testid="compact-search">buscador</div>;
 
 describe('Header · modo compacto de la Home (desktop)', () => {
+  it('muestra enlaces y CTAs de visitante sin skeleton durante la hidratación del Home', () => {
+    auth.loading = true;
+    const { container } = render(<Header transparent homeNav initialHomeGuest />);
+    expect(container.querySelector('.animate-pulse')).toBeNull();
+    expect(screen.getByRole('link', { name: headerMessages.nav.haveAcademy })).toHaveAttribute('href', '/academias/unete');
+    expect(screen.getByRole('link', { name: headerMessages.auth.login })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: headerMessages.auth.registerFree })).toHaveAttribute('href', '/registro');
+    expect(screen.getByRole('link', { name: headerMessages.auth.registerShort })).toHaveAttribute('href', '/registro');
+  });
+
   it('sin compact: transparente sobre el hero, sin buscador', () => {
     const { container } = render(<Header transparent homeNav compactSearch={slot} />);
     const header = container.querySelector('header')!;
