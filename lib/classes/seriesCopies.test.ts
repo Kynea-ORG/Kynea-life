@@ -41,8 +41,8 @@ const ORIGINAL = {
   end_date: '2026-10-30',
   max_spots: 20,
   available_spots: 7,
-  series_id: null as string | null,
-  views_count: 50, contacts_count: 5, saved_count: 3,
+  series_id: 'serie-1',
+  views_count: 50, contacts_count: 5, saved_count: 3, embedding: [0.2],
   created_at: 'x', updated_at: 'y', published_at: 'z',
   auto_publish_at: null, auto_published_at: null, auto_publish_error: null,
   venue_id: 'v1', cover_image: 'cover.jpg',
@@ -95,7 +95,7 @@ describe('createSeriesCopies', () => {
     const { client, log } = makeSupabase(standardRespond());
     await createSeriesCopies(client, { originalId: 'orig', teacherId: 'teacher-1', months: ['2026-11'], autoPublish: true });
     const row = inserts(log, 'classes')[0].payload as Record<string, unknown>;
-    for (const k of ['id', 'created_at', 'updated_at', 'views_count', 'contacts_count', 'saved_count']) {
+    for (const k of ['id', 'created_at', 'updated_at', 'views_count', 'contacts_count', 'saved_count', 'embedding']) {
       expect(row).not.toHaveProperty(k);
     }
     expect(row.auto_published_at).toBeNull();
@@ -112,17 +112,11 @@ describe('createSeriesCopies', () => {
     expect(slugs).toEqual(['salsa-basico-noviembre-2026', 'salsa-basico-enero-2027']);
   });
 
-  it('vincula original y copias con el mismo series_id (y lo crea si faltaba)', async () => {
-    const { client, log } = makeSupabase(standardRespond());
-    await createSeriesCopies(client, { originalId: 'orig', teacherId: 'teacher-1', months: ['2026-11', '2026-12'], autoPublish: true });
-
-    const origUpdate = log.find(o => o.table === 'classes' && o.op === 'update');
-    const seriesId = (origUpdate?.payload as { series_id: string }).series_id;
-    expect(seriesId).toMatch(/[0-9a-f-]{36}/);
-    expect(origUpdate?.filters).toContainEqual(['id', 'orig']);
-
-    const copies = inserts(log, 'classes').map(o => (o.payload as Record<string, unknown>).series_id);
-    expect(copies).toEqual([seriesId, seriesId]);
+  it('no reasigna series por UPDATE cuando la original no tiene serie (M100)', async () => {
+    const { client, log } = makeSupabase(standardRespond({ original: { ...ORIGINAL, series_id: null } }));
+    const result = await createSeriesCopies(client, { originalId: 'orig', teacherId: 'teacher-1', months: ['2026-11'], autoPublish: true });
+    expect(result.ok).toBe(false);
+    expect(log.every(o => o.op === 'select')).toBe(true);
   });
 
   it('reutiliza el series_id existente sin reescribir la original', async () => {

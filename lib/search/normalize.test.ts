@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeText, extractKeywords, searchKeywords, matchesAllKeywords } from './normalize';
+import { classSearchIntent, normalizeText, extractKeywords, searchKeywords, matchesAllKeywords } from './normalize';
 
 describe('normalizeText', () => {
   it('lowercases, strips accents, and trims', () => {
@@ -83,5 +83,28 @@ describe('matchesAllKeywords', () => {
 
   it('matches everything when there are no keywords to check', () => {
     expect(matchesAllKeywords([], 'cualquier cosa')).toBe(true);
+  });
+});
+
+describe('intención específica de clases antes de quitar palabras vacías', () => {
+  it.each([
+    ['taller de salsa', 'taller'], ['curso de salsa', 'programa'], ['workshop salsa', 'workshop'],
+    ['drop-in salsa', 'clase-suelta'], ['aula avulsa de salsa', 'clase-suelta'],
+    ['master class salsa', 'masterclass'], ['event salsa', 'evento'], ['programa de salsa', 'programa'],
+    ['clases de salsa', undefined],
+  ])('%s', (query, type) => {
+    expect(classSearchIntent(query)).toEqual({ type, noRequirements: false, lexical: 'salsa' });
+  });
+
+  it.each(['sin requisitos', 'no requirements', 'sem requisitos'])('%s queda como filtro', query => {
+    expect(classSearchIntent(query)).toMatchObject({ lexical: null, noRequirements: true });
+    expect(classSearchIntent('salsa ' + query)).toMatchObject({ lexical: 'salsa', noRequirements: true });
+  });
+
+  it('no confunde "oficina" en español con el tipo taller pero sí mantiene "oficina" en portugués', () => {
+    expect(classSearchIntent('salsa antes de la oficina').type).toBeUndefined();
+    expect(classSearchIntent('bachata después de la oficina').type).toBeUndefined();
+    expect(classSearchIntent('clases cerca de mi oficina').type).toBeUndefined();
+    expect(classSearchIntent('oficina de salsa')).toEqual({ type: 'taller', noRequirements: false, lexical: 'salsa' });
   });
 });

@@ -263,6 +263,16 @@ describe('Gemini AI Client (Agnostic / AI_API_KEY)', () => {
       expect(p).toMatch(/isDirectProfileSearch[\s\S]*isOutOfDomain[\s\S]*false/);
     });
 
+    it('incluye ropa de ensayo y elementos a llevar dentro del dominio en regla 1 de isOutOfDomain', () => {
+      const p = buildSystemPrompt(['Contemporáneo'], ['Miraflores']);
+      expect(p).toContain('ropa de ensayo');
+      expect(p).toContain('polo manga larga');
+      expect(p).toContain('rodilleras');
+      expect(p).toContain('zapatillas');
+      expect(p).toContain('tacos');
+      expect(p).toContain('medias');
+    });
+
     it('adapta el idioma de respuesta y taxonomía de badges para en y pt manteniendo filtros canónicos', () => {
       const enPrompt = buildSystemPrompt(['Salsa'], ['Miraflores'], ['Principiante'], undefined, 'en');
       expect(enPrompt).toContain('English');
@@ -348,6 +358,17 @@ describe('Gemini AI Client (Agnostic / AI_API_KEY)', () => {
       expect(enOut?.aiSummary).toContain('Kynea is a platform dedicated to dance');
       expect(ptOut?.isOutOfDomain).toBe(true);
       expect(ptOut?.aiSummary).toContain('A Kynea é uma plataforma dedicada à dança');
+    });
+  });
+
+  describe('buildSystemPrompt', () => {
+    it('incluye instrumentos y accesorios de danza para evitar falsos isOutOfDomain', () => {
+      const prompt = buildSystemPrompt();
+      expect(prompt).toContain('castañuelas');
+      expect(prompt).toContain('abanico');
+      expect(prompt).toContain('mantón');
+      expect(prompt).toContain('bastón');
+      expect(prompt).toContain('zapatillas');
     });
   });
 });

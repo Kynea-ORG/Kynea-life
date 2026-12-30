@@ -101,3 +101,9 @@ describe('formatRefinedTitle', () => {
     ).toBe('Aulas de Ballet para crianças');
   });
 });
+
+it('muestra el tipo de clase y los requisitos al refinar', () => {
+  expect(formatRefinedTitle({ type: 'programa', style: 'Salsa', noRequirements: true }, [], 'es'))
+    .toBe('Programa de Salsa sin requisitos');
+  expect(formatRefinedTitle({ type: 'clase-suelta', style: 'Ballet' }, [], 'en')).toBe('Ballet Drop-in');
+});

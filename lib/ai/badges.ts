@@ -1,4 +1,6 @@
 // lib/ai/badges.ts
+import { classSearchIntent, hasNoRequirements } from '@/lib/search/normalize';
+import { matchesTypeTag } from './classLabels';
 import type { DanceClass } from '@/lib/types';
 
 function stripAccentsLower(value: string): string {
@@ -56,13 +58,24 @@ export function hasMorningBadgeIntent(rawBadge: string): boolean {
  */
 export function getValidClassBadges(
   cls: DanceClass,
-  badges: string[]
+  badges: string[],
+  onRecognized?: () => void,
 ): string[] {
   if (!badges || !badges.length) return [];
 
   return badges.filter(badge => {
     const b = badge.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     let recognized = false;
+    function recognize() {
+      recognized = true;
+      onRecognized?.();
+    }
+    const intent = classSearchIntent(b);
+    if (intent.type || intent.noRequirements) {
+      recognize();
+      if (intent.type && !matchesTypeTag(b, cls.type, intent.type)) return false;
+      if (intent.noRequirements && !hasNoRequirements(cls.requirements)) return false;
+    }
 
     // 1. Días de la semana / Fines de semana (es / en / pt)
     const isSaturday = b.includes('sabado') || b.includes('sab') || b.includes('saturday');
@@ -74,7 +87,7 @@ export function getValidClassBadges(
       b.includes('fim de semana');
 
     if (isSaturday || isSunday || isWeekend) {
-      recognized = true;
+      recognize();
       const classDays = (cls.timeSlots ?? [])
         .flatMap(t => t.days)
         .map(d => d.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
@@ -105,7 +118,7 @@ export function getValidClassBadges(
       b.includes('noche');
 
     if (isAfterWorkOrNight) {
-      recognized = true;
+      recognize();
 
       // Debe tener al menos un horario nocturno a partir de las 18:00 hrs (6:00 PM)
       const hasEvening = (cls.timeSlots ?? []).some(t => {
@@ -119,7 +132,7 @@ export function getValidClassBadges(
     const isMorningOrPreWork = hasMorningBadgeIntent(b);
 
     if (isMorningOrPreWork) {
-      recognized = true;
+      recognize();
       // Debe tener al menos un horario matutino entre 06:00 AM y 11:59 AM
       const hasMorning = (cls.timeSlots ?? []).some(t => {
         const hour = parseInt(t.startTime?.split(':')[0] ?? '', 10);
@@ -138,7 +151,7 @@ export function getValidClassBadges(
       b.includes('meio-dia');
 
     if (isAfternoon) {
-      recognized = true;
+      recognize();
       const hasAfternoon = (cls.timeSlots ?? []).some(t => {
         const hour = parseInt(t.startTime?.split(':')[0] ?? '', 10);
         return !isNaN(hour) && hour >= 12 && hour < 18;
@@ -158,7 +171,7 @@ export function getValidClassBadges(
       b.includes('cheap') ||
       b.includes('under ');
     if (isPrice) {
-      recognized = true;
+      recognize();
       const effectivePrice = cls.offerPrice ?? cls.price;
       const matchPrice =
         b.match(/<\s*s\/?\s*(\d+)/) ||
@@ -200,7 +213,7 @@ export function getValidClassBadges(
       b.includes('avancado');
 
     if (isLevel) {
-      recognized = true;
+      recognize();
       const levelNorm = (cls.level ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const forWhomNorm = (cls.forWhom ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -243,7 +256,7 @@ export function getValidClassBadges(
       b.includes('+18');
 
     if (isAge) {
-      recognized = true;
+      recognize();
       const ageNorm = (cls.ageGroup ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
       if (b.includes('adult') || b.includes('+18')) {
@@ -296,7 +309,7 @@ export function getValidClassBadges(
       b.includes('in-person') ||
       b.includes('in person')
     ) {
-      recognized = true;
+      recognize();
       if ((b.includes('online') || b.includes('virtual')) && cls.modality !== 'Online') return false;
       if ((b.includes('presencial') || b.includes('in-person') || b.includes('in person')) && cls.modality !== 'Presencial') return false;
     }
@@ -314,7 +327,7 @@ export function getValidClassBadges(
       b.includes('antiestresse') ||
       b.includes('bem-estar')
     ) {
-      recognized = true;
+      recognize();
       const textToSearch = [
         cls.title,
         cls.shortDescription ?? '',
@@ -349,7 +362,7 @@ export function getValidClassBadges(
       b.includes('stamina') ||
       b.includes('workout')
     ) {
-      recognized = true;
+      recognize();
       const textToSearch = [
         cls.title,
         cls.style,
@@ -377,4 +390,9 @@ export function getValidClassBadges(
   });
 }
 
-
+// Un badge no verificable no se muestra y tampoco descarta resultados válidos.
+export function matchesClassBadges(cls: DanceClass, badges: string[]) {
+  let recognized = false;
+  const valid = getValidClassBadges(cls, badges, () => { recognized = true; });
+  return !recognized || valid.length > 0;
+}

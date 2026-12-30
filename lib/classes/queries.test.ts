@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockPublicFrom = vi.fn();
+const mockRpc = vi.fn();
 vi.mock('@/lib/supabase/public', () => ({
-  getPublicClient: () => ({ from: mockPublicFrom }),
+  getPublicClient: () => ({ from: mockPublicFrom, rpc: mockRpc }),
 }));
 vi.mock('@/lib/cache', () => ({
   safeCache: <T extends (...args: never[]) => unknown>(fn: T) => fn,
 }));
 
 import {
+  CLASS_SELECT,
   fetchAllPublishedClassesForSitemap,
   fetchPublishedClasses,
   fetchSimilarActiveClasses,
@@ -86,6 +88,19 @@ function makeDbRow(overrides: Partial<DbClassRow> = {}): DbClassRow {
 }
 
 describe('mapDbClassToType — DanceStyleRef', () => {
+  it('desempata por style_id al faltar el principal, igual que sitemap y M111', async () => {
+    const row = makeDbRow();
+    row.class_styles = row.class_styles.filter(style => !style.is_main).reverse();
+    expect(mapDbClassToType(row).styleSlug).toBe('salsa');
+    const chain = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [row] }),
+    };
+    mockPublicFrom.mockReturnValueOnce(chain);
+    expect((await fetchAllPublishedClassesForSitemap())[0].styleSlug).toBe('salsa');
+    expect(chain.select).toHaveBeenCalledWith(expect.stringContaining('class_styles(style_id, is_main'));
+  });
+
   it('toma style/styleSlug/styleTranslations del estilo con is_main=true y arma secondaryStyles con slug y translations', () => {
     const mapped = mapDbClassToType(makeDbRow());
     expect(mapped.style).toBe('Bachata');
@@ -130,7 +145,8 @@ describe('fetchPublishedClasses — fecha Lima y cruce de medianoche', () => {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       or: orMock,
-      order: vi.fn().mockResolvedValue({
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({
         data: [
           makeDbRow({
             id: 'overnight-active',
@@ -215,7 +231,8 @@ describe('fetchSimilarActiveClasses — filtro score > 0', () => {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       or: vi.fn().mockReturnThis(),
-      order: vi.fn().mockResolvedValue({
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({
         data: [
           makeDbRow({
             id: 'match-style',
@@ -239,5 +256,28 @@ describe('fetchSimilarActiveClasses — filtro score > 0', () => {
     );
 
     expect(similar.map(c => c.id)).toEqual(['match-style']);
+  });
+});
+
+describe('índice léxico M112', () => {
+  it('limita las columnas públicas', () => {
+    expect(CLASS_SELECT).not.toMatch(/\*|embedding|source_locale|access_link/);
+    expect(CLASS_SELECT).toContain('to_bring');
+  });
+
+  it('hidrata páginas en orden de relevancia sin perder clases después de la primera página', async () => {
+    const rows = Array.from({ length: 101 }, (_, n) => makeDbRow({ id: String(n), to_bring: ['Rodilleras'] }));
+    mockRpc.mockResolvedValueOnce({ data: rows.slice(0, 100) }).mockResolvedValueOnce({ data: rows.slice(100) });
+    for (const data of [rows.slice(0, 100).reverse(), rows.slice(100)]) {
+      mockPublicFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data }),
+      });
+    }
+    const result = await fetchPublishedClasses({ query: 'taller de rodilleras', styles: ['Salsa'], days: ['Lunes'] });
+    expect(result.map(c => c.id)).toEqual(rows.map(c => c.id));
+    expect(mockRpc).toHaveBeenLastCalledWith('search_published_class_ids', {
+      p_query: 'rodilleras', p_filters: expect.objectContaining({ types: ['taller'], styles: ['Salsa'], days: ['0'] }),
+      p_limit: 100, p_offset: 100,
+    });
   });
 });

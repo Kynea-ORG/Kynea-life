@@ -3,6 +3,7 @@ import type { AppLocale } from '@/i18n/routing';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import type { StyleTranslations } from '@/lib/types';
 import { normalizeAiLocale } from './locale';
+import { typeLabel, requirementsLabel } from './classLabels';
 import type { AiSearchFilters } from './types';
 
 const REFINED_COPY: Record<
@@ -120,14 +121,16 @@ export function formatRefinedTitle(
   const parts: string[] = [];
 
   // 1. Núcleo: Estilo de baile o genérico
+  const type = filters?.type && typeLabel(filters.type, activeLocale);
   if (filters?.style) {
     const localizedStyle = translateStyleName(
       { name: filters.style, translations: styleTranslations?.[filters.style] },
       activeLocale,
     );
-    parts.push(copy.styleClasses(localizedStyle));
+    if (!type) parts.push(copy.styleClasses(localizedStyle));
+    else parts.push(activeLocale === 'en' ? `${localizedStyle} ${type}` : `${type} de ${localizedStyle}`);
   } else {
-    parts.push(copy.danceClasses);
+    parts.push(type || copy.danceClasses);
   }
 
   // 2. Nivel
@@ -224,6 +227,8 @@ export function formatRefinedTitle(
   ) {
     parts.push(copy.weekends);
   }
+
+  if (filters?.noRequirements) parts.push(requirementsLabel[activeLocale].toLowerCase());
 
   // 7. Ubicación (Distrito o Ciudad)
   if (filters?.district) {

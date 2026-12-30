@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useRef, useTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -16,6 +16,7 @@ import { recordRecentSearch } from '@/lib/recentSearches';
 import { trackRecentSearchAdded } from '@/lib/analytics';
 import { getValidClassBadges } from '@/lib/ai/badges';
 import { buildFilterChips, buildRefinementHref, removeChip } from '@/lib/ai/filterParams';
+import type { SearchStyleOption } from '@/lib/search/suggest';
 import ResultadosSearchBar from './ResultadosSearchBar';
 import type { DanceClass, StyleTranslations, Teacher } from '@/lib/types';
 import type { AiSearchFilters } from '@/lib/ai/types';
@@ -178,6 +179,7 @@ function ProfileResultCard({ teacher, listName }: { teacher: Teacher; listName: 
 export default function ResultadosClient({
   query,
   displayTitle,
+  searchStyles,
   city,
   isOutOfDomain = false,
   interpretedFilters,
@@ -196,6 +198,7 @@ export default function ResultadosClient({
 }: {
   query: string;
   displayTitle?: string;
+  searchStyles: SearchStyleOption[];
   city?: string;
   isOutOfDomain?: boolean;
   /** Filtros que la IA aplicó (o el usuario dejó tras editar los chips). null si la IA no interpretó. */
@@ -248,15 +251,19 @@ export default function ResultadosClient({
   const [isSearching, startSearchTransition] = useTransition();
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const activePendingQuery = isSearching ? pendingQuery : null;
-  const [prevQuery, setPrevQuery] = useState(query);
+  const href = `/resultados?${searchParams.toString()}`;
+  const [previousHref, setPreviousHref] = useState(href);
+  const recordedHref = useRef<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  if (prevQuery !== query) {
-    setPrevQuery(query);
+  if (previousHref !== href) {
+    setPreviousHref(href);
     setIsSearchOpen(false);
+    setTab(defaultTab);
   }
 
   const handleSearchFromBar = (newQuery: string) => {
+    setIsSearchOpen(false);
     setPendingQuery(newQuery);
     const params = new URLSearchParams({ q: newQuery });
     if (city) params.set('city', city);
@@ -278,12 +285,13 @@ export default function ResultadosClient({
     // solo debe guardarse si de verdad encontró algo, nunca un intento
     // vacío (ver la queja original: "clases de salsa" sin resultados no
     // debería aparecer en Búsquedas recientes).
+    if (recordedHref.current === href) return;
+    recordedHref.current = null;
     if (totalResults === 0) return;
-    const href = `/resultados?${searchParams.toString()}`;
+    recordedHref.current = href;
     recordRecentSearch({ query, href, resultLabel: '' });
     trackRecentSearchAdded({ query, classId: '', classStyle: '' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, totalResults]);
+  }, [href, query, totalResults]);
 
   const activeLocale = normalizeAiLocale(useLocale());
   const chips = interpretedFilters ? buildFilterChips(interpretedFilters, interpretedTags, activeLocale, styleTranslations) : [];
@@ -335,7 +343,7 @@ export default function ResultadosClient({
               </button>
             </div>
             <ResultadosSearchBar
-              query={query}
+              styles={searchStyles}
               city={city}
               isSearching={isSearching}
               autoFocus

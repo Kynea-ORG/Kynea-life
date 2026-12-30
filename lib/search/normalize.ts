@@ -1,3 +1,5 @@
+import { CLASS_TYPES, type ClassType } from '@/lib/types';
+
 // Shared text-normalization for search matching — strips accents/case so
 // "salsa", "Salsa" and "sálsa" all compare equal, and pulls the meaningful
 // words out of a natural-language search phrase so intent behind something
@@ -73,12 +75,42 @@ export function searchKeywords(query: string): string[] {
   return whole ? [whole] : [];
 }
 
-// Whether every keyword shows up somewhere in `haystack` — the shared
-// "every word must match somewhere" rule behind both the class list's live
-// client-side filter and the server's free-text class search, so a phrase
-// like "salsa miraflores" requires both words present, not just either one.
+// Coincidencia local para los consumidores que ya tienen el texto completo.
 export function matchesAllKeywords(keywords: string[], haystack: string): boolean {
   if (!keywords.length) return true;
   const normalizedHaystack = normalizeText(haystack);
   return keywords.every(kw => normalizedHaystack.includes(kw));
+}
+
+export function isClassType(value: unknown): value is ClassType {
+  return CLASS_TYPES.some(type => type === value);
+}
+
+// M37: "clase" sin calificativo sigue siendo genérico. No alterar el análisis
+// compartido por perfiles ni las redirecciones del buscador clásico.
+const TYPE_PATTERNS: [ClassType, RegExp][] = [
+  ['clase-suelta', /\b(?:clases?[ -]sueltas?|aulas? avulsas?|drop[ -]?ins?|single classes|single class)\b/g],
+  ['masterclass', /\b(?:master[ -]?class(?:es)?|clases? magistral(?:es)?|aulas? magnas?)\b/g],
+  ['workshop', /\bworkshops?\b/g],
+  // En portugués "oficina" equivale a taller, pero en español "la/mi oficina" es lugar de trabajo.
+  ['taller', /\btaller(?:es)?\b|(?<!\b(?:la|mi|tu|su|esta|esa|una|las|mis|tus|sus)\s+)\boficinas?\b/g],
+  ['programa', /\b(?:program(?:a|me)?s?|cursos?|courses?)\b/g],
+  ['evento', /\beventos?\b|\bevents?\b/g],
+];
+
+// El wizard guarda la ausencia de experiencia necesaria como una opción de
+// requirements. Si además hay una exigencia real, la clase sí tiene requisitos.
+export function hasNoRequirements(values?: string[] | null) {
+  return !values?.some(value => !['', 'sin experiencia previa', 'sin requisitos'].includes(normalizeText(value)));
+}
+
+export function classSearchIntent(query: string) {
+  let text = normalizeText(query).replace(/\s+/g, ' ');
+  const without = /\b(?:sin (?:pre[- ]?)?requisitos?|sem (?:pre[- ]?)?requisitos?|(?:no|without) (?:requirements?|prerequisites?))\b/;
+  const noRequirements = without.test(text);
+  text = text.replace(without, ' ');
+  const match = TYPE_PATTERNS.find(([, pattern]) => text.search(pattern) !== -1);
+  if (match) text = text.replace(match[1], ' ');
+  const keywords = match || noRequirements ? extractKeywords(text) : searchKeywords(text);
+  return { type: match?.[0], noRequirements, lexical: keywords.join(' ') || null };
 }
