@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+vi.mock('next/server', () => ({ after: vi.fn() }));
+vi.mock('@/lib/ai/syncClassEmbedding', () => ({ syncClassEmbedding: vi.fn() }));
+
 type DbOp = { table: string; op: string; payload?: unknown; filters?: Record<string, unknown> };
 
 const h = vi.hoisted(() => ({
@@ -102,6 +105,7 @@ vi.mock('@/lib/supabase/server', () => ({
             return {
               data: {
                 id: 'cls-edit-1',
+                ...(h.ops.find(o => o.table === 'classes' && o.op === 'insert')?.payload as Record<string, unknown>),
                 teacher_id: 'teacher-1',
                 status: 'draft',
                 type: 'taller',
@@ -316,4 +320,24 @@ describe('createClass & updateClassFromForm — multiselect de estilos', () => {
     });
     expect(h.ops.filter(o => o.table === 'class_styles' && o.op !== 'select')).toEqual([]);
   });
+});
+
+it('genera la serie en el INSERT original y no intenta reasignarla (M100)', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-11-01T15:00:00Z'));
+    const fd = makeDraftFormData(['Salsa'], 'Salsa');
+    fd.set('startDate', '2026-11-03');
+    fd.set('endDate', '2026-11-30');
+    fd.set('seriesMonths', '["2026-12"]');
+    fd.set('series_id', 'cliente');
+    await expect(createClass(fd)).rejects.toThrow('NEXT_REDIRECT');
+    const writes = h.ops.filter(o => o.table === 'classes' && o.op !== 'select');
+    expect(writes.map(o => o.op)).toEqual(['insert', 'insert']);
+    const series = writes.map(o => (o.payload as { series_id: string }).series_id);
+    expect(series[0]).toMatch(/^[a-f0-9-]{36}$/);
+    expect(series[1]).toBe(series[0]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

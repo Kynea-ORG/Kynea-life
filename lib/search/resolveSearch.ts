@@ -8,7 +8,7 @@ import { searchProfilesByName } from '@/lib/profiles/queries';
 import { fetchPublishedClasses } from '@/lib/classes/queries';
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import type { StyleTranslations } from '@/lib/types';
-import { normalizeText, extractKeywords } from './normalize';
+import { normalizeText, extractKeywords, classSearchIntent } from './normalize';
 
 export type SearchResolution =
   | { type: 'style'; styleName: string; hasResults: boolean }
@@ -89,6 +89,10 @@ export async function resolveSearch(
 
   const rawProfile = await matchProfile(raw, normalizedRaw);
   if (rawProfile) return rawProfile;
+
+  // No perder un tipo explícito al redirigir "taller de salsa" a todo Salsa.
+  const intent = classSearchIntent(raw);
+  if (intent.type || intent.noRequirements) return { type: 'ambiguous' };
 
   const cleaned = extractKeywords(raw).join(' ');
   const normalizedCleaned = normalizeText(cleaned);

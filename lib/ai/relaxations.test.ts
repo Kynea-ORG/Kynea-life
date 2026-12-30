@@ -80,3 +80,12 @@ describe('findRelaxations', () => {
     expect(search).not.toHaveBeenCalled();
   });
 });
+
+it('retiene el tipo al relajar el distrito y permite quitarlo expresamente', async () => {
+  const results = await findRelaxations({
+    query: 'evento Surco', filters: { type: 'evento', district: 'Surco' }, tags: [],
+    search: fakeSearch(() => 2),
+  });
+  expect(results.find(r => r.label === 'Surco')?.href).toContain('type=evento');
+  expect(results.find(r => r.label === 'Evento')?.href).not.toContain('type=evento');
+});

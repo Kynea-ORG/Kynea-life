@@ -1,4 +1,9 @@
+import { after } from 'next/server';
+import { syncClassEmbedding } from '@/lib/ai/syncClassEmbedding';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('next/server', () => ({ after: vi.fn() }));
+vi.mock('@/lib/ai/syncClassEmbedding', () => ({ syncClassEmbedding: vi.fn() }));
 
 // ─── Supabase + Next mocks (only what updateClass touches) ───────────────────
 
@@ -194,4 +199,21 @@ describe('deleteClass', () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe('DELETE_FAILED');
   });
+});
+
+it('programa la actualización semántica sólo después de un cambio guardado en clases publicadas', async () => {
+  vi.mocked(after).mockClear();
+  h.updateResult = { data: [], error: null };
+  await updateClass('class-1', { title: 'Rodilleras' });
+  expect(after).not.toHaveBeenCalled();
+  h.updateResult = { data: [{ id: 'class-1', status: 'draft' }], error: null };
+  await updateClass('class-1', { status: 'draft' });
+  expect(after).not.toHaveBeenCalled();
+  h.updateResult = { data: [{ id: 'class-1', status: 'published' }], error: null };
+  await updateClass('class-1', { title: 'Rodilleras' });
+  expect(after).toHaveBeenCalledOnce();
+  const job = vi.mocked(after).mock.calls[0][0];
+  expect(syncClassEmbedding).not.toHaveBeenCalled();
+  if (typeof job === 'function') await job();
+  expect(syncClassEmbedding).toHaveBeenCalledWith('class-1');
 });

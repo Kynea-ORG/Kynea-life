@@ -140,7 +140,7 @@ export interface DbClassRow {
   is_trial_free: boolean | null;
   modality: string;
   platform: string | null;
-  access_link: string | null;
+  access_link?: string | null;
   cover_image: string | null;
   cover_image_position: string | null;
   cover_image_zoom: number | null;

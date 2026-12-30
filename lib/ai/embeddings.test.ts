@@ -73,3 +73,14 @@ describe('buildClassEmbeddingContent', () => {
   });
 });
 
+
+it('incluye docente, organizador, estilos traducidos y equipo antes de descripciones largas', () => {
+  const content = buildClassEmbeddingContent({
+    title: 'Giros', teacherName: 'Ana', externalOrganizerName: 'Colectivo', type: 'workshop',
+    styles: ['Ballet', 'Balé'], modality: 'Presencial', toBring: ['Rodilleras'],
+    clothing: 'Malla', footwear: ['Puntas'], fullDescription: 'x'.repeat(20000),
+  });
+  for (const term of ['Ana', 'Colectivo', 'workshop', 'Balé', 'Rodilleras', 'Malla', 'Puntas']) {
+    expect(content.slice(0, 500)).toContain(term);
+  }
+});

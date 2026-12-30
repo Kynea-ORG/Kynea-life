@@ -1,4 +1,7 @@
 // lib/ai/openai.ts
+import { sanitizeDocument, validEmbedding, type EmbeddingPurpose } from './embeddingUtils';
+import { CLASS_TYPES } from '@/lib/types';
+import { isClassType } from '@/lib/search/normalize';
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
 import { checkQueryDomain, type DomainGuardStyle } from './domainGuard';
@@ -58,6 +61,7 @@ const OPENAI_SEARCH_RESPONSE_SCHEMA = {
           type: ['array', 'null'],
           items: { type: 'integer' },
         },
+        type: { type: ['string', 'null'], enum: [...CLASS_TYPES, null] },
         modality: {
           type: ['string', 'null'],
           enum: ['Presencial', 'Online', null],
@@ -75,6 +79,7 @@ const OPENAI_SEARCH_RESPONSE_SCHEMA = {
         'city',
         'maxPrice',
         'daysOfWeek',
+        'type',
         'modality',
         'level',
         'ageGroup',
@@ -128,18 +133,19 @@ const OPENAI_SUGGESTIONS_SCHEMA = {
  * Utiliza Matryoshka dimension reduction (dimensions: 768) para ser 100% compatible
  * con la columna pgvector vector(768) existente en Supabase.
  */
-export async function generateEmbedding(text: string): Promise<number[] | null> {
-  const sanitized = sanitizeSearchQuery(text);
+export async function generateEmbedding(text: string, purpose: EmbeddingPurpose = 'query'): Promise<number[] | null> {
   const config = getAiConfig();
+  const sanitized = purpose === 'query' ? sanitizeSearchQuery(text) : sanitizeDocument(text, config.embeddingModel);
   if (!config.apiKey || !sanitized) return null;
 
-  const cacheKey = sanitized.toLowerCase();
+  const cacheKey = `${config.baseUrl}:${config.embeddingModel}:${purpose}:${purpose === 'query' ? sanitized.trim().toLowerCase() : sanitized}`;
   const cached = getFromCache(embeddingCache, cacheKey);
   if (cached !== undefined) return cached;
 
   try {
     const url = `${config.baseUrl}/embeddings`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -159,7 +165,7 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
 
     const data = await res.json();
     const vector = data?.data?.[0]?.embedding;
-    if (Array.isArray(vector) && vector.length === 768) {
+    if (validEmbedding(vector)) {
       setInCache(embeddingCache, cacheKey, vector);
       return vector;
     }
@@ -174,11 +180,12 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
 /**
  * Genera embeddings en lote para un conjunto de textos.
  */
-export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+export async function batchGenerateEmbeddings(texts: string[], purpose: EmbeddingPurpose = 'document'): Promise<(number[] | null)[]> {
   const config = getAiConfig();
   if (!config.apiKey || texts.length === 0) return texts.map(() => null);
 
-  const sanitizedTexts = texts.map(t => sanitizeSearchQuery(t));
+  const sanitizedTexts = texts.map(t => purpose === 'query' ? sanitizeSearchQuery(t) : sanitizeDocument(t, config.embeddingModel));
+  const key = (text: string) => `${config.baseUrl}:${config.embeddingModel}:${purpose}:${purpose === 'query' ? text.trim().toLowerCase() : text}`;
   const results: (number[] | null)[] = new Array(texts.length).fill(null);
   const missingIndices: number[] = [];
   const missingTexts: string[] = [];
@@ -186,7 +193,7 @@ export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[
   for (let i = 0; i < sanitizedTexts.length; i++) {
     const text = sanitizedTexts[i];
     if (!text) continue;
-    const cached = getFromCache(embeddingCache, text.toLowerCase());
+    const cached = getFromCache(embeddingCache, key(text));
     if (cached !== undefined) {
       results[i] = cached;
     } else {
@@ -200,6 +207,7 @@ export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[
   try {
     const url = `${config.baseUrl}/embeddings`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(purpose === 'query' ? 200 : 15000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -218,9 +226,9 @@ export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[
         for (const item of data.data) {
           const index = missingIndices[item.index];
           const vector = item.embedding;
-          if (index !== undefined && Array.isArray(vector) && vector.length === 768) {
+          if (index !== undefined && validEmbedding(vector)) {
             results[index] = vector;
-            setInCache(embeddingCache, missingTexts[item.index].toLowerCase(), vector);
+            setInCache(embeddingCache, key(missingTexts[item.index]), vector);
           }
         }
       }
@@ -273,7 +281,7 @@ export async function parseSearchQuery(
   }
 
   // Clave de caché particionada por texto, fecha, zona horaria e idioma
-  const cacheKey = `${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
+  const cacheKey = `${config.searchModel}::${sanitized.toLowerCase()}::${dateStr}::${timeZone}::${locale}`;
   const cached = getFromCache(queryInterpretationCache, cacheKey);
   if (cached !== undefined) return cached;
 
@@ -310,10 +318,13 @@ export async function parseSearchQuery(
     locale
   );
 
+  const signal = AbortSignal.timeout(450);
   for (const model of modelsToTry) {
+    if (signal.aborted) return null;
     try {
       const url = `${config.baseUrl}/chat/completions`;
       const res = await fetch(url, {
+        signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -338,6 +349,7 @@ export async function parseSearchQuery(
       });
 
       if (!res.ok) {
+        if (res.status === 429) return null;
         // Si el modelo no existe o no está habilitado en la cuenta (404/400), prueba el siguiente
         if (res.status === 404 || res.status === 400) {
           continue;
@@ -354,6 +366,7 @@ export async function parseSearchQuery(
       const isOutOfDomain = Boolean(parsed.isOutOfDomain);
       const rawFilters = isOutOfDomain ? {} : (parsed.filters ?? {});
       const filters = { ...rawFilters };
+      if (!isClassType(filters.type)) delete filters.type;
 
       if (filters.level) {
         const l = filters.level.toLowerCase();

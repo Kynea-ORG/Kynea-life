@@ -36,3 +36,21 @@ it('comparte el catálogo entre IA, perfil y predictor, manteniendo traducciones
   expect(props.styleTranslations.Otro.en).toBe('Other');
   expect(props.styleTranslations.Danza.pt).toBe('Dança');
 });
+
+it('no reincorpora clases de otro tipo al destacar un perfil', async () => {
+  const classes = ['taller', 'evento'].map(type => ({ id: type, type, style: 'Salsa', teacher: { id: 't' } }));
+  published.mockResolvedValue(classes);
+  profiles.mockResolvedValue([{ id: 't', type: 'profesor', name: 'Ana' }]);
+  search.mockResolvedValue({ classes: [], interpretation: { filters: { type: 'evento' } } });
+  const page = await ResultadosPage({ params: Promise.resolve({ locale: 'es' }), searchParams: Promise.resolve({ q: 'evento Ana' }) });
+  expect(page.props.children.props.classes).toEqual([classes[1]]);
+});
+
+it('recupera organizadores externos cuando la IA supone que tienen perfil', async () => {
+  const external = { id: 'e1', type: 'evento', style: 'Salsa', teacher: { id: 'external-organizer' } };
+  published.mockImplementation(async filters => filters?.query ? [external] : []);
+  profiles.mockResolvedValue([]);
+  search.mockResolvedValue({ classes: [], interpretation: { isDirectProfileSearch: true, filters: {} } });
+  const page = await ResultadosPage({ params: Promise.resolve({ locale: 'es' }), searchParams: Promise.resolve({ q: 'Colectivo' }) });
+  expect(page.props.children.props.classes).toEqual([external]);
+});

@@ -76,3 +76,36 @@ describe('AI Gateway (Provider-Agnostic Router)', () => {
     expect(geminiClear).toHaveBeenCalled();
   });
 });
+
+it.each(['gemini', 'openai'])('separa consulta, documento y modelo en %s', async provider => {
+  vi.stubEnv('AI_PROVIDER', provider);
+  vi.stubEnv('AI_API_KEY', 'mock');
+  const vector = Array(768).fill(0.1);
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({ embedding: { values: vector }, data: [{ embedding: vector }] }));
+  try {
+    gateway.clearAiCache();
+    const text = 'a'.repeat(120) + '\nRodilleras';
+    await gateway.generateEmbedding(text, 'query');
+    await gateway.generateEmbedding(text, 'document');
+    await gateway.generateEmbedding(text, 'document');
+    await gateway.generateEmbedding('igual', 'document');
+    await gateway.generateEmbedding('igual', 'query');
+    await gateway.generateEmbedding('  IGUAL  ', 'query');
+    vi.stubEnv('AI_EMBEDDING_MODEL', 'otro-modelo');
+    await gateway.generateEmbedding('igual', 'query');
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock.mock.calls[0][1]?.body).not.toContain('Rodilleras');
+    expect(fetchMock.mock.calls[1][1]?.body).toContain('Rodilleras');
+    if (provider === 'gemini') expect(fetchMock.mock.calls[1][1]?.body).toContain('RETRIEVAL_DOCUMENT');
+    if (provider === 'gemini') {
+      vi.stubEnv('AI_EMBEDDING_MODEL', 'gemini-embedding-2-preview');
+      await gateway.generateEmbedding('salsa', 'query');
+      expect(fetchMock.mock.calls[5][1]?.body).toContain('task: search result | query: salsa');
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    gateway.clearAiCache();
+  }
+});

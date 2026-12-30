@@ -3,7 +3,6 @@ import { useState, useRef, useCallback, useEffect, useTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { EMPTY_FILTERS, TODAY_TAG, type Filters } from '@/components/FilterPanel';
-import { searchKeywords, matchesAllKeywords } from '@/lib/search/normalize';
 import type { DanceClass } from '@/lib/types';
 
 const WEEKDAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -146,17 +145,7 @@ export function useClassFilters({ initialClasses, baseUrl, includeStyles }: UseC
   // applies priceMax + timesOfDay on top, plus the other dims again for
   // instant feedback while the server re-fetch is in progress.
   let results = initialClasses.filter(cls => {
-    if (query) {
-      // Misma regla que el server (lib/classes/queries.ts): cada palabra de
-      // la búsqueda debe aparecer en ALGÚN lado — así "salsa miraflores" no
-      // deja pasar una clase que solo coincide en una de las dos, y una
-      // frase natural como "clases de salsa" no muestra "0 clases" acá
-      // mientras se espera el refetch del server, que ya la entiende igual.
-      const keywords = searchKeywords(query);
-      const secondaryStyleNames = (cls.secondaryStyles ?? []).map(s => s.name).join(' ');
-      const haystack = `${cls.title} ${cls.style} ${secondaryStyleNames} ${cls.teacher.name} ${cls.city} ${cls.district}`;
-      if (!matchesAllKeywords(keywords, haystack)) return false;
-    }
+    // El servidor ya resolvió q, incluidas traducciones y campos de preparación.
     if (filters.styles.length) {
       const classStyles = [cls.style, ...(cls.secondaryStyles ?? []).map(s => s.name)];
       if (!classStyles.some(s => filters.styles.includes(s))) return false;

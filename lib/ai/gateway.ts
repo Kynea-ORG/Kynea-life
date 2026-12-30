@@ -1,4 +1,5 @@
 // lib/ai/gateway.ts
+import type { EmbeddingPurpose } from './embeddingUtils';
 import type { AppLocale } from '@/i18n/routing';
 import type { AiSearchInterpretation } from './types';
 import type { DomainGuardStyle } from './domainGuard';
@@ -23,28 +24,28 @@ export function clearAiCache(): void {
 /**
  * Genera el vector embedding (768 dimensiones) usando el proveedor de IA activo.
  * - Si AI_PROVIDER es 'openai' o 'openai-compatible': usa text-embedding-3-small (dimensions: 768).
- * - En cualquier otro caso: usa Gemini (text-embedding-004 / gemini-embedding-001).
+ * - En cualquier otro caso: usa Gemini (gemini-embedding-001 / gemini-embedding-2).
  * Falla silenciosamente devolviendo null si no hay API key o hay un error.
  */
-export async function generateEmbedding(text: string): Promise<number[] | null> {
+export async function generateEmbedding(text: string, purpose: EmbeddingPurpose = 'query'): Promise<number[] | null> {
   const config = getAiConfig();
   if (config.provider === 'openai' || config.provider === 'openai-compatible') {
-    return openai.generateEmbedding(text);
+    return openai.generateEmbedding(text, purpose);
   }
 
-  return gemini.generateEmbedding(text);
+  return gemini.generateEmbedding(text, purpose);
 }
 
 /**
  * Genera embeddings en lote usando el proveedor de IA activo.
  */
-export async function batchGenerateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+export async function batchGenerateEmbeddings(texts: string[], purpose: EmbeddingPurpose = 'document'): Promise<(number[] | null)[]> {
   const config = getAiConfig();
   if (config.provider === 'openai' || config.provider === 'openai-compatible') {
-    return openai.batchGenerateEmbeddings(texts);
+    return openai.batchGenerateEmbeddings(texts, purpose);
   }
 
-  return gemini.batchGenerateEmbeddings(texts);
+  return gemini.batchGenerateEmbeddings(texts, purpose);
 }
 
 /**

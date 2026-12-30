@@ -1,5 +1,6 @@
 export type ClassStatus = 'published' | 'draft' | 'finished' | 'archived';
-export type ClassType = 'taller' | 'clase-suelta' | 'programa' | 'masterclass' | 'evento' | 'workshop';
+export const CLASS_TYPES = ['taller', 'clase-suelta', 'programa', 'masterclass', 'evento', 'workshop'] as const;
+export type ClassType = typeof CLASS_TYPES[number];
 export type DanceStyle = string;
 export type Level = string;
 export type Modality = 'Presencial' | 'Online';

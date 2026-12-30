@@ -512,6 +512,136 @@ describe('searchClassesWithAi', () => {
     });
   });
 
+  it('mantiene el tipo y la búsqueda léxica durante las tres consultas sin vector', async () => {
+    vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+      filters: { district: 'Barranco' }, semanticQuery: 'rodilleras', aiSummary: '',
+      matchBadges: ['Rodilleras'], isDirectProfileSearch: false,
+    });
+    vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([{ ...mockAdultClass, type: 'evento' }]);
+    const rpc = vi.fn().mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: 'cls-adult' }] });
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    const result = await searchClassesWithAi('evento con rodilleras');
+    expect(rpc).toHaveBeenCalledTimes(3);
+    for (const [, params] of rpc.mock.calls) {
+      expect(params).toMatchObject({ filter_type: 'evento', p_query: 'rodilleras', query_embedding: null });
+    }
+    expect(result.classes).toHaveLength(1);
+    expect(result.matchBadges).toEqual([]);
+  });
+
+  it('no exige el día en el documento ni limita clases genéricas a taller', async () => {
+    vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+      filters: { type: 'taller', daysOfWeek: [5] }, semanticQuery: 'salsa', aiSummary: '',
+      matchBadges: ['Taller', 'Rodilleras'], isDirectProfileSearch: false,
+    });
+    vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([{ ...mockWeekendClass, type: 'evento' }]);
+    const rpc = vi.fn().mockResolvedValue({ data: [{ id: 'cls-weekend' }] });
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    const result = await searchClassesWithAi('clases de salsa los sábados');
+    expect(rpc).toHaveBeenCalledWith('match_classes_hybrid',
+      expect.objectContaining({ filter_days: [5], p_query: 'salsa', filter_type: null }));
+    expect(result.classes).toHaveLength(1);
+  });
+
+  it('ante timeout del proveedor devuelve coincidencias léxicas antes de un segundo', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+      vi.spyOn(geminiModule, 'parseSearchQuery').mockImplementation(() => new Promise(() => {}));
+      const lexical = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([mockAdultClass]);
+      const result = searchClassesWithAi('taller con rodilleras');
+      await vi.advanceTimersByTimeAsync(950);
+      expect((await result).classes).toEqual([mockAdultClass]);
+      expect(lexical).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'taller con rodilleras' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('limpia términos ya filtrados (precio, horario, nivel, stopwords) en p_query cuando no hay vector y relaja Nivel 2/3', async () => {
+    vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+    vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([]);
+    vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([mockAdultClass]);
+
+    // 1. Consulta con precio "s/ 50", "barato" y horario "después de la oficina" -> no fuerza taller ni palabras de precio/horario
+    vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValueOnce({
+      filters: { style: 'Salsa', district: 'Barranco', maxPrice: 50, timeOfDay: 'evening' },
+      semanticQuery: 'salsa noche economica',
+      aiSummary: 'Salsa nocturna económica',
+      matchBadges: ['Después de la oficina'],
+      isDirectProfileSearch: false,
+    });
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ id: 'cls-adult' }] });
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    await searchClassesWithAi('salsa barato menos de s/ 50 después de la oficina en Barranco');
+    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(rpc.mock.calls[0][1]).toMatchObject({ filter_type: null, p_query: 'salsa barranco', filter_max_price: 50 });
+    expect(rpc.mock.calls[1][1]).toMatchObject({ filter_type: null, p_query: null, filter_max_price: null, filter_district: 'Barranco' });
+    expect(rpc.mock.calls[2][1]).toMatchObject({ filter_type: null, p_query: null, filter_district: null });
+
+    // 2. Consulta compuesta sólo de stopwords con filtro estructurado -> p_query null
+    vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValueOnce({
+      filters: { level: 'Principiante' },
+      semanticQuery: 'principiante desde cero',
+      aiSummary: 'Clases para principiantes',
+      matchBadges: [],
+      isDirectProfileSearch: false,
+    });
+    const rpcStop = vi.fn().mockResolvedValue({ data: [{ id: 'cls-adult' }] });
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc: rpcStop } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    await searchClassesWithAi('quiero aprender a bailar');
+    expect(rpcStop).toHaveBeenCalledWith('match_classes_hybrid', expect.objectContaining({ p_query: null, filter_level: 'Principiante' }));
+  });
+
+  it('refinamientos omiten rate limit de IA y fallback() conserva daysOfWeek, ageGroup, timeOfDay y maxPrice 0', async () => {
+    const rateSpy = vi.spyOn(ratelimitModule, 'checkRateLimit');
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'timeout' } });
+    vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+    const kidsFreeMorning: DanceClass = {
+      ...mockMorningClass,
+      id: 'cls-kids-free',
+      price: 0,
+      ageGroup: 'Niños',
+    };
+    const adultPaidMorning: DanceClass = {
+      ...mockMorningClass,
+      id: 'cls-adult-paid',
+      price: 50,
+      ageGroup: 'Adultos',
+    };
+    const kidsFreeEvening: DanceClass = {
+      ...mockAdultClass,
+      id: 'cls-kids-evening',
+      price: 0,
+      ageGroup: 'Niños',
+    };
+    const fetchSpy = vi.spyOn(classesQueries, 'fetchPublishedClasses').mockResolvedValue([
+      kidsFreeMorning,
+      adultPaidMorning,
+      kidsFreeEvening,
+    ]);
+
+    const res = await searchClassesWithAi('salsa', {
+      clientIp: '203.0.113.5',
+      refinement: {
+        filters: { style: 'Salsa', daysOfWeek: [3], ageGroup: 'Niños', timeOfDay: 'morning', maxPrice: 0 },
+        tags: [],
+      },
+    });
+
+    expect(rateSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledWith(expect.objectContaining({ styles: ['Salsa'], days: ['Jueves'] }));
+    expect(res.classes.map(c => c.id)).toEqual(['cls-kids-free']);
+  });
+
   describe('regresión amanhã / mañana (tomorrow vs morning)', () => {
     const setupMorningTest = (returnedClasses: DanceClass[], timeOfDay?: 'morning' | 'afternoon' | 'evening' | 'night') => {
       vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({

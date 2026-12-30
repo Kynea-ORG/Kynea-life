@@ -5,7 +5,11 @@ import { fetchPublishedClasses, fetchClassesByIds } from '@/lib/classes/queries'
 import { fetchDanceStyles } from '@/lib/catalog/queries';
 import { translateStyleName } from '@/lib/i18n/catalog';
 import { generateEmbedding, parseSearchQuery, sanitizeSearchQuery } from './gateway';
-import { getValidClassBadges, hasMorningBadgeIntent, hasMorningQueryIntent } from './badges';
+import { getValidClassBadges, matchesClassBadges, hasMorningBadgeIntent, hasMorningQueryIntent } from './badges';
+import { searchBudget, within } from './budget';
+import { matchesTypeTag } from './classLabels';
+import { embeddingModelKey } from './embeddingUtils';
+import { classSearchIntent, extractKeywords, hasNoRequirements, normalizeText } from '@/lib/search/normalize';
 import { checkQueryDomain } from './domainGuard';
 import {
   getNoBadgeMatchSummary,
@@ -58,6 +62,72 @@ function localizeStyleFilter(
   return translateStyleName(match, locale);
 }
 
+const DAY_NAMES_BY_INDEX = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
+
+function hasStructuredFilters(filters: AiSearchFilters): boolean {
+  return Boolean(
+    filters.type ||
+    filters.noRequirements ||
+    filters.style ||
+    filters.district ||
+    filters.city ||
+    filters.maxPrice != null ||
+    filters.daysOfWeek?.length ||
+    filters.modality ||
+    filters.level ||
+    filters.ageGroup ||
+    filters.timeOfDay
+  );
+}
+
+// Los filtros ya interpretados viven fuera del documento o en columnas dedicadas.
+// Una vez capturados por la IA, no exigir también que aparezcan literalmente en el texto.
+function hybridKeywords(lexical: string | null, filters: AiSearchFilters) {
+  if (!lexical) return null;
+  const structured = hasStructuredFilters(filters);
+  if (structured && !extractKeywords(lexical).length) return null;
+  let text = lexical;
+  if (filters.daysOfWeek?.length) {
+    text = text.replace(/\b(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|hoy|manana|este|fin semana|finde|today|tomorrow|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|hoje|amanha|fim semana|(?:segunda|terca|quarta|quinta|sexta)(?:-feira)?)\b/g, ' ');
+  }
+  if (filters.maxPrice != null) {
+    text = text.replace(/(?:s\/|usd|\$)\s*\d*(?:[.,]\d+)?|\b(?:hasta|menos|under|below|max|ate|soles|pen|barat[oa]s?|baratit[oa]s?|economic[oa]s?|cheap|budget|affordable|gratis|gratuit[oa]s?|free|\d+(?:[.,]\d+)?)\b/g, ' ');
+  }
+  if (filters.timeOfDay) {
+    text = text.replace(/\b(?:despues|antes|post|pre|depois|pos|trabajo|chamba|oficina|trabalho|work|office|mananas?|manhas?|mornings?|matutin[oa]s?|temprano|early|tardes?|afternoons?|vespertin[oa]s?|noches?|noites?|nocturn[oa]s?|noturn[oa]s?|evenings?|nights?|after|before)\b/g, ' ');
+  }
+  if (filters.ageGroup) {
+    text = text.replace(/\b(?:ninos?|ninas?|chibolos?|peques?|infantil(?:es)?|hijos?|kids?|children|criancas?|adultos?|adults?|mayores)\b/g, ' ');
+  }
+  if (filters.level) {
+    text = text.replace(/\b(?:principiantes?|basicos?|iniciacion|iniciantes?|beginners?|cero|zero|scratch|intermedios?|intermediarios?|intermediate|avanzados?|avancados?|advanced)\b/g, ' ');
+  }
+  if (filters.modality) {
+    text = text.replace(/\b(?:presencial(?:es)?|in-person|person|online|virtual(?:es)?|remoto|casa)\b/g, ' ');
+  }
+  const cleaned = structured ? extractKeywords(text).join(' ') : text.replace(/\s+/g, ' ').trim();
+  return cleaned || null;
+}
+
+function stripFilterTerms(lexical: string | null, values: Array<string | null | undefined>): string | null {
+  if (!lexical) return null;
+  const blocked = new Set(
+    values.flatMap(v => (v ? normalizeText(v).split(/\s+/).filter(Boolean) : [])),
+  );
+  if (!blocked.size) return lexical;
+  return lexical.split(' ').filter(word => !blocked.has(word)).join(' ') || null;
+}
+
+function matchesTimeOfDaySlot(timeSlots: { startTime?: string }[] | undefined, timeOfDay: NonNullable<AiSearchFilters['timeOfDay']>): boolean {
+  return (timeSlots ?? []).some(t => {
+    const hour = parseInt(t.startTime?.split(':')[0] ?? '', 10);
+    if (Number.isNaN(hour)) return false;
+    if (timeOfDay === 'morning') return hour >= 6 && hour < 12;
+    if (timeOfDay === 'afternoon') return hour >= 12 && hour < 18;
+    return hour >= 18;
+  });
+}
+
 /**
  * Servicio unificado de búsqueda inteligente con IA (Filtros Duros + Semántica + Badges + Resumen).
  * Si la IA no está disponible o no hay clave configurada, degrada de forma transparente
@@ -84,29 +154,66 @@ export async function searchClassesWithAi(
     loadCatalog?: () => ReturnType<typeof fetchPublishedClasses>;
   }
 ): Promise<AiSearchResult> {
+  const remainingMs = searchBudget(920);
   const locale = normalizeAiLocale(options?.locale);
   const trimmed = sanitizeSearchQuery(query);
-  if (!trimmed) {
-    const classes = await fetchPublishedClasses({ city: options?.city });
-    return { classes, aiSummary: null, matchBadges: [], interpretation: null };
+  const intent = classSearchIntent(trimmed);
+  const refined = options?.refinement?.filters;
+
+  // Reservar tiempo para la RPC léxica aunque un proveedor o PostgREST no responda.
+  async function fallback(): Promise<AiSearchResult> {
+    const refinedDays = refined?.daysOfWeek
+      ?.map(d => DAY_NAMES_BY_INDEX[d])
+      .filter((d): d is (typeof DAY_NAMES_BY_INDEX)[number] => Boolean(d));
+    const classes = await within(fetchPublishedClasses({
+      query: refined ? undefined : trimmed || undefined,
+      city: refined?.city ?? options?.city,
+      ...(refined?.type && { types: [refined.type] }),
+      ...(refined?.style && { styles: [refined.style] }),
+      ...(refined?.district && { district: refined.district }),
+      ...(refined?.modality && { modalities: [refined.modality] }),
+      ...(refined?.level && { levels: [refined.level] }),
+      ...(refinedDays?.length && { days: refinedDays }),
+    }), remainingMs(), []);
+    const refinedAgeNorm = refined?.ageGroup ? normalizeText(refined.ageGroup) : '';
+    const refinedKids = Boolean(
+      refinedAgeNorm && (refinedAgeNorm.includes('nino') || refinedAgeNorm.includes('kid') ||
+        refinedAgeNorm.includes('child') || refinedAgeNorm.includes('crianca') || refinedAgeNorm.includes('chibolo'))
+    );
+    const refinedAdults = Boolean(
+      refinedAgeNorm && (refinedAgeNorm.includes('adult') || refinedAgeNorm.includes('+18'))
+    );
+    return {
+      classes: classes.filter(c => {
+        if (refined?.noRequirements && !hasNoRequirements(c.requirements)) return false;
+        if (refined?.maxPrice != null && (c.offerPrice ?? c.price) > refined.maxPrice) return false;
+        if (refined?.timeOfDay && !matchesTimeOfDaySlot(c.timeSlots, refined.timeOfDay)) return false;
+        if (refinedAgeNorm) {
+          if (refinedKids) return getValidClassBadges(c, ['Para niños']).length > 0;
+          if (refinedAdults) return getValidClassBadges(c, ['Solo adultos']).length > 0;
+          return normalizeText(c.ageGroup ?? '').includes(refinedAgeNorm);
+        }
+        return true;
+      }),
+      aiSummary: null, matchBadges: [], interpretation: null,
+    };
   }
 
-  // Defensa en profundidad: si se agotó la cuota (por sesión o IP), se degrada
-  // a la búsqueda relacional estándar sin llamar a Gemini.
-  if (await isSearchRateLimited(options?.clientIp)) {
-    const classes = await fetchPublishedClasses({ query: trimmed, city: options?.city });
-    return { classes, aiSummary: null, matchBadges: [], interpretation: null };
-  }
+  if (!trimmed) return fallback();
 
   // 0. Si la consulta está inequívocamente fuera del dominio de baile (ej. "que es json", programación, etc.)
-  //    Inyectamos los estilos activos de dance_styles (name, slug, translations en/pt) desde caché.
+  //    En refinamientos (r=1) no se llama a ningún modelo de IA, así que se omite el rate limit de IA y la precarga.
   let catalogStyles: DbDanceStyle[] = [];
+  let preloadedCatalog: Awaited<ReturnType<typeof fetchPublishedClasses>> = [];
   if (!options?.refinement) {
-    try {
-      catalogStyles = await fetchDanceStyles();
-    } catch {
-      // Silencioso: domainGuard sigue evaluando términos genéricos de baile
-    }
+    const [rateLimited, fetchedStyles, catalog] = await Promise.all([
+      within(isSearchRateLimited(options?.clientIp), 90, true),
+      within(fetchDanceStyles(), 80, [] as DbDanceStyle[]),
+      within(Promise.resolve().then(() => (options?.loadCatalog ?? fetchPublishedClasses)()), 90, []),
+    ]);
+    if (rateLimited) return fallback();
+    catalogStyles = fetchedStyles;
+    preloadedCatalog = catalog;
     const domainCheck = checkQueryDomain(trimmed, catalogStyles);
     if (domainCheck.isDefinitelyOutOfDomain) {
       const outSummary = getOutOfDomainSummary(locale);
@@ -136,7 +243,7 @@ export async function searchClassesWithAi(
   if (options?.refinement) {
     interpretation = {
       filters: options.refinement.filters,
-      semanticQuery: trimmed,
+      semanticQuery: '',
       aiSummary: '',
       matchBadges: options.refinement.tags,
       isDirectProfileSearch: false,
@@ -150,38 +257,30 @@ export async function searchClassesWithAi(
     let districts: string[] = COMMON_DISTRICTS;
     let levels: string[] = [];
     try {
-      const signals = computeCatalogSignals(await (options?.loadCatalog ?? fetchPublishedClasses)());
+      const signals = computeCatalogSignals(preloadedCatalog);
       danceStyles = signals.styles.map(s => s.name);
       if (signals.districts.length > 0) districts = signals.districts.map(d => d.name);
       levels = signals.levels;
     } catch {
       // Silencioso: la IA igual puede interpretar sin el contexto del catálogo
     }
-    if (danceStyles.length === 0) {
-      if (catalogStyles.length > 0) {
-        danceStyles = catalogStyles.map(s => s.name);
-      } else {
-        try {
-          catalogStyles = await fetchDanceStyles();
-          danceStyles = catalogStyles.map(s => s.name);
-        } catch {
-          // Silencioso
-        }
-      }
-    }
+    if (!danceStyles.length) danceStyles = catalogStyles.map(s => s.name);
 
-    // 2. Interpretar la consulta en lenguaje natural con Gemini
-    try {
-      interpretation = await parseSearchQuery(trimmed, {
-        danceStyles,
-        catalogStyles,
-        districts,
-        levels,
-        userTimezone: options?.userTimezone,
-        locale,
-      });
-    } catch (err) {
-      console.warn('[searchClassesWithAi] Error parsing with Gemini:', err);
+    // 2. Interpretar la consulta en lenguaje natural con Gemini (respetando presupuesto restante)
+    const parseBudget = Math.min(450, remainingMs() - 320);
+    if (parseBudget > 0) {
+      try {
+        interpretation = await within(parseSearchQuery(trimmed, {
+          danceStyles,
+          catalogStyles,
+          districts,
+          levels,
+          userTimezone: options?.userTimezone,
+          locale,
+        }), parseBudget, null);
+      } catch (err) {
+        console.warn('[searchClassesWithAi] Error parsing with Gemini:', err);
+      }
     }
   }
 
@@ -200,6 +299,20 @@ export async function searchClassesWithAi(
     };
   }
 
+  if (interpretation && !refined) {
+    // La intención explícita prevalece. No mutar interpretaciones compartidas en caché.
+    const filters = { ...interpretation.filters };
+    if (intent.type) filters.type = intent.type;
+    else if (filters.type === 'taller' && /\b(clases?|classes|class|aulas?)\b/i.test(trimmed)) delete filters.type;
+    if (intent.noRequirements) filters.noRequirements = true;
+    // Una etiqueta de tipo inventada no debe convertir “clases” en “taller”.
+    const matchBadges = interpretation.matchBadges.filter(badge => {
+      const badgeType = classSearchIntent(badge).type;
+      return !badgeType || (Boolean(filters.type) && matchesTypeTag(badge, filters.type!, badgeType));
+    });
+    interpretation = { ...interpretation, filters, matchBadges };
+  }
+
   // Si la consulta es una búsqueda directa de perfil (profesor o academia),
   // no ejecutamos la búsqueda semántica de clases (que devolvería 24 clases arbitrarias con threshold 0.0);
   // app/resultados/page.tsx ya resuelve los perfiles y sus clases propias.
@@ -212,8 +325,6 @@ export async function searchClassesWithAi(
     };
   }
 
-  const supabase = getPublicClient();
-
   // 3. Si la IA logró interpretar la consulta, intentamos búsqueda híbrida con pgvector
   if (interpretation) {
     try {
@@ -221,19 +332,26 @@ export async function searchClassesWithAi(
 
       if (locale !== 'es' && filters.style && catalogStyles.length === 0) {
         try {
-          catalogStyles = await fetchDanceStyles();
+          catalogStyles = await within(fetchDanceStyles(), 65, []);
         } catch {
           // Silencioso
         }
       }
       const localizedStyle = localizeStyleFilter(filters.style, catalogStyles, locale);
 
-      // Generar embedding del concepto semántico si hay texto y API key
-      const queryEmbedding = semanticQuery ? await generateEmbedding(semanticQuery) : null;
-
-      // Ejecutar RPC match_classes_hybrid
-      const { data: rpcMatches, error: rpcError } = await supabase.rpc('match_classes_hybrid', {
-        query_embedding: queryEmbedding ?? null,
+      // Un refinamiento no reintroduce términos de chips eliminados.
+      const lexical = refined ? null : hybridKeywords(intent.lexical, filters);
+      const embedBudget = Math.min(200, remainingMs() - 260);
+      const queryEmbedding = semanticQuery && lexical && embedBudget > 0
+        ? await within(generateEmbedding(semanticQuery, 'query'), embedBudget, null)
+        : null;
+      const supabase = getPublicClient();
+      const strict = {
+        p_query: lexical,
+        p_model: embeddingModelKey(),
+        query_embedding: queryEmbedding,
+        filter_type: filters.type ?? null,
+        filter_no_requirements: !!filters.noRequirements,
         filter_style: filters.style ?? null,
         filter_district: filters.district ?? null,
         filter_city: filters.city ?? options?.city ?? null,
@@ -243,11 +361,15 @@ export async function searchClassesWithAi(
         filter_level: filters.level ?? null,
         filter_age_group: filters.ageGroup ?? null,
         match_count: 24,
-      });
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let classMatches: any[] | null =
-        !rpcError && Array.isArray(rpcMatches) && rpcMatches.length > 0 ? rpcMatches : null;
+      };
+      async function match(params: typeof strict) {
+        const remaining = remainingMs() - 160;
+        if (remaining < 1) throw new Error('Presupuesto de búsqueda agotado');
+        const response = await within(supabase.rpc('match_classes_hybrid', params), Math.min(145, remaining), null);
+        if (!response || response.error) throw new Error(response?.error?.message ?? 'Timeout RPC');
+        return (response.data ?? []) as { id: string }[];
+      }
+      let classMatches = await match(strict);
       let finalSummary: string | null = interpretation.aiSummary || null;
 
       // Detectar si la consulta pide explícitamente público infantil (es / en / pt)
@@ -266,59 +388,45 @@ export async function searchClassesWithAi(
       );
       const ageFilter = isKidsSearch ? 'Niños' : null;
 
-      // Cascada Inteligente: Si los filtros estrictos dieron 0 resultados, relajamos restricciones secundarias
-      // Solo relajamos si hay al menos un estilo o distrito definido; sin ellos, match_threshold=0.0 devolvería 24 clases arbitrarias.
+      // Nunca relajar el tipo, la ciudad ni el público infantil.
       let isRelaxedResult = false;
-      const canRelax = Boolean(filters.style || filters.district);
-      if ((!classMatches || classMatches.length === 0) && canRelax) {
-        // Nivel 2: Mantener estilo y distrito, pero relajar precio y días.
-        // NUNCA relajar edad si es Niños (un padre buscando para su hijo no puede recibir clases de adultos).
-        const targetCity = filters.city ?? options?.city ?? null;
-        const { data: relaxedPriceAndDays } = await supabase.rpc('match_classes_hybrid', {
-          query_embedding: queryEmbedding ?? null,
-          filter_style: filters.style ?? null,
-          filter_district: filters.district ?? null,
-          filter_city: targetCity,
+      const canRelax = Boolean(filters.style || filters.district || filters.type);
+      if (!classMatches.length && canRelax && !refined) {
+        const relaxedQuery = !queryEmbedding && filters.style ? null : lexical;
+        const relaxed = {
+          ...strict,
+          p_query: relaxedQuery,
           filter_max_price: null,
           filter_days: null,
-          filter_modality: filters.modality ?? null,
-          filter_level: filters.level ?? null,
           filter_age_group: ageFilter,
-          match_count: 24,
-        });
-
-        if (Array.isArray(relaxedPriceAndDays) && relaxedPriceAndDays.length > 0) {
-          classMatches = relaxedPriceAndDays;
+        };
+        classMatches = await match(relaxed);
+        if (classMatches.length) {
           isRelaxedResult = true;
           finalSummary = getRelaxedPriceDaysSummary(locale, localizedStyle);
-        } else if (filters.district && (filters.style || queryEmbedding)) {
-          // Nivel 3: Si tampoco había en ese distrito específico, relajar distrito dentro de la MISMA ciudad.
-          // NUNCA relajar ciudad ni cruzar fronteras (por ejemplo, nunca sugerir clases de Lima a alguien que busca en Chile u otra ciudad/país).
-          const { data: relaxedDistrict } = await supabase.rpc('match_classes_hybrid', {
-            query_embedding: queryEmbedding ?? null,
-            filter_style: filters.style ?? null,
+        } else if (filters.district && (filters.style || filters.type || queryEmbedding)) {
+          const level3Query = !queryEmbedding && filters.style
+            ? null
+            : stripFilterTerms(relaxedQuery, [filters.district, filters.modality, filters.level]);
+          classMatches = await match({
+            ...relaxed,
             filter_district: null,
-            filter_city: targetCity,
-            filter_max_price: null,
-            filter_days: null,
             filter_modality: null,
             filter_level: null,
-            filter_age_group: ageFilter,
-            match_count: 24,
+            p_query: level3Query,
           });
-
-          if (Array.isArray(relaxedDistrict) && relaxedDistrict.length > 0) {
-            classMatches = relaxedDistrict;
+          if (classMatches.length) {
             isRelaxedResult = true;
             finalSummary = getRelaxedDistrictSummary(locale, localizedStyle, filters.district);
           }
         }
       }
 
-      if (classMatches && classMatches.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const classIds = classMatches.map((m: any) => m.id as string).filter(Boolean);
-        let hydratedClasses = await fetchClassesByIds(classIds);
+      if (classMatches.length) {
+        const classIds = classMatches.map(m => m.id).filter(Boolean);
+        const rows = await within(fetchClassesByIds(classIds), remainingMs() - 120, null);
+        if (!rows) return fallback();
+        let hydratedClasses = rows.filter(c => !filters.type || c.type === filters.type);
 
         // A. Si la búsqueda pedía público infantil, descartar cualquier clase que no sea para niños
         if (isKidsSearch) {
@@ -412,13 +520,8 @@ export async function searchClassesWithAi(
 
         // C. Coincidencia Mínima de tags: Solo si no es relajado
         const queryBadges = interpretation.matchBadges ?? [];
-        if (!isRelaxedResult) {
-          if (queryBadges.length > 0) {
-            hydratedClasses = hydratedClasses.filter(c => {
-              const valid = getValidClassBadges(c, queryBadges);
-              return valid.length > 0;
-            });
-          }
+        if (!isRelaxedResult && queryBadges.length) {
+          hydratedClasses = hydratedClasses.filter(c => matchesClassBadges(c, queryBadges));
         }
 
         // C. Banner Coherente: Solo conservar los badges que al menos una clase mostrada realmente posee
@@ -465,18 +568,7 @@ export async function searchClassesWithAi(
     }
   }
 
-  // 4. Fallback estándar (solo si la IA no estuvo disponible o falló la interpretación)
-  const fallbackClasses = await fetchPublishedClasses({
-    query: trimmed,
-    city: options?.city,
-  });
-
-  return {
-    classes: fallbackClasses,
-    aiSummary: null,
-    matchBadges: [],
-    interpretation: null,
-  };
+  return fallback();
 }
 
 export { getValidClassBadges } from './badges';
