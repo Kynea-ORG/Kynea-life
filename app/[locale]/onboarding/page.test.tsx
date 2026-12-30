@@ -127,7 +127,25 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     cleanup();
   });
 
-  it('defaults showWhatsappPublic to unchecked (false) for profesor and blocks redirect if updateUser fails', async () => {
+  it('defaults showWhatsappPublic to unchecked (false) for profesor even when DB has legacy show_whatsapp=true with whatsapp=null, and blocks redirect if updateUser fails', async () => {
+    mockProfileSingle.mockResolvedValue({
+      data: {
+        role: 'profesor',
+        name: 'Profe Ana',
+        bio: null,
+        whatsapp: null,
+        show_whatsapp: true,
+        instagram: null,
+        tiktok: null,
+        youtube: null,
+        website: null,
+        years_experience: null,
+        nationality: 'Perú',
+        photo_url: null,
+        photo_position: null,
+        photo_zoom: null,
+      },
+    });
     mockUpdateUser.mockResolvedValue({ data: null, error: { message: 'update failed' } });
     render(<OnboardingPage />);
 
@@ -170,7 +188,7 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('renders CompleteWhatsAppView for an is_admin user without WhatsApp (even with onboarding_done=false) and avoids redirect loops', async () => {
+  it('renders CompleteWhatsAppView for an is_admin user without WhatsApp (even with onboarding_done=false and legacy show_whatsapp=true) with checkbox unchecked and avoids redirect loops', async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'admin-1', user_metadata: { onboarding_done: false }, app_metadata: { provider: 'email' } } },
     });
@@ -181,7 +199,7 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
         name: 'José Admin',
         bio: null,
         whatsapp: null,
-        show_whatsapp: null,
+        show_whatsapp: true,
         instagram: null,
         tiktok: null,
         youtube: null,
@@ -197,6 +215,8 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     render(<OnboardingPage />);
 
     const waInput = await screen.findByLabelText(/^WhatsApp/i);
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
     expect(mockReplace).not.toHaveBeenCalled();
 
     fireEvent.change(waInput, { target: { value: '987654321' } });
