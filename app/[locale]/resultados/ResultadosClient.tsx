@@ -259,6 +259,7 @@ export default function ResultadosClient({
   if (previousHref !== href) {
     setPreviousHref(href);
     setIsSearchOpen(false);
+    setTab(defaultTab);
   }
 
   const handleSearchFromBar = (newQuery: string) => {

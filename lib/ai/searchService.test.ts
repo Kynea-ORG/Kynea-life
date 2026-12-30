@@ -803,4 +803,83 @@ describe('searchClassesWithAi', () => {
       }
     });
   });
+
+  describe('presupuestos en frío, omisión de embedding y abort en RPC', () => {
+    it('omite generateEmbedding cuando el presupuesto restante es demasiado corto y va directo a búsqueda léxica', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+        // parseSearchQuery tarda 3900 ms y preload 350 ms; hacemos que el reloj avance para que embedBudget < 500 ms
+        vi.spyOn(classesQueries, 'fetchPublishedClasses').mockImplementation(() => new Promise(() => {}));
+        vi.spyOn(geminiModule, 'parseSearchQuery').mockImplementation(async () => {
+          await new Promise(resolve => setTimeout(resolve, 3800));
+          // Simular tiempo adicional consumido antes de embedding avanzando fecha
+          vi.setSystemTime(Date.now() + 2500);
+          return {
+            filters: {},
+            semanticQuery: 'zapatillas para bailar',
+            aiSummary: 'Clases donde puedes usar zapatillas',
+            matchBadges: [],
+            isDirectProfileSearch: false,
+          };
+        });
+        const embedSpy = vi.spyOn(geminiModule, 'generateEmbedding');
+        const rpc = vi.fn().mockResolvedValue({ data: [{ id: 'cls-adult' }], error: null });
+        vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+        vi.spyOn(classesQueries, 'fetchClassesByIds').mockResolvedValue([mockAdultClass]);
+
+        const promise = searchClassesWithAi('zapatillas', { loadDanceStyles: async () => [] });
+        await vi.advanceTimersByTimeAsync(5000);
+        const result = await promise;
+
+        expect(embedSpy).not.toHaveBeenCalled();
+        expect(rpc).toHaveBeenCalledWith('match_classes_hybrid', expect.objectContaining({
+          p_query: 'zapatillas',
+          query_embedding: null,
+        }));
+        expect(result.classes).toEqual([mockAdultClass]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('propaga AbortSignal a match_classes_hybrid cuando vence el presupuesto y cae a fallback()', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.spyOn(authUser, 'getUser').mockResolvedValue(null);
+        vi.spyOn(geminiModule, 'parseSearchQuery').mockResolvedValue({
+          filters: {},
+          semanticQuery: 'castañuelas flamenco',
+          aiSummary: 'Clases con castañuelas',
+          matchBadges: [],
+          isDirectProfileSearch: false,
+        });
+        vi.spyOn(geminiModule, 'generateEmbedding').mockResolvedValue(null);
+
+        let rpcSignal: AbortSignal | undefined;
+        const rpc = vi.fn().mockReturnValue({
+          abortSignal: (signal: AbortSignal) => {
+            rpcSignal = signal;
+            return new Promise((_resolve, reject) => {
+              signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+            });
+          },
+        });
+        vi.spyOn(publicClient, 'getPublicClient').mockReturnValue({ rpc } as unknown as ReturnType<typeof publicClient.getPublicClient>);
+        vi.spyOn(classesQueries, 'fetchPublishedClasses').mockImplementation(async filters =>
+          filters?.query ? [mockAdultClass] : [],
+        );
+
+        const promise = searchClassesWithAi('castañuelas', { loadDanceStyles: async () => [] });
+        await vi.advanceTimersByTimeAsync(3000);
+        const result = await promise;
+
+        expect(rpcSignal?.aborted).toBe(true);
+        expect(result.classes).toEqual([mockAdultClass]);
+        expect(result.interpretation).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

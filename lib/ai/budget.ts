@@ -1,10 +1,26 @@
-// Limita también promesas que no admiten AbortSignal (auth, caché, SDKs).
-export async function within<T>(work: PromiseLike<T>, ms: number, fallback: T): Promise<T> {
+// Limita promesas con soporte opcional de AbortSignal para cancelar trabajo vencido (RPCs, fetch).
+export async function within<T>(
+  work: PromiseLike<T> | ((signal: AbortSignal) => PromiseLike<T>),
+  ms: number,
+  fallback: T,
+): Promise<T> {
+  const timeoutMs = Math.max(0, ms);
+  const controller = typeof work === 'function' ? new AbortController() : null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    const promise = Promise.resolve(
+      typeof work === 'function' ? work(controller!.signal) : work,
+    );
+    // Evitar unhandledRejection si la promesa rechaza tras vencer el timeout/abort.
+    promise.catch(() => {});
     return await Promise.race([
-      Promise.resolve(work),
-      new Promise<T>(resolve => { timer = setTimeout(() => resolve(fallback), Math.max(0, ms)); }),
+      promise,
+      new Promise<T>(resolve => {
+        timer = setTimeout(() => {
+          controller?.abort();
+          resolve(fallback);
+        }, timeoutMs);
+      }),
     ]);
   } catch {
     return fallback;

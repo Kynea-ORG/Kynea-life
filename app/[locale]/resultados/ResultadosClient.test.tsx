@@ -58,3 +58,30 @@ it('envía una sola búsqueda nueva sin r y conserva city', () => {
   expect(window.dataLayer?.filter(e => e.event === 'search')).toHaveLength(1);
   expect(screen.queryByRole('combobox')).toBeNull();
 });
+
+it('sincroniza tab con defaultTab al cambiar href para no quedar atrapado en una pestaña vacía anterior', () => {
+  const { rerender } = render(view(0));
+  // El usuario cambia manualmente a la pestaña "Academias" (vacía)
+  const academiesTab = screen.getByRole('button', { name: new RegExp(catalog.results.tabs.academies) });
+  fireEvent.click(academiesTab);
+  expect(screen.getByText(catalog.results.empty.academiesTitle.replace('{query}', 'sal'))).toBeTruthy();
+
+  // Al cambiar la búsqueda (nuevo href) con resultados de clases, tab vuelve a "Clases"
+  params = 'q=zapatillas&city=Lima';
+  rerender(
+    <NextIntlClientProvider locale="es" messages={{ catalog, common }}>
+      <ResultadosClient
+        query="zapatillas"
+        city="Lima"
+        searchStyles={[]}
+        interpretedFilters={null}
+        interpretedTags={[]}
+        classes={[{ id: 'c1' } as DanceClass]}
+        otherClasses={[{ id: 'c1' } as DanceClass]}
+        profesores={[]}
+        academias={[]}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.queryByText(catalog.results.empty.academiesTitle.replace('{query}', 'zapatillas'))).toBeNull();
+});
