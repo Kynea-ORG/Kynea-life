@@ -16,10 +16,9 @@ import { stripLocaleFromPath } from '@/lib/i18n/paths';
 interface CompleteWhatsAppViewProps {
   role: string;
   redirectTo: string;
-  initialShowWhatsapp?: boolean;
 }
 
-export default function CompleteWhatsAppView({ role, redirectTo, initialShowWhatsapp }: CompleteWhatsAppViewProps) {
+export default function CompleteWhatsAppView({ role, redirectTo }: CompleteWhatsAppViewProps) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('auth.onboarding');
@@ -28,9 +27,9 @@ export default function CompleteWhatsAppView({ role, redirectTo, initialShowWhat
   const isTeacherOrAcademy = role === 'profesor' || role === 'academia';
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
-  const [showWhatsappPublic, setShowWhatsappPublic] = useState(
-    isTeacherOrAcademy ? (initialShowWhatsapp === true) : false,
-  );
+  // En CompleteWhatsAppView el usuario aún no tiene WhatsApp guardado:
+  // mostrarlo en el perfil público siempre arranca desmarcado (opt-in explícito).
+  const [showWhatsappPublic, setShowWhatsappPublic] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { baseColor, revealId, revealStyle, shift } = useFunFocusBackground();

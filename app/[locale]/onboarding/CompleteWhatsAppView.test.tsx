@@ -90,11 +90,11 @@ describe('CompleteWhatsAppView', () => {
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
   });
 
-  it('for profesor with initialShowWhatsapp=true, does not overwrite show_whatsapp to false', async () => {
-    render(<CompleteWhatsAppView role="profesor" redirectTo="/dashboard" initialShowWhatsapp={true} />);
+  it('for academia, defaults show_whatsapp=false (opt-in) and saves false when left unchecked', async () => {
+    render(<CompleteWhatsAppView role="academia" redirectTo="/dashboard" />);
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
+    expect(checkbox.checked).toBe(false);
 
     fireEvent.change(screen.getByLabelText(/^WhatsApp/i), { target: { value: '912345678' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar y continuar/i }));
@@ -102,7 +102,7 @@ describe('CompleteWhatsAppView', () => {
     await waitFor(() => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({
         whatsapp: '+51912345678',
-        show_whatsapp: true,
+        show_whatsapp: false,
       });
     });
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
