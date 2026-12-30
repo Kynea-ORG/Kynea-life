@@ -68,14 +68,15 @@ describe('CompleteWhatsAppView', () => {
     expect(mockPush).toHaveBeenCalledWith('/clases');
   });
 
-  it('for profesor, defaults show_whatsapp=true (opt-out) and preserves explicit opt-out checkbox', async () => {
+  it('for profesor, defaults show_whatsapp=false (opt-in) and allows opting in via checkbox', async () => {
     render(<CompleteWhatsAppView role="profesor" redirectTo="/dashboard" />);
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByText(/comunicaciones importantes de Kynea/i)).toBeDefined();
 
     fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(false);
+    expect(checkbox.checked).toBe(true);
 
     fireEvent.change(screen.getByLabelText(/^WhatsApp/i), { target: { value: '912345678' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar y continuar/i }));
@@ -83,7 +84,7 @@ describe('CompleteWhatsAppView', () => {
     await waitFor(() => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({
         whatsapp: '+51912345678',
-        show_whatsapp: false,
+        show_whatsapp: true,
       });
     });
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
