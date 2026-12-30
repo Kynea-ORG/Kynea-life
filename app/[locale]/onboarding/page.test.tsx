@@ -167,4 +167,48 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     expect(mockUpdateUser).toHaveBeenCalledTimes(2);
     expect(mockPush).not.toHaveBeenCalled();
   });
+
+  it('renders CompleteWhatsAppView for an is_admin user without WhatsApp (even with onboarding_done=false) and avoids redirect loops', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', user_metadata: { onboarding_done: false }, app_metadata: { provider: 'email' } } },
+    });
+    mockProfileSingle.mockResolvedValue({
+      data: {
+        role: 'profesor',
+        is_admin: true,
+        name: 'José Admin',
+        bio: null,
+        whatsapp: null,
+        show_whatsapp: null,
+        instagram: null,
+        tiktok: null,
+        youtube: null,
+        website: null,
+        years_experience: null,
+        nationality: null,
+        photo_url: null,
+        photo_position: null,
+        photo_zoom: null,
+      },
+    });
+
+    render(<OnboardingPage />);
+
+    const waInput = await screen.findByLabelText(/^WhatsApp/i);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.change(waInput, { target: { value: '987654321' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar y continuar/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledWith({
+        whatsapp: '+51987654321',
+        show_whatsapp: true,
+      });
+    });
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      data: { onboarding_done: true, whatsapp_completed: true, whatsapp_completed_v: 2 },
+    });
+    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
 });

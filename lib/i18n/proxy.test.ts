@@ -284,30 +284,40 @@ describe('proxy.ts + next-intl integration', () => {
     expect(fromMock).not.toHaveBeenCalled();
   });
 
-  it('skips profiles query when whatsapp_completed=true in metadata and exempts admin accounts', async () => {
+  it('skips profiles query when whatsapp_completed is verified at v2 in metadata', async () => {
     getUserMock.mockResolvedValue({
-      data: { user: { id: 'u4', user_metadata: { onboarding_done: true, whatsapp_completed: true } } },
+      data: {
+        user: {
+          id: 'u4',
+          user_metadata: { onboarding_done: true, whatsapp_completed: true, whatsapp_completed_v: 2 },
+        },
+      },
     });
     const fastRes = await proxy(new NextRequest('https://www.kynea.dance/en/clases'));
     expect(fastRes.headers.get('location')).toBeNull();
     expect(fromMock).not.toHaveBeenCalled();
+  });
 
-    // Admin without WhatsApp is not locked out
+  it('requires WhatsApp for admin accounts without profiles.whatsapp, including stale whatsapp_completed=true', async () => {
+    // Existing admin who previously received stale whatsapp_completed=true without profiles.whatsapp
     getUserMock.mockResolvedValue({
-      data: { user: { id: 'u-admin', user_metadata: { onboarding_done: true } } },
+      data: { user: { id: 'u-admin-stale', user_metadata: { onboarding_done: true, whatsapp_completed: true } } },
     });
     profileMaybeSingleMock.mockResolvedValue({
       data: { whatsapp: null, is_admin: true },
       error: null,
     });
-    const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
-    expect(adminRes.headers.get('location')).toBeNull();
+    const staleAdminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
+    expect(staleAdminRes.status).toBe(307);
+    expect(staleAdminRes.headers.get('location')).toBe(
+      'https://www.kynea.dance/en/onboarding?complete=whatsapp&redirect=%2Fdashboard%2Fadmin',
+    );
     expect(updateUserMock).toHaveBeenCalledWith({
-      data: { onboarding_done: true, whatsapp_completed: true },
+      data: { whatsapp_completed: false },
     });
-  });
 
-  it('exempts admin accounts from onboarding_done !== true redirect and syncs metadata', async () => {
+    // Admin with onboarding_done=false and no WhatsApp: exempt from full onboarding, redirected to complete=whatsapp
+    vi.clearAllMocks();
     getUserMock.mockResolvedValue({
       data: { user: { id: 'u-admin-2', user_metadata: { onboarding_done: false } } },
     });
@@ -317,13 +327,32 @@ describe('proxy.ts + next-intl integration', () => {
     });
 
     const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
-    expect(adminRes.headers.get('location')).toBeNull();
+    expect(adminRes.status).toBe(307);
+    expect(adminRes.headers.get('location')).toBe(
+      'https://www.kynea.dance/en/onboarding?complete=whatsapp&redirect=%2Fdashboard%2Fadmin',
+    );
     expect(updateUserMock).toHaveBeenCalledWith({
-      data: { onboarding_done: true, whatsapp_completed: true },
+      data: { onboarding_done: true },
     });
   });
 
-  it('syncs whatsapp_completed metadata once for legacy users who already have profiles.whatsapp', async () => {
+  it('exempts admin accounts with WhatsApp from onboarding_done !== true and syncs verified metadata', async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: 'u-admin-ok', user_metadata: { onboarding_done: false } } },
+    });
+    profileMaybeSingleMock.mockResolvedValue({
+      data: { whatsapp: '+51987654321', is_admin: true },
+      error: null,
+    });
+
+    const adminRes = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard/admin'));
+    expect(adminRes.headers.get('location')).toBeNull();
+    expect(updateUserMock).toHaveBeenCalledWith({
+      data: { onboarding_done: true, whatsapp_completed: true, whatsapp_completed_v: 2 },
+    });
+  });
+
+  it('syncs verified whatsapp metadata once for legacy users who already have profiles.whatsapp', async () => {
     getUserMock.mockResolvedValue({
       data: { user: { id: 'u-legacy', user_metadata: { onboarding_done: true } } },
     });
@@ -335,7 +364,7 @@ describe('proxy.ts + next-intl integration', () => {
     const res = await proxy(new NextRequest('https://www.kynea.dance/en/dashboard'));
     expect(res.headers.get('location')).toBeNull();
     expect(updateUserMock).toHaveBeenCalledWith({
-      data: { whatsapp_completed: true },
+      data: { whatsapp_completed: true, whatsapp_completed_v: 2 },
     });
   });
 });

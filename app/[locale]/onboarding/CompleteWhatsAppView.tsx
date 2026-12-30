@@ -5,6 +5,7 @@ import { useRouter } from '@/i18n/navigation';
 import Image from 'next/image';
 import { MessageCircle, Lock, Loader2, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { buildWhatsAppVerifiedMetadata } from '@/lib/auth/whatsappMetadata';
 import { updateProfile } from '@/lib/profiles/actions';
 import { validateOnboardingWhatsApp } from '@/lib/onboarding/validation';
 import { getPhonePlaceholder, getPhoneExample } from '@/lib/countries';
@@ -52,12 +53,13 @@ export default function CompleteWhatsAppView({ role, redirectTo, initialShowWhat
         show_whatsapp: isTeacherOrAcademy ? showWhatsappPublic : false,
       });
       const supabase = createClient();
+      const completedMetadata = buildWhatsAppVerifiedMetadata({ onboarding_done: true });
       const { error: authError } = await supabase.auth.updateUser({
-        data: { onboarding_done: true, whatsapp_completed: true },
+        data: completedMetadata,
       });
       if (authError) {
         const { error: retryError } = await supabase.auth.updateUser({
-          data: { onboarding_done: true, whatsapp_completed: true },
+          data: completedMetadata,
         });
         if (retryError) {
           throw new Error(tErrors('syncSessionError'));

@@ -126,4 +126,26 @@ describe('PerfilClient WhatsApp validation across all roles', () => {
       });
     },
   );
+
+  it('marks only WhatsApp as required (not Instagram) and shows updated requiredNote copy', () => {
+    render(
+      <PerfilClient
+        role="profesor"
+        profile={baseProfile}
+        primaryVenue={null}
+        danceStyles={[]}
+      />,
+    );
+
+    expect(screen.getByText(/WhatsApp es obligatorio/i)).toBeDefined();
+    expect(screen.queryByText(/Al menos WhatsApp o Instagram/i)).toBeNull();
+
+    const waLabel = screen.getByLabelText(/WhatsApp/i).closest('div')?.parentElement?.querySelector('label');
+    expect(waLabel?.textContent).toContain('*');
+
+    const igInput = screen.getByLabelText(/^Instagram$/i);
+    const igLabel = igInput.closest('div')?.parentElement?.querySelector('label');
+    expect(igLabel?.textContent?.trim()).toBe('Instagram');
+    expect(igLabel?.textContent).not.toContain('*');
+  });
 });
