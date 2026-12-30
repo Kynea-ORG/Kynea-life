@@ -31,6 +31,19 @@ const COMMON_DISTRICTS = [
   'San Borja', 'La Molina', 'Los Olivos', 'Independencia', 'Callao',
 ];
 
+const SEARCH_TOTAL_BUDGET_MS = 5500;
+const RATE_LIMIT_TIMEOUT_MS = 400;
+const PRELOAD_TIMEOUT_MS = 700;
+const PARSE_MAX_BUDGET_MS = 3200;
+const PARSE_RESERVE_MS = 1200;
+const STYLE_LOCALIZATION_TIMEOUT_MS = 500;
+const EMBED_MAX_BUDGET_MS = 900;
+const EMBED_RESERVE_MS = 900;
+const MATCH_MAX_BUDGET_MS = 1200;
+const MATCH_RESERVE_MS = 450;
+const HYDRATE_MIN_BUDGET_MS = 1200;
+const FALLBACK_MIN_BUDGET_MS = 2500;
+
 /**
  * Defensa en profundidad del rate limit de /resultados: el proxy limita por IP,
  * pero `x-forwarded-for` es falsificable. Aquí se limita por sesión autenticada
@@ -154,13 +167,13 @@ export async function searchClassesWithAi(
     loadCatalog?: () => ReturnType<typeof fetchPublishedClasses>;
   }
 ): Promise<AiSearchResult> {
-  const remainingMs = searchBudget(920);
+  const remainingMs = searchBudget(SEARCH_TOTAL_BUDGET_MS);
   const locale = normalizeAiLocale(options?.locale);
   const trimmed = sanitizeSearchQuery(query);
   const intent = classSearchIntent(trimmed);
   const refined = options?.refinement?.filters;
 
-  // Reservar tiempo para la RPC léxica aunque un proveedor o PostgREST no responda.
+  // Presupuesto mínimo garantizado para la RPC léxica aunque el proveedor de IA haya agotado el presupuesto previo.
   async function fallback(): Promise<AiSearchResult> {
     const refinedDays = refined?.daysOfWeek
       ?.map(d => DAY_NAMES_BY_INDEX[d])
@@ -174,7 +187,7 @@ export async function searchClassesWithAi(
       ...(refined?.modality && { modalities: [refined.modality] }),
       ...(refined?.level && { levels: [refined.level] }),
       ...(refinedDays?.length && { days: refinedDays }),
-    }), remainingMs(), []);
+    }), Math.max(remainingMs(), FALLBACK_MIN_BUDGET_MS), []);
     const refinedAgeNorm = refined?.ageGroup ? normalizeText(refined.ageGroup) : '';
     const refinedKids = Boolean(
       refinedAgeNorm && (refinedAgeNorm.includes('nino') || refinedAgeNorm.includes('kid') ||
@@ -207,9 +220,9 @@ export async function searchClassesWithAi(
   let preloadedCatalog: Awaited<ReturnType<typeof fetchPublishedClasses>> = [];
   if (!options?.refinement) {
     const [rateLimited, fetchedStyles, catalog] = await Promise.all([
-      within(isSearchRateLimited(options?.clientIp), 90, true),
-      within(fetchDanceStyles(), 80, [] as DbDanceStyle[]),
-      within(Promise.resolve().then(() => (options?.loadCatalog ?? fetchPublishedClasses)()), 90, []),
+      within(isSearchRateLimited(options?.clientIp), RATE_LIMIT_TIMEOUT_MS, false),
+      within(fetchDanceStyles(), PRELOAD_TIMEOUT_MS, [] as DbDanceStyle[]),
+      within(Promise.resolve().then(() => (options?.loadCatalog ?? fetchPublishedClasses)()), PRELOAD_TIMEOUT_MS, []),
     ]);
     if (rateLimited) return fallback();
     catalogStyles = fetchedStyles;
@@ -266,8 +279,8 @@ export async function searchClassesWithAi(
     }
     if (!danceStyles.length) danceStyles = catalogStyles.map(s => s.name);
 
-    // 2. Interpretar la consulta en lenguaje natural con Gemini (respetando presupuesto restante)
-    const parseBudget = Math.min(450, remainingMs() - 320);
+    // 2. Interpretar la consulta en lenguaje natural con IA (respetando presupuesto restante)
+    const parseBudget = Math.min(PARSE_MAX_BUDGET_MS, remainingMs() - PARSE_RESERVE_MS);
     if (parseBudget > 0) {
       try {
         interpretation = await within(parseSearchQuery(trimmed, {
@@ -284,8 +297,29 @@ export async function searchClassesWithAi(
     }
   }
 
-  // Si la consulta fue identificada por la IA como fuera de dominio
+  // Si la consulta fue identificada por la IA como fuera de dominio (tras pasar domainGuard determinista),
+  // contrastamos contra el índice léxico real para rescatar falsos positivos (p. ej. ropa/equipamiento de clase).
   if (interpretation?.isOutOfDomain) {
+    const lexicalClasses = await within(
+      fetchPublishedClasses({ query: trimmed, city: options?.city }),
+      Math.max(remainingMs(), FALLBACK_MIN_BUDGET_MS),
+      [],
+    );
+    if (lexicalClasses.length > 0) {
+      return {
+        classes: lexicalClasses,
+        aiSummary: null,
+        matchBadges: [],
+        interpretation: {
+          ...interpretation,
+          isOutOfDomain: false,
+          filters: {},
+          matchBadges: [],
+          aiSummary: '',
+        },
+      };
+    }
+
     return {
       classes: [],
       aiSummary: interpretation.aiSummary || getOutOfDomainSummary(locale),
@@ -332,7 +366,7 @@ export async function searchClassesWithAi(
 
       if (locale !== 'es' && filters.style && catalogStyles.length === 0) {
         try {
-          catalogStyles = await within(fetchDanceStyles(), 65, []);
+          catalogStyles = await within(fetchDanceStyles(), STYLE_LOCALIZATION_TIMEOUT_MS, []);
         } catch {
           // Silencioso
         }
@@ -341,7 +375,7 @@ export async function searchClassesWithAi(
 
       // Un refinamiento no reintroduce términos de chips eliminados.
       const lexical = refined ? null : hybridKeywords(intent.lexical, filters);
-      const embedBudget = Math.min(200, remainingMs() - 260);
+      const embedBudget = Math.min(EMBED_MAX_BUDGET_MS, remainingMs() - EMBED_RESERVE_MS);
       const queryEmbedding = semanticQuery && lexical && embedBudget > 0
         ? await within(generateEmbedding(semanticQuery, 'query'), embedBudget, null)
         : null;
@@ -363,9 +397,13 @@ export async function searchClassesWithAi(
         match_count: 24,
       };
       async function match(params: typeof strict) {
-        const remaining = remainingMs() - 160;
+        const remaining = remainingMs() - MATCH_RESERVE_MS;
         if (remaining < 1) throw new Error('Presupuesto de búsqueda agotado');
-        const response = await within(supabase.rpc('match_classes_hybrid', params), Math.min(145, remaining), null);
+        const response = await within(
+          supabase.rpc('match_classes_hybrid', params),
+          Math.min(MATCH_MAX_BUDGET_MS, remaining),
+          null,
+        );
         if (!response || response.error) throw new Error(response?.error?.message ?? 'Timeout RPC');
         return (response.data ?? []) as { id: string }[];
       }
@@ -424,7 +462,7 @@ export async function searchClassesWithAi(
 
       if (classMatches.length) {
         const classIds = classMatches.map(m => m.id).filter(Boolean);
-        const rows = await within(fetchClassesByIds(classIds), remainingMs() - 120, null);
+        const rows = await within(fetchClassesByIds(classIds), Math.max(remainingMs(), HYDRATE_MIN_BUDGET_MS), null);
         if (!rows) return fallback();
         let hydratedClasses = rows.filter(c => !filters.type || c.type === filters.type);
 

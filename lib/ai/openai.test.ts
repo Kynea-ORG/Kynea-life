@@ -169,6 +169,56 @@ describe('OpenAI Client (Agnostic / GPT-6 Luna & text-embedding-3-small)', () =>
           body: expect.stringContaining('"strict":true'),
         })
       );
+      const sentBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+      expect(sentBody.model).toBe('gpt-6-luna');
+      expect(sentBody).not.toHaveProperty('temperature');
+    });
+
+    it('omite temperature en gpt-6-luna / gpt-5 / o3 y reintenta sin temperature ante HTTP 400 unsupported_value en otros modelos', async () => {
+      process.env.AI_API_KEY = 'sk-mock-key';
+      process.env.AI_PROVIDER = 'openai';
+      process.env.AI_SEARCH_MODEL = 'custom-chat-model';
+
+      const mockPayload = {
+        isOutOfDomain: false,
+        filters: { style: 'Contemporáneo' },
+        semanticQuery: 'polo manga larga contemporaneo',
+        aiSummary: 'Clases de contemporáneo',
+        matchBadges: [],
+        isDirectProfileSearch: false,
+        profileTarget: null,
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          text: async () => JSON.stringify({
+            error: {
+              message: "Unsupported value: 'temperature' does not support 0.1 with this model. Only the default (1) value is supported.",
+              type: 'invalid_request_error',
+              param: 'temperature',
+              code: 'unsupported_value',
+            },
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: JSON.stringify(mockPayload) } }],
+          }),
+        } as Response);
+
+      const result = await parseSearchQuery('polo manga larga');
+      expect(result?.filters.style).toBe('Contemporáneo');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      const firstBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+      const retryBody = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+      expect(firstBody.model).toBe('custom-chat-model');
+      expect(firstBody.temperature).toBe(0.1);
+      expect(retryBody.model).toBe('custom-chat-model');
+      expect(retryBody).not.toHaveProperty('temperature');
     });
 
     it('hace fallback a gpt-4o-mini si gpt-6-luna retorna 404', async () => {
@@ -276,7 +326,7 @@ describe('OpenAI Client (Agnostic / GPT-6 Luna & text-embedding-3-small)', () =>
       process.env.AI_API_KEY = 'sk-mock-key';
       process.env.AI_PROVIDER = 'openai';
 
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           choices: [
@@ -304,6 +354,9 @@ describe('OpenAI Client (Agnostic / GPT-6 Luna & text-embedding-3-small)', () =>
 
       expect(suggestions).toHaveLength(3);
       expect(suggestions?.[0]).toContain('Salsa');
+      const sentBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+      expect(sentBody.model).toBe('gpt-6-luna');
+      expect(sentBody).not.toHaveProperty('temperature');
     });
   });
 });
