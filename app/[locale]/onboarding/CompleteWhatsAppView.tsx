@@ -29,7 +29,7 @@ export default function CompleteWhatsAppView({ role, redirectTo, initialShowWhat
   const [waCode, setWaCode] = useState('+51');
   const [waNumber, setWaNumber] = useState('');
   const [showWhatsappPublic, setShowWhatsappPublic] = useState(
-    isTeacherOrAcademy ? (initialShowWhatsapp ?? true) : false,
+    isTeacherOrAcademy ? (initialShowWhatsapp === true) : false,
   );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

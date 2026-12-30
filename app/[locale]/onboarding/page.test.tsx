@@ -127,7 +127,7 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     cleanup();
   });
 
-  it('defaults showWhatsappPublic to checked (true) for profesor and blocks redirect if updateUser fails', async () => {
+  it('defaults showWhatsappPublic to unchecked (false) for profesor and blocks redirect if updateUser fails', async () => {
     mockUpdateUser.mockResolvedValue({ data: null, error: { message: 'update failed' } });
     render(<OnboardingPage />);
 
@@ -135,9 +135,11 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     const nextBtn = await screen.findByRole('button', { name: /Continuar/i });
     fireEvent.click(nextBtn);
 
-    // Step 1: verify showWhatsappPublic checkbox starts checked (true)
+    // Step 1: verify showWhatsappPublic checkbox starts unchecked (false)
     const checkbox = (await screen.findByRole('checkbox')) as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByText(/comunicaciones importantes de Kynea/i)).toBeDefined();
+    expect(screen.queryByText(/reservas/i)).toBeNull();
 
     const waInput = screen.getByPlaceholderText('999 999 999');
     fireEvent.change(waInput, { target: { value: '987654321' } });
@@ -156,7 +158,7 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
       expect(mockUpdateProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           whatsapp: '+51987654321',
-          show_whatsapp: true,
+          show_whatsapp: false,
         }),
       );
     });
@@ -203,7 +205,7 @@ describe('OnboardingPage ([B1] show_whatsapp default & [M3] updateUser error)', 
     await waitFor(() => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({
         whatsapp: '+51987654321',
-        show_whatsapp: true,
+        show_whatsapp: false,
       });
     });
     expect(mockUpdateUser).toHaveBeenCalledWith({
